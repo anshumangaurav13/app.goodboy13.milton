@@ -1353,9 +1353,9 @@ fun ToolParametersFloatingWindow(
                     )
                 }
 
-                // Stabilizer Slider (0% .. 100%)
+                // StreamLine Slider (0% .. 100%)
                 ValueDragControl(
-                    label = "Stabilizer",
+                    label = "StreamLine",
                     value = brushStabilizer * 100f,
                     onValueChange = { onBrushStabilizerChange(it / 100f) },
                     valueRange = 0f..100f,

@@ -143,6 +143,9 @@ pub struct BrushEngine {
     distance_from_last_dab: f32,
     is_stroke_active: bool,
     current_stroke_id: i64,
+    tan_x: f32,
+    tan_y: f32,
+    has_prev_tangent: bool,
 }
 
 impl BrushEngine {
@@ -162,6 +165,9 @@ impl BrushEngine {
             distance_from_last_dab: 0.0,
             is_stroke_active: false,
             current_stroke_id: 0,
+            tan_x: 0.0,
+            tan_y: 0.0,
+            has_prev_tangent: false,
         }
     }
 
@@ -228,6 +234,9 @@ impl BrushEngine {
         self.raw_last_x = world_x;
         self.raw_last_y = world_y;
         self.last_event_time_millis = event_time_millis;
+        self.tan_x = 0.0;
+        self.tan_y = 0.0;
+        self.has_prev_tangent = false;
 
         let clamped_p = if pressure <= 0.001 { 0.05 } else { pressure.clamp(0.01, 1.0) };
         self.last_raw_p = clamped_p;
@@ -283,7 +292,7 @@ impl BrushEngine {
         self.start_stroke_ring(world_x, world_y, pressure, event_time_millis, tilt, out_slice, 0, cap)
     }
 
-    /// Adds a continuous stylus motion point with rate-invariant stabilization
+    /// Adds a continuous stylus motion point with Procreate StreamLine adaptive stabilization
     /// and equidistant sub-pixel dab interpolation into the circular ring buffer.
     pub fn add_point_ring(
         &mut self,
@@ -303,10 +312,7 @@ impl BrushEngine {
             return 0;
         }
 
-        self.raw_last_x = world_x;
-        self.raw_last_y = world_y;
-
-        let (target_x, target_y) = if self.properties.stabilizer > 0.001 {
+        let (target_x, target_y, target_raw_p, target_tilt) = if self.properties.stabilizer > 0.001 {
             let stab = self.properties.stabilizer.clamp(0.001, 1.0);
             let tau = (stab as f64).powf(1.25) * 0.18;
 
@@ -324,18 +330,42 @@ impl BrushEngine {
             }
 
             let weight = (1.0 - (-dt_seconds / tau).exp()).clamp(0.005, 1.0) as f32;
-            (
-                self.last_x + (world_x - self.last_x) * weight,
-                self.last_y + (world_y - self.last_y) * weight,
-            )
+
+            // Velocity feed-forward for curvature preservation (prevents 1st-order arc collapse)
+            let pred_x = if self.has_prev_tangent {
+                self.last_x + self.tan_x * (0.20 * weight)
+            } else {
+                self.last_x
+            };
+            let pred_y = if self.has_prev_tangent {
+                self.last_y + self.tan_y * (0.20 * weight)
+            } else {
+                self.last_y
+            };
+
+            let tx = pred_x + (world_x - pred_x) * weight;
+            let ty = pred_y + (world_y - pred_y) * weight;
+
+            // StreamLine smooths pressure and tilt along with position
+            let clamped_p = if pressure <= 0.001 { self.last_raw_p } else { pressure.clamp(0.01, 1.0) };
+            let p_weight = weight.powf(0.7).clamp(0.1, 1.0);
+            let tp = self.last_raw_p + (clamped_p - self.last_raw_p) * p_weight;
+            let clamped_tilt = tilt.clamp(0.0, 1.0);
+            let tt = self.last_tilt + (clamped_tilt - self.last_tilt) * p_weight;
+
+            (tx, ty, tp, tt)
         } else {
             if event_time_millis >= 0 {
                 self.last_event_time_millis = event_time_millis;
             }
-            (world_x, world_y)
+            let clamped_p = if pressure <= 0.001 { self.last_raw_p } else { pressure.clamp(0.01, 1.0) };
+            (world_x, world_y, clamped_p, tilt.clamp(0.0, 1.0))
         };
 
-        let raw_p = if pressure <= 0.001 { self.last_raw_p } else { pressure.clamp(0.01, 1.0) };
+        self.raw_last_x = world_x;
+        self.raw_last_y = world_y;
+
+        let raw_p = target_raw_p;
         let current_size_p = self.properties.size_curve.solve_y(raw_p);
         let current_norm_opacity_y = self.properties.opacity_curve.solve_normalized_y(raw_p);
         let prev_size_p = self.last_size_p;
@@ -344,19 +374,70 @@ impl BrushEngine {
         self.last_size_p = current_size_p;
         self.last_norm_opacity_y = current_norm_opacity_y;
 
-        let dx = target_x - self.last_x;
-        let dy = target_y - self.last_y;
-        let segment_dist = dx.hypot(dy);
+        let p1_x = self.last_x;
+        let p1_y = self.last_y;
+        let p2_x = target_x;
+        let p2_y = target_y;
+        let dx = p2_x - p1_x;
+        let dy = p2_y - p1_y;
+        let chord_dist = dx.hypot(dy);
 
-        if segment_dist < 0.001 {
+        if chord_dist < 0.001 {
             return 0;
         }
 
-        let clamped_tilt = tilt.clamp(0.0, 1.0);
+        let clamped_tilt = target_tilt;
         let current_tilt_scale = self.compute_tilt_scale(clamped_tilt);
         let prev_tilt_scale = self.last_tilt_scale;
         self.last_tilt = clamped_tilt;
         self.last_tilt_scale = current_tilt_scale;
+
+        // Spline vs Linear setup
+        let (a_x, a_y, b_x, b_y, c_x, c_y, d_x, d_y, seg_dist) = if self.properties.stabilizer > 0.001 {
+            let (mut t1_x, mut t1_y) = if self.has_prev_tangent {
+                (self.tan_x, self.tan_y)
+            } else {
+                (dx, dy)
+            };
+            let (mut t2_x, mut t2_y) = (dx, dy);
+
+            // Monotone tangent tension clamping to prevent overshoot
+            let max_tan = 1.25 * chord_dist;
+            let t1_len = t1_x.hypot(t1_y);
+            if t1_len > max_tan && t1_len > 1e-4 {
+                let s = max_tan / t1_len;
+                t1_x *= s;
+                t1_y *= s;
+            }
+            let t2_len = t2_x.hypot(t2_y);
+            if t2_len > max_tan && t2_len > 1e-4 {
+                let s = max_tan / t2_len;
+                t2_x *= s;
+                t2_y *= s;
+            }
+
+            self.tan_x = t2_x;
+            self.tan_y = t2_y;
+            self.has_prev_tangent = true;
+
+            let ax = 2.0 * p1_x - 2.0 * p2_x + t1_x + t2_x;
+            let ay = 2.0 * p1_y - 2.0 * p2_y + t1_y + t2_y;
+            let bx = -3.0 * p1_x + 3.0 * p2_x - 2.0 * t1_x - t2_x;
+            let by = -3.0 * p1_y + 3.0 * p2_y - 2.0 * t1_y - t2_y;
+            let cx = t1_x;
+            let cy = t1_y;
+            let dx_c = p1_x;
+            let dy_c = p1_y;
+
+            let mid_x = ((ax * 0.5 + bx) * 0.5 + cx) * 0.5 + dx_c;
+            let mid_y = ((ay * 0.5 + by) * 0.5 + cy) * 0.5 + dy_c;
+            let arc_len = (mid_x - p1_x).hypot(mid_y - p1_y) + (p2_x - mid_x).hypot(p2_y - mid_y);
+
+            (ax, ay, bx, by, cx, cy, dx_c, dy_c, chord_dist.max(arc_len))
+        } else {
+            self.has_prev_tangent = false;
+            (0.0, 0.0, 0.0, 0.0, dx, dy, p1_x, p1_y, chord_dist)
+        };
 
         let avg_size_p = (prev_size_p + current_size_p) * 0.5;
         let avg_tilt_scale = (prev_tilt_scale + current_tilt_scale) * 0.5;
@@ -367,22 +448,25 @@ impl BrushEngine {
         let mut last_placed_d = -1.0_f32;
         let mut dabs_written = 0;
 
-        while d <= segment_dist && dabs_written < capacity {
-            let t = (d / segment_dist).clamp(0.0, 1.0);
-            let ix = self.last_x + dx * t;
-            let iy = self.last_y + dy * t;
-            let ip_size = prev_size_p + (current_size_p - prev_size_p) * t;
-            let ip_norm_opacity_y = prev_norm_opacity_y + (current_norm_opacity_y - prev_norm_opacity_y) * t;
-            let ip_tilt_scale = prev_tilt_scale + (current_tilt_scale - prev_tilt_scale) * t;
+        while d <= seg_dist && dabs_written < capacity {
+            let u = (d / seg_dist).clamp(0.0, 1.0);
+            let ix = ((a_x * u + b_x) * u + c_x) * u + d_x;
+            let iy = ((a_y * u + b_y) * u + c_y) * u + d_y;
+            let ip_size = prev_size_p + (current_size_p - prev_size_p) * u;
+            let ip_norm_opacity_y = prev_norm_opacity_y + (current_norm_opacity_y - prev_norm_opacity_y) * u;
+            let ip_tilt_scale = prev_tilt_scale + (current_tilt_scale - prev_tilt_scale) * u;
             let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * ip_size * ip_tilt_scale);
             let dab_alpha = self.compute_alpha(ip_norm_opacity_y);
 
-            if self.properties.brush_mode == 2 && ir >= 3.0 && segment_dist > 0.001 {
-                let inv_seg = 1.0 / segment_dist;
-                let tan_x = dx * inv_seg;
-                let tan_y = dy * inv_seg;
-                let norm_x = -tan_y;
-                let norm_y = tan_x;
+            if self.properties.brush_mode == 2 && ir >= 3.0 && seg_dist > 0.001 {
+                let tan_eval_x = (3.0 * a_x * u + 2.0 * b_x) * u + c_x;
+                let tan_eval_y = (3.0 * a_y * u + 2.0 * b_y) * u + c_y;
+                let tan_len = tan_eval_x.hypot(tan_eval_y);
+                let (norm_x, norm_y) = if tan_len > 0.001 {
+                    (-tan_eval_y / tan_len, tan_eval_x / tan_len)
+                } else {
+                    (0.0, 1.0)
+                };
 
                 let bristle_spread = ir * 0.45;
                 let filament_r = ir * 0.65;
@@ -488,9 +572,9 @@ impl BrushEngine {
         }
 
         if last_placed_d >= 0.0 {
-            self.distance_from_last_dab = segment_dist - last_placed_d;
+            self.distance_from_last_dab = seg_dist - last_placed_d;
         } else {
-            self.distance_from_last_dab += segment_dist;
+            self.distance_from_last_dab += seg_dist;
         }
 
         self.last_x = target_x;
@@ -531,18 +615,57 @@ impl BrushEngine {
 
         let mut dabs_written = 0;
         if self.properties.stabilizer > 0.001 {
-            let dx = self.raw_last_x - self.last_x;
-            let dy = self.raw_last_y - self.last_y;
-            let segment_dist = dx.hypot(dy);
-            if segment_dist >= 0.8 {
-                let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p);
+            let p1_x = self.last_x;
+            let p1_y = self.last_y;
+            let p2_x = self.raw_last_x;
+            let p2_y = self.raw_last_y;
+            let dx = p2_x - p1_x;
+            let dy = p2_y - p1_y;
+            let chord_len = dx.hypot(dy);
+
+            if chord_len >= 0.8 {
+                let mut t1_x = if self.has_prev_tangent { self.tan_x } else { dx };
+                let mut t1_y = if self.has_prev_tangent { self.tan_y } else { dy };
+                let mut t2_x = dx;
+                let mut t2_y = dy;
+
+                let max_tan = 1.25 * chord_len;
+                let t1_len = t1_x.hypot(t1_y);
+                if t1_len > max_tan && t1_len > 1e-4 {
+                    let s = max_tan / t1_len;
+                    t1_x *= s;
+                    t1_y *= s;
+                }
+                let t2_len = t2_x.hypot(t2_y);
+                if t2_len > max_tan && t2_len > 1e-4 {
+                    let s = max_tan / t2_len;
+                    t2_x *= s;
+                    t2_y *= s;
+                }
+
+                let ax = 2.0 * p1_x - 2.0 * p2_x + t1_x + t2_x;
+                let ay = 2.0 * p1_y - 2.0 * p2_y + t1_y + t2_y;
+                let bx = -3.0 * p1_x + 3.0 * p2_x - 2.0 * t1_x - t2_x;
+                let by = -3.0 * p1_y + 3.0 * p2_y - 2.0 * t1_y - t2_y;
+                let cx = t1_x;
+                let cy = t1_y;
+                let dx_c = p1_x;
+                let dy_c = p1_y;
+
+                let mid_x = ((ax * 0.5 + bx) * 0.5 + cx) * 0.5 + dx_c;
+                let mid_y = ((ay * 0.5 + by) * 0.5 + cy) * 0.5 + dy_c;
+                let arc_len = (mid_x - p1_x).hypot(mid_y - p1_y) + (p2_x - mid_x).hypot(p2_y - mid_y);
+                let seg_len = chord_len.max(arc_len);
+
+                let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
                 let step_size = 0.8_f32.max(radius * self.properties.spacing * 2.0);
                 let mut d = step_size - self.distance_from_last_dab;
-                while d <= segment_dist && dabs_written < capacity {
-                    let t = (d / segment_dist).clamp(0.0, 1.0);
-                    let ix = self.last_x + dx * t;
-                    let iy = self.last_y + dy * t;
-                    let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p);
+
+                while d <= seg_len && dabs_written < capacity {
+                    let u = (d / seg_len).clamp(0.0, 1.0);
+                    let ix = ((ax * u + bx) * u + cx) * u + dx_c;
+                    let iy = ((ay * u + by) * u + cy) * u + dy_c;
+                    let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
                     let dab_alpha = self.compute_alpha(self.last_norm_opacity_y);
 
                     let slot = (head_index as usize + dabs_written) % capacity;
@@ -573,6 +696,7 @@ impl BrushEngine {
 
         self.distance_from_last_dab = 0.0;
         self.last_event_time_millis = 0;
+        self.has_prev_tangent = false;
         dabs_written
     }
 
@@ -809,5 +933,53 @@ mod tests {
 
         let c2 = engine.add_point(50.0, 0.0, 0.5, 1016, 0.0, &mut out);
         assert_eq!(c2, 12 * 3, "Expected 3 filaments per dab step for paintbrush");
+    }
+
+    #[test]
+    fn test_streamline_smoothing_and_cubic_spline() {
+        let mut props = BrushProperties::default();
+        props.size = 20.0;
+        props.spacing = 0.1;
+        props.stabilizer = 0.5; // 50% StreamLine
+        let mut engine = BrushEngine::new(props);
+
+        let mut out = [0.0f32; STRIDE_FLOATS * 500];
+        let c1 = engine.start_stroke(0.0, 0.0, 1.0, 1000, 0.0, &mut out);
+        assert_eq!(c1, 1);
+
+        // Abrupt jump to (100, 0) over 100ms
+        let c2 = engine.add_point(100.0, 0.0, 1.0, 1100, 0.0, &mut out);
+        assert!(c2 > 0);
+        let last_x = out[(c2 - 1) * STRIDE_FLOATS];
+        assert!(last_x < 80.0, "Expected smoothed position < 80.0, got {}", last_x);
+        assert!(last_x > 20.0, "Expected forward progress > 20.0, got {}", last_x);
+
+        // End stroke flushes cleanly to endpoint
+        let mut end_out = [0.0f32; STRIDE_FLOATS * 500];
+        let c3 = engine.end_stroke(&mut end_out);
+        assert!(c3 > 0);
+        let final_x = end_out[(c3 - 1) * STRIDE_FLOATS];
+        assert!(final_x >= 90.0, "Expected final flushed dab >= 90.0, got {}", final_x);
+    }
+
+    #[test]
+    fn test_streamline_pressure_smoothing() {
+        let mut props = BrushProperties::default();
+        props.size = 20.0;
+        props.spacing = 0.1;
+        props.stabilizer = 0.6; // StreamLine active
+        let mut engine = BrushEngine::new(props);
+
+        let mut out = [0.0f32; STRIDE_FLOATS * 100];
+        // Start stroke with low pressure 0.2
+        engine.start_stroke(0.0, 0.0, 0.2, 1000, 0.0, &mut out);
+
+        // Sudden pressure jump to 1.0
+        let c = engine.add_point(50.0, 0.0, 1.0, 1016, 0.0, &mut out);
+        assert!(c > 0);
+        // Under StreamLine, initial dabs along segment should transition smoothly rather than jump to max radius
+        let first_r = out[2];
+        let last_r = out[(c - 1) * STRIDE_FLOATS + 2];
+        assert!(first_r < last_r, "Radius should smoothly ramp up along the spline");
     }
 }
