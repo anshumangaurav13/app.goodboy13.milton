@@ -144,17 +144,17 @@ class BrushEngineTest {
     @Test
     fun testDefaultStabilizerValues() {
         val props = BrushProperties()
-        // Default tool is Pencil: 10%
-        org.junit.Assert.assertEquals(0.10f, props.stabilizer, 0.001f)
+        // Default tool is Pencil: 0%
+        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
 
         props.applyPreset(BrushType.PEN)
-        org.junit.Assert.assertEquals(0.05f, props.stabilizer, 0.001f)
+        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
 
         props.applyPreset(BrushType.PENCIL)
-        org.junit.Assert.assertEquals(0.10f, props.stabilizer, 0.001f)
+        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
 
         props.applyPreset(BrushType.PAINTBRUSH)
-        org.junit.Assert.assertEquals(0.05f, props.stabilizer, 0.001f)
+        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
 
         props.applyPreset(BrushType.ERASER)
         org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)

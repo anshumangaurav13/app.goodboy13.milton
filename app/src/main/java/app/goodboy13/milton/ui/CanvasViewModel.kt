@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.goodboy13.milton.core.brush.BrushType
+import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.model.BezierControlPoints
@@ -44,7 +45,7 @@ class CanvasViewModel : ViewModel() {
                 brushType = BrushType.PENCIL,
                 brushSize = 35f,
                 brushOpacity = 0.75f,
-                brushStabilizer = 0.10f,
+                brushStabilizer = BrushDefaults.getDefaultStabilizer(BrushType.PENCIL),
                 brushColorRgb = 0xFF333333.toInt(),
                 sizeBezierConfig = PressureCurveDefaults.STANDARD.copy(minPercent = 0.05f),
                 opacityBezierConfig = PressureCurveDefaults.SOFT.copy(minPercent = 0.20f),

@@ -59,11 +59,27 @@ object ToolPreferences {
     }
 
     // --- Per-Tool Stabilizer ---
+    fun migrateStabilizerDefaults(context: Context) {
+        val prefs = getPrefs(context)
+        if (!prefs.getBoolean("migrated_stabilizer_zero_v1", false)) {
+            val editor = prefs.edit()
+            for (type in BrushType.values()) {
+                val legacyVal = prefs.getFloat("stabilizer_${type.name}", -1f)
+                if (legacyVal in listOf(0.10f, 0.08f, 0.05f, 0.06f, 0.03f, -1f)) {
+                    editor.remove("stabilizer_${type.name}")
+                }
+            }
+            editor.putBoolean("migrated_stabilizer_zero_v1", true)
+            editor.apply()
+        }
+    }
+
     fun saveToolStabilizer(context: Context, type: BrushType, stabilizer: Float) {
         getPrefs(context).edit().putFloat("stabilizer_${type.name}", stabilizer).apply()
     }
 
     fun loadToolStabilizer(context: Context, type: BrushType, defaultStabilizer: Float = BrushDefaults.getDefaultStabilizer(type)): Float {
+        migrateStabilizerDefaults(context)
         return getPrefs(context).getFloat("stabilizer_${type.name}", defaultStabilizer)
     }
 
@@ -336,7 +352,7 @@ object ToolPreferences {
                         minDensity = obj.optDouble("minDensity", 0.24).toFloat(),
                         maxDensity = obj.optDouble("maxDensity", 0.60).toFloat(),
                         tilt = obj.optDouble("tilt", 0.50).toFloat(),
-                        stabilizer = obj.optDouble("stabilizer", 0.05).toFloat(),
+                        stabilizer = obj.optDouble("stabilizer", 0.0).toFloat(),
                         sizeBezier = sizeBezier,
                         opacityBezier = opacityBezier,
                         tiltBezier = tiltBezier,

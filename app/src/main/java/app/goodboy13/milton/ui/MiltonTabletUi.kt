@@ -449,7 +449,7 @@ fun MiltonTabletUi(
     onBrushSizeChange: (Float) -> Unit,
     brushOpacity: Float,
     onBrushOpacityChange: (Float) -> Unit,
-    brushStabilizer: Float = 0.10f,
+    brushStabilizer: Float = 0.0f,
     onBrushStabilizerChange: (Float) -> Unit = {},
     brushColorRgb: Int,
     onBrushColorChange: (Int) -> Unit,

@@ -32,7 +32,7 @@ object BrushDefaults {
     val PEN = ToolPreset(
         size = 30.0f,
         opacity = 1.0f,
-        stabilizer = 0.05f,
+        stabilizer = 0.0f,
         hardness = 0.94f,
         tilt = 0.0f,
         spacing = 0.10f,
@@ -46,7 +46,7 @@ object BrushDefaults {
     val PENCIL = ToolPreset(
         size = 24.0f,
         opacity = 0.30f,
-        stabilizer = 0.10f,
+        stabilizer = 0.0f,
         hardness = 0.10f,
         tilt = 0.50f,
         spacing = 0.12f,
@@ -60,7 +60,7 @@ object BrushDefaults {
     val PAINTBRUSH = ToolPreset(
         size = 250.0f,
         opacity = 0.60f,
-        stabilizer = 0.05f,
+        stabilizer = 0.0f,
         hardness = 0.70f,
         tilt = 0.20f,
         spacing = 0.08f,
@@ -161,7 +161,7 @@ object BrushDefaults {
             minDensity = 0.24f,
             maxDensity = 0.60f,
             tilt = 0.60f,
-            stabilizer = 0.08f,
+            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.35f),
             opacityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.20f, maxPercent = 0.95f),
             tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)
@@ -178,7 +178,7 @@ object BrushDefaults {
             minDensity = 1.0f,
             maxDensity = 1.0f,
             tilt = 0.0f,
-            stabilizer = 0.05f,
+            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.FIRM.copy(minPercent = 0.20f),
             opacityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 1.0f),
             tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f)
@@ -195,7 +195,7 @@ object BrushDefaults {
             minDensity = 0.12f,
             maxDensity = 0.95f,
             tilt = 0.0f,
-            stabilizer = 0.03f,
+            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.60f),
             opacityBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.15f, maxPercent = 1.0f),
             tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f)
@@ -212,7 +212,7 @@ object BrushDefaults {
             minDensity = 0.30f,
             maxDensity = 0.90f,
             tilt = 1.20f,
-            stabilizer = 0.05f,
+            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.40f),
             opacityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.25f, maxPercent = 1.0f),
             tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.10f, maxPercent = 1.0f)
@@ -229,7 +229,7 @@ object BrushDefaults {
             minDensity = 0.10f,
             maxDensity = 0.40f,
             tilt = 0.0f,
-            stabilizer = 0.06f,
+            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.50f),
             opacityBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.10f, maxPercent = 0.60f),
             tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f)
@@ -253,7 +253,7 @@ data class GraphitePreset(
     val minDensity: Float,
     val maxDensity: Float,
     val tilt: Float,
-    val stabilizer: Float = 0.05f,
+    val stabilizer: Float = 0.0f,
     val sizeBezier: BezierControlPoints = PressureCurveDefaults.STANDARD,
     val opacityBezier: BezierControlPoints = PressureCurveDefaults.STANDARD,
     val tiltBezier: BezierControlPoints = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),

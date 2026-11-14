@@ -152,10 +152,11 @@ fun TabletTopBar(
                     .padding(horizontal = 2.dp)
             )
 
-            // Zoom Indicator & Quick Toggle (Lock toggles lock; text toggles 50%/100%)
+            // Zoom Lock Toggle Button (Shows zoom level, clicking toggles zoom lock)
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
+                    .clickable { onToggleZoomLock() }
                     .background(if (isZoomLocked) Color(0x2FFF9800) else Color.Transparent)
                     .border(
                         width = 1.dp,
@@ -173,17 +174,14 @@ fun TabletTopBar(
                         imageVector = if (isZoomLocked) Icons.Default.Lock else Icons.Default.LockOpen,
                         contentDescription = if (isZoomLocked) "Zoom Locked" else "Zoom Unlocked",
                         tint = if (isZoomLocked) Color(0xFFFFB74D) else Color(0x88FFFFFF),
-                        modifier = Modifier
-                            .size(13.dp)
-                            .clickable { onToggleZoomLock() }
+                        modifier = Modifier.size(13.dp)
                     )
                     val zoomPct = (zoomLevel * 100).roundToInt()
                     Text(
                         text = "$zoomPct%",
                         fontSize = 12.sp,
                         fontWeight = if (isZoomLocked) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isZoomLocked) Color(0xFFFFB74D) else Color(0xDDFFFFFF),
-                        modifier = Modifier.clickable { onResetCanvas() }
+                        color = if (isZoomLocked) Color(0xFFFFB74D) else Color(0xDDFFFFFF)
                     )
                 }
             }
