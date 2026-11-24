@@ -32,6 +32,7 @@ class DabShader {
     private var uParticleNoiseLoc: Int = -1
     private var uMinDensityLoc: Int = -1
     private var uMaxDensityLoc: Int = -1
+    private var uFlowLoc: Int = -1
 
     var grainType: Int = 1
     var grainScale: Float = 1.0f
@@ -102,6 +103,7 @@ class DabShader {
             uniform float uParticleNoise;
             uniform float uMinDensity;
             uniform float uMaxDensity;
+            uniform float uFlow;
 
             layout(location = 0) inout vec4 fragColor;
 
@@ -224,6 +226,7 @@ $GRAPHITE_PHYSICS_GLSL
             uniform float uParticleNoise;
             uniform float uMinDensity;
             uniform float uMaxDensity;
+            uniform float uFlow;
 
             out vec4 fragColor;
 
@@ -293,6 +296,7 @@ $GRAPHITE_PHYSICS_GLSL
         uParticleNoiseLoc = GLES30.glGetUniformLocation(programId, "uParticleNoise")
         uMinDensityLoc = GLES30.glGetUniformLocation(programId, "uMinDensity")
         uMaxDensityLoc = GLES30.glGetUniformLocation(programId, "uMaxDensity")
+        uFlowLoc = GLES30.glGetUniformLocation(programId, "uFlow")
 
         // Setup static Unit Quad in VBO + VAO
         val vaos = IntArray(1)
@@ -356,7 +360,8 @@ $GRAPHITE_PHYSICS_GLSL
         pressure: Float = 0.5f,
         worldOffsetX: Float = 0f,
         worldOffsetY: Float = 0f,
-        isEraser: Boolean = false
+        isEraser: Boolean = false,
+        flow: Float = 1.0f
     ) {
         if (programId == 0) return
 
@@ -371,6 +376,9 @@ $GRAPHITE_PHYSICS_GLSL
         GLES30.glUniform1f(uHardnessLoc, hardness.coerceIn(0.01f, 0.99f))
         GLES30.glUniform1i(uBrushModeLoc, brushMode)
         GLES30.glUniform1f(uPressureLoc, pressure.coerceIn(0.01f, 1.0f))
+        if (uFlowLoc != -1) {
+            GLES30.glUniform1f(uFlowLoc, flow.coerceIn(0.0f, 1.0f))
+        }
         if (uIsEraserLoc != -1) {
             GLES30.glUniform1i(uIsEraserLoc, if (isEraser) 1 else 0)
         }
@@ -527,8 +535,8 @@ $GRAPHITE_PHYSICS_GLSL
                     // 4. Particle grain noise stipple variance (0.0 = razor smooth, 1.0 = rough charcoal stipple)
                     float microGrain = mix(1.0, 0.76 + 0.48 * pRand, uParticleNoise);
 
-                    // 5. Continuous deposition (responsive to density range & stylus pressure)
-                    float density = mix(uMinDensity, uMaxDensity, pressureNorm);
+                    // 5. Continuous deposition (driven per-dab by Flow pressure & velocity curves)
+                    float density = uFlow;
                     dabAlpha = clamp(leadEdge * toothCoverage * microGrain * density * uColor.a, 0.0, 1.0);
         """
     }

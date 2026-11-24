@@ -342,12 +342,20 @@ object MiltonNative {
         spacing: Float,
         hardness: Float,
         tilt: Float,
+        flow: Float,
         minRadius: Float,
         isEraser: Boolean,
         brushMode: Int,
         stabilizer: Float,
+        viewportZoom: Float,
         sizeCurve: FloatArray,
+        sizeVelocityCurve: FloatArray,
         opacityCurve: FloatArray,
+        opacityVelocityCurve: FloatArray,
+        hardnessCurve: FloatArray,
+        hardnessVelocityCurve: FloatArray,
+        flowCurve: FloatArray,
+        flowVelocityCurve: FloatArray,
         tiltCurve: FloatArray
     ): Long
 
@@ -363,12 +371,20 @@ object MiltonNative {
         spacing: Float,
         hardness: Float,
         tilt: Float,
+        flow: Float,
         minRadius: Float,
         isEraser: Boolean,
         brushMode: Int,
         stabilizer: Float,
+        viewportZoom: Float,
         sizeCurve: FloatArray,
+        sizeVelocityCurve: FloatArray,
         opacityCurve: FloatArray,
+        opacityVelocityCurve: FloatArray,
+        hardnessCurve: FloatArray,
+        hardnessVelocityCurve: FloatArray,
+        flowCurve: FloatArray,
+        flowVelocityCurve: FloatArray,
         tiltCurve: FloatArray
     )
 

@@ -101,86 +101,74 @@ object ToolPreferences {
         return getPrefs(context).getFloat("tilt_${type.name}", defaultTilt)
     }
 
-    // --- Per-Tool Size Bezier Curve ---
+    // --- Per-Tool Flow ---
+    fun saveToolFlow(context: Context, type: BrushType, flow: Float) {
+        getPrefs(context).edit().putFloat("flow_${type.name}", flow).apply()
+    }
+
+    fun loadToolFlow(context: Context, type: BrushType, defaultFlow: Float = BrushDefaults.getDefaultFlow(type)): Float {
+        return getPrefs(context).getFloat("flow_${type.name}", defaultFlow)
+    }
+
+    private fun saveBezier(context: Context, keyPrefix: String, type: BrushType, curve: BezierControlPoints) {
+        val p = type.name
+        getPrefs(context).edit()
+            .putFloat("${keyPrefix}_cp1x_$p", curve.cp1x)
+            .putFloat("${keyPrefix}_cp1y_$p", curve.cp1y)
+            .putFloat("${keyPrefix}_cp2x_$p", curve.cp2x)
+            .putFloat("${keyPrefix}_cp2y_$p", curve.cp2y)
+            .putFloat("${keyPrefix}_min_$p", curve.minPercent)
+            .putFloat("${keyPrefix}_max_$p", curve.maxPercent)
+            .apply()
+    }
+
+    private fun loadBezier(context: Context, keyPrefix: String, type: BrushType, defaultCurve: BezierControlPoints): BezierControlPoints {
+        val p = type.name
+        val prefs = getPrefs(context)
+        if (!prefs.contains("${keyPrefix}_cp1x_$p")) return defaultCurve
+        return BezierControlPoints(
+            cp1x = prefs.getFloat("${keyPrefix}_cp1x_$p", defaultCurve.cp1x),
+            cp1y = prefs.getFloat("${keyPrefix}_cp1y_$p", defaultCurve.cp1y),
+            cp2x = prefs.getFloat("${keyPrefix}_cp2x_$p", defaultCurve.cp2x),
+            cp2y = prefs.getFloat("${keyPrefix}_cp2y_$p", defaultCurve.cp2y),
+            minPercent = prefs.getFloat("${keyPrefix}_min_$p", defaultCurve.minPercent),
+            maxPercent = prefs.getFloat("${keyPrefix}_max_$p", defaultCurve.maxPercent)
+        )
+    }
+
+    // --- Per-Tool Bezier Curves (Pressure, Velocity, Tilt) ---
     fun saveToolSizeBezier(context: Context, type: BrushType, curve: BezierControlPoints) {
-        val p = type.name
-        getPrefs(context).edit()
-            .putFloat("size_bezier_cp1x_$p", curve.cp1x)
-            .putFloat("size_bezier_cp1y_$p", curve.cp1y)
-            .putFloat("size_bezier_cp2x_$p", curve.cp2x)
-            .putFloat("size_bezier_cp2y_$p", curve.cp2y)
-            .putFloat("size_bezier_min_$p", curve.minPercent)
-            .putFloat("size_bezier_max_$p", curve.maxPercent)
-            .apply()
+        saveBezier(context, "size_bezier", type, curve)
     }
-
     fun loadToolSizeBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultSizeBezier(type)): BezierControlPoints {
-        val p = type.name
-        val prefs = getPrefs(context)
-        if (!prefs.contains("size_bezier_cp1x_$p")) return defaultCurve
-        return BezierControlPoints(
-            cp1x = prefs.getFloat("size_bezier_cp1x_$p", defaultCurve.cp1x),
-            cp1y = prefs.getFloat("size_bezier_cp1y_$p", defaultCurve.cp1y),
-            cp2x = prefs.getFloat("size_bezier_cp2x_$p", defaultCurve.cp2x),
-            cp2y = prefs.getFloat("size_bezier_cp2y_$p", defaultCurve.cp2y),
-            minPercent = prefs.getFloat("size_bezier_min_$p", defaultCurve.minPercent),
-            maxPercent = prefs.getFloat("size_bezier_max_$p", defaultCurve.maxPercent)
-        )
+        return loadBezier(context, "size_bezier", type, defaultCurve)
     }
 
-    // --- Per-Tool Opacity Bezier Curve ---
-    fun saveToolOpacityBezier(context: Context, type: BrushType, curve: BezierControlPoints) {
-        val p = type.name
-        getPrefs(context).edit()
-            .putFloat("opacity_bezier_cp1x_$p", curve.cp1x)
-            .putFloat("opacity_bezier_cp1y_$p", curve.cp1y)
-            .putFloat("opacity_bezier_cp2x_$p", curve.cp2x)
-            .putFloat("opacity_bezier_cp2y_$p", curve.cp2y)
-            .putFloat("opacity_bezier_min_$p", curve.minPercent)
-            .putFloat("opacity_bezier_max_$p", curve.maxPercent)
-            .apply()
-    }
+    fun saveToolSizeVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "size_vel_bezier", type, curve)
+    fun loadToolSizeVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultSizeVelocityBezier(type)) = loadBezier(context, "size_vel_bezier", type, defaultCurve)
 
-    fun loadToolOpacityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultOpacityBezier(type)): BezierControlPoints {
-        val p = type.name
-        val prefs = getPrefs(context)
-        if (!prefs.contains("opacity_bezier_cp1x_$p")) return defaultCurve
-        return BezierControlPoints(
-            cp1x = prefs.getFloat("opacity_bezier_cp1x_$p", defaultCurve.cp1x),
-            cp1y = prefs.getFloat("opacity_bezier_cp1y_$p", defaultCurve.cp1y),
-            cp2x = prefs.getFloat("opacity_bezier_cp2x_$p", defaultCurve.cp2x),
-            cp2y = prefs.getFloat("opacity_bezier_cp2y_$p", defaultCurve.cp2y),
-            minPercent = prefs.getFloat("opacity_bezier_min_$p", defaultCurve.minPercent),
-            maxPercent = prefs.getFloat("opacity_bezier_max_$p", defaultCurve.maxPercent)
-        )
-    }
+    fun saveToolOpacityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "opacity_bezier", type, curve)
+    fun loadToolOpacityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultOpacityBezier(type)) = loadBezier(context, "opacity_bezier", type, defaultCurve)
 
-    // --- Per-Tool Tilt Bezier Curve ---
-    fun saveToolTiltBezier(context: Context, type: BrushType, curve: BezierControlPoints) {
-        val p = type.name
-        getPrefs(context).edit()
-            .putFloat("tilt_bezier_cp1x_$p", curve.cp1x)
-            .putFloat("tilt_bezier_cp1y_$p", curve.cp1y)
-            .putFloat("tilt_bezier_cp2x_$p", curve.cp2x)
-            .putFloat("tilt_bezier_cp2y_$p", curve.cp2y)
-            .putFloat("tilt_bezier_min_$p", curve.minPercent)
-            .putFloat("tilt_bezier_max_$p", curve.maxPercent)
-            .apply()
-    }
+    fun saveToolOpacityVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "opacity_vel_bezier", type, curve)
+    fun loadToolOpacityVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultOpacityVelocityBezier(type)) = loadBezier(context, "opacity_vel_bezier", type, defaultCurve)
 
-    fun loadToolTiltBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultTiltBezier(type)): BezierControlPoints {
-        val p = type.name
-        val prefs = getPrefs(context)
-        if (!prefs.contains("tilt_bezier_cp1x_$p")) return defaultCurve
-        return BezierControlPoints(
-            cp1x = prefs.getFloat("tilt_bezier_cp1x_$p", defaultCurve.cp1x),
-            cp1y = prefs.getFloat("tilt_bezier_cp1y_$p", defaultCurve.cp1y),
-            cp2x = prefs.getFloat("tilt_bezier_cp2x_$p", defaultCurve.cp2x),
-            cp2y = prefs.getFloat("tilt_bezier_cp2y_$p", defaultCurve.cp2y),
-            minPercent = prefs.getFloat("tilt_bezier_min_$p", defaultCurve.minPercent),
-            maxPercent = prefs.getFloat("tilt_bezier_max_$p", defaultCurve.maxPercent)
-        )
+    fun saveToolHardnessBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "hardness_bezier", type, curve)
+    fun loadToolHardnessBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultHardnessBezier(type)) = loadBezier(context, "hardness_bezier", type, defaultCurve)
+
+    fun saveToolHardnessVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) {
+        saveBezier(context, "hardness_vel_bezier", type, curve)
     }
+    fun loadToolHardnessVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultHardnessVelocityBezier(type)) = loadBezier(context, "hardness_vel_bezier", type, defaultCurve)
+
+    fun saveToolFlowBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "flow_bezier", type, curve)
+    fun loadToolFlowBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultFlowBezier(type)) = loadBezier(context, "flow_bezier", type, defaultCurve)
+
+    fun saveToolFlowVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "flow_vel_bezier", type, curve)
+    fun loadToolFlowVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultFlowVelocityBezier(type)) = loadBezier(context, "flow_vel_bezier", type, defaultCurve)
+
+    fun saveToolTiltBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "tilt_bezier", type, curve)
+    fun loadToolTiltBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultTiltBezier(type)) = loadBezier(context, "tilt_bezier", type, defaultCurve)
 
     // --- Per-Tool Grain / Paper Texture ---
     fun saveToolGrainType(context: Context, type: BrushType, grainType: Int) {
@@ -243,6 +231,28 @@ object ToolPreferences {
     // --- Custom Presets Serialization ---
     private const val KEY_CUSTOM_PRESETS = "custom_graphite_presets"
 
+    private fun bezierToJson(curve: BezierControlPoints): org.json.JSONObject =
+        org.json.JSONObject().apply {
+            put("cp1x", curve.cp1x.toDouble())
+            put("cp1y", curve.cp1y.toDouble())
+            put("cp2x", curve.cp2x.toDouble())
+            put("cp2y", curve.cp2y.toDouble())
+            put("min", curve.minPercent.toDouble())
+            put("max", curve.maxPercent.toDouble())
+        }
+
+    private fun jsonToBezier(obj: org.json.JSONObject?, fallback: BezierControlPoints): BezierControlPoints {
+        if (obj == null) return fallback
+        return BezierControlPoints(
+            cp1x = obj.optDouble("cp1x", fallback.cp1x.toDouble()).toFloat(),
+            cp1y = obj.optDouble("cp1y", fallback.cp1y.toDouble()).toFloat(),
+            cp2x = obj.optDouble("cp2x", fallback.cp2x.toDouble()).toFloat(),
+            cp2y = obj.optDouble("cp2y", fallback.cp2y.toDouble()).toFloat(),
+            minPercent = obj.optDouble("min", fallback.minPercent.toDouble()).toFloat(),
+            maxPercent = obj.optDouble("max", fallback.maxPercent.toDouble()).toFloat()
+        )
+    }
+
     fun serializePresets(presets: List<app.goodboy13.milton.core.constants.GraphitePreset>): String {
         val arr = org.json.JSONArray()
         for (p in presets) {
@@ -258,38 +268,19 @@ object ToolPreferences {
                 put("minDensity", p.minDensity.toDouble())
                 put("maxDensity", p.maxDensity.toDouble())
                 put("tilt", p.tilt.toDouble())
+                put("flow", p.flow.toDouble())
                 put("stabilizer", p.stabilizer.toDouble())
                 put("isCustom", true)
 
-                val sb = org.json.JSONObject().apply {
-                    put("cp1x", p.sizeBezier.cp1x.toDouble())
-                    put("cp1y", p.sizeBezier.cp1y.toDouble())
-                    put("cp2x", p.sizeBezier.cp2x.toDouble())
-                    put("cp2y", p.sizeBezier.cp2y.toDouble())
-                    put("min", p.sizeBezier.minPercent.toDouble())
-                    put("max", p.sizeBezier.maxPercent.toDouble())
-                }
-                put("sizeBezier", sb)
-
-                val ob = org.json.JSONObject().apply {
-                    put("cp1x", p.opacityBezier.cp1x.toDouble())
-                    put("cp1y", p.opacityBezier.cp1y.toDouble())
-                    put("cp2x", p.opacityBezier.cp2x.toDouble())
-                    put("cp2y", p.opacityBezier.cp2y.toDouble())
-                    put("min", p.opacityBezier.minPercent.toDouble())
-                    put("max", p.opacityBezier.maxPercent.toDouble())
-                }
-                put("opacityBezier", ob)
-
-                val tb = org.json.JSONObject().apply {
-                    put("cp1x", p.tiltBezier.cp1x.toDouble())
-                    put("cp1y", p.tiltBezier.cp1y.toDouble())
-                    put("cp2x", p.tiltBezier.cp2x.toDouble())
-                    put("cp2y", p.tiltBezier.cp2y.toDouble())
-                    put("min", p.tiltBezier.minPercent.toDouble())
-                    put("max", p.tiltBezier.maxPercent.toDouble())
-                }
-                put("tiltBezier", tb)
+                put("sizeBezier", bezierToJson(p.sizeBezier))
+                put("sizeVelocityBezier", bezierToJson(p.sizeVelocityBezier))
+                put("opacityBezier", bezierToJson(p.opacityBezier))
+                put("opacityVelocityBezier", bezierToJson(p.opacityVelocityBezier))
+                put("hardnessBezier", bezierToJson(p.hardnessBezier))
+                put("hardnessVelocityBezier", bezierToJson(p.hardnessVelocityBezier))
+                put("flowBezier", bezierToJson(p.flowBezier))
+                put("flowVelocityBezier", bezierToJson(p.flowVelocityBezier))
+                put("tiltBezier", bezierToJson(p.tiltBezier))
             }
             arr.put(obj)
         }
@@ -303,41 +294,9 @@ object ToolPreferences {
             val arr = org.json.JSONArray(jsonStr)
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
-                val sbObj = obj.optJSONObject("sizeBezier")
-                val sizeBezier = if (sbObj != null) {
-                    app.goodboy13.milton.core.model.BezierControlPoints(
-                        cp1x = sbObj.optDouble("cp1x", 0.85).toFloat(),
-                        cp1y = sbObj.optDouble("cp1y", 0.52).toFloat(),
-                        cp2x = sbObj.optDouble("cp2x", 0.58).toFloat(),
-                        cp2y = sbObj.optDouble("cp2y", 0.77).toFloat(),
-                        minPercent = sbObj.optDouble("min", 0.0).toFloat(),
-                        maxPercent = sbObj.optDouble("max", 1.0).toFloat()
-                    )
-                } else app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD
-
-                val obObj = obj.optJSONObject("opacityBezier")
-                val opacityBezier = if (obObj != null) {
-                    app.goodboy13.milton.core.model.BezierControlPoints(
-                        cp1x = obObj.optDouble("cp1x", 0.85).toFloat(),
-                        cp1y = obObj.optDouble("cp1y", 0.52).toFloat(),
-                        cp2x = obObj.optDouble("cp2x", 0.58).toFloat(),
-                        cp2y = obObj.optDouble("cp2y", 0.77).toFloat(),
-                        minPercent = obObj.optDouble("min", 0.0).toFloat(),
-                        maxPercent = obObj.optDouble("max", 1.0).toFloat()
-                    )
-                } else app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD
-
-                val tbObj = obj.optJSONObject("tiltBezier")
-                val tiltBezier = if (tbObj != null) {
-                    app.goodboy13.milton.core.model.BezierControlPoints(
-                        cp1x = tbObj.optDouble("cp1x", 0.85).toFloat(),
-                        cp1y = tbObj.optDouble("cp1y", 0.52).toFloat(),
-                        cp2x = tbObj.optDouble("cp2x", 0.58).toFloat(),
-                        cp2y = tbObj.optDouble("cp2y", 0.77).toFloat(),
-                        minPercent = tbObj.optDouble("min", 0.0).toFloat(),
-                        maxPercent = tbObj.optDouble("max", 1.0).toFloat()
-                    )
-                } else app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)
+                val minD = obj.optDouble("minDensity", 0.24).toFloat()
+                val maxD = obj.optDouble("maxDensity", 0.60).toFloat()
+                val neutral = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL
 
                 list.add(
                     app.goodboy13.milton.core.constants.GraphitePreset(
@@ -349,13 +308,20 @@ object ToolPreferences {
                         grainDepth = obj.optDouble("grainDepth", 0.60).toFloat(),
                         grainType = obj.optInt("grainType", 1),
                         grainScale = obj.optDouble("grainScale", 1.0).toFloat(),
-                        minDensity = obj.optDouble("minDensity", 0.24).toFloat(),
-                        maxDensity = obj.optDouble("maxDensity", 0.60).toFloat(),
+                        minDensity = minD,
+                        maxDensity = maxD,
                         tilt = obj.optDouble("tilt", 0.50).toFloat(),
+                        flow = obj.optDouble("flow", 1.0).toFloat(),
                         stabilizer = obj.optDouble("stabilizer", 0.0).toFloat(),
-                        sizeBezier = sizeBezier,
-                        opacityBezier = opacityBezier,
-                        tiltBezier = tiltBezier,
+                        sizeBezier = jsonToBezier(obj.optJSONObject("sizeBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD),
+                        sizeVelocityBezier = jsonToBezier(obj.optJSONObject("sizeVelocityBezier"), neutral),
+                        opacityBezier = jsonToBezier(obj.optJSONObject("opacityBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD),
+                        opacityVelocityBezier = jsonToBezier(obj.optJSONObject("opacityVelocityBezier"), neutral),
+                        hardnessBezier = jsonToBezier(obj.optJSONObject("hardnessBezier"), neutral),
+                        hardnessVelocityBezier = jsonToBezier(obj.optJSONObject("hardnessVelocityBezier"), neutral),
+                        flowBezier = jsonToBezier(obj.optJSONObject("flowBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.linearRange(minD, maxD)),
+                        flowVelocityBezier = jsonToBezier(obj.optJSONObject("flowVelocityBezier"), neutral),
+                        tiltBezier = jsonToBezier(obj.optJSONObject("tiltBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)),
                         isCustom = true
                     )
                 )

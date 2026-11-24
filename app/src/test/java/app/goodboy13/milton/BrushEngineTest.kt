@@ -308,9 +308,16 @@ class BrushEngineTest {
             minDensity = 0.40f,
             maxDensity = 0.98f,
             tilt = 0.65f,
+            flow = 0.75f,
             stabilizer = 0.08f,
             sizeBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.FIRM,
+            sizeVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.SOFT.copy(minPercent = 1.0f, maxPercent = 0.30f),
             opacityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR,
+            opacityVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.FIRM.copy(minPercent = 1.0f, maxPercent = 0.40f),
+            hardnessBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 0.25f, maxPercent = 1.0f),
+            hardnessVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,
+            flowBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.linearRange(0.40f, 0.98f),
+            flowVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.50f),
             tiltBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.SOFT,
             isCustom = true
         )
@@ -331,13 +338,57 @@ class BrushEngineTest {
         assertEquals(0.40f, loaded.minDensity, 0.001f)
         assertEquals(0.98f, loaded.maxDensity, 0.001f)
         assertEquals(0.65f, loaded.tilt, 0.001f)
+        assertEquals(0.75f, loaded.flow, 0.001f)
         assertEquals(0.08f, loaded.stabilizer, 0.001f)
         assertTrue(loaded.isCustom)
         assertEquals(custom.sizeBezier.cp1x, loaded.sizeBezier.cp1x, 0.001f)
         assertEquals(custom.sizeBezier.cp2y, loaded.sizeBezier.cp2y, 0.001f)
+        assertEquals(0.30f, loaded.sizeVelocityBezier.maxPercent, 0.001f)
         assertEquals(custom.opacityBezier.minPercent, loaded.opacityBezier.minPercent, 0.001f)
+        assertEquals(0.40f, loaded.opacityVelocityBezier.maxPercent, 0.001f)
+        assertEquals(0.25f, loaded.hardnessBezier.minPercent, 0.001f)
+        assertEquals(0.40f, loaded.flowBezier.minPercent, 0.001f)
+        assertEquals(0.50f, loaded.flowVelocityBezier.maxPercent, 0.001f)
         assertEquals(custom.tiltBezier.maxPercent, loaded.tiltBezier.maxPercent, 0.001f)
     }
+
+    @Test
+    fun testVelocitySizeOpacityHardnessAndFlowViaJni() {
+        val props = BrushProperties(
+            brushType = BrushType.PENCIL,
+            size = 40f,
+            opacity = 1.0f,
+            hardness = 0.80f,
+            flow = 0.50f,
+            spacing = 0.2f,
+            stabilizer = 0f,
+            sizeBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,
+            sizeVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.25f),
+            opacityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,
+            opacityVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.30f),
+            hardnessBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 0.25f, maxPercent = 1.0f),
+            hardnessVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,
+            flowBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.linearRange(0.20f, 0.80f),
+            flowVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL
+        )
+        val engine = BrushEngine(props)
+        val startDabs = engine.startStroke(0f, 0f, 0.01f, 0L)
+        assertTrue(startDabs.isNotEmpty())
+        assertEquals(0.20f, startDabs.first().hardness, 0.03f)
+        assertEquals(0.10f, startDabs.first().flow, 0.03f)
+
+        var lastDab = startDabOrFallback(startDabs)
+        for (i in 1..10) {
+            val dabs = engine.addPoint(i * 40f, 0f, 1.0f, i * 10L)
+            if (dabs.isNotEmpty()) lastDab = dabs.last()
+        }
+        assertTrue("Expected fast velocity to taper radius (< 12f), got ${lastDab.radius}", lastDab.radius < 12f)
+        assertTrue("Expected fast velocity to taper alpha (< 0.6f), got ${lastDab.alpha}", lastDab.alpha < 0.6f)
+        assertEquals(0.80f, lastDab.hardness, 0.03f)
+        assertEquals(0.40f, lastDab.flow, 0.03f)
+    }
+
+    private fun startDabOrFallback(dabs: List<BrushDab>): BrushDab = dabs.first()
 
     @Test
     fun testDabShaderPhysicalParams() {

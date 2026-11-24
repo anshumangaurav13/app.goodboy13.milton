@@ -224,6 +224,12 @@ class MiltonCanvasView @JvmOverloads constructor(
             brushEngine.properties.tilt = value
         }
 
+    var brushFlow: Float
+        get() = brushEngine.properties.flow
+        set(value) {
+            brushEngine.properties.flow = value
+        }
+
     var brushColorRgb: Int
         get() = brushEngine.properties.colorRgb
         set(value) {
@@ -236,10 +242,46 @@ class MiltonCanvasView @JvmOverloads constructor(
             brushEngine.properties.sizeBezierConfig = value
         }
 
+    var sizeVelocityBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
+        get() = brushEngine.properties.sizeVelocityBezierConfig
+        set(value) {
+            brushEngine.properties.sizeVelocityBezierConfig = value
+        }
+
     var opacityBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
         get() = brushEngine.properties.opacityBezierConfig
         set(value) {
             brushEngine.properties.opacityBezierConfig = value
+        }
+
+    var opacityVelocityBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
+        get() = brushEngine.properties.opacityVelocityBezierConfig
+        set(value) {
+            brushEngine.properties.opacityVelocityBezierConfig = value
+        }
+
+    var hardnessBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
+        get() = brushEngine.properties.hardnessBezierConfig
+        set(value) {
+            brushEngine.properties.hardnessBezierConfig = value
+        }
+
+    var hardnessVelocityBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
+        get() = brushEngine.properties.hardnessVelocityBezierConfig
+        set(value) {
+            brushEngine.properties.hardnessVelocityBezierConfig = value
+        }
+
+    var flowBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
+        get() = brushEngine.properties.flowBezierConfig
+        set(value) {
+            brushEngine.properties.flowBezierConfig = value
+        }
+
+    var flowVelocityBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
+        get() = brushEngine.properties.flowVelocityBezierConfig
+        set(value) {
+            brushEngine.properties.flowVelocityBezierConfig = value
         }
 
     var tiltBezierConfig: app.goodboy13.milton.core.model.BezierControlPoints
@@ -1041,6 +1083,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                     tilt
                 }
                 Log.i(TAG, "Stylus DOWN at screen=($sx, $sy), world=(${worldPos.x}, ${worldPos.y}), pressure=$pressure, tilt=$downTilt, isEraser=$isEraser")
+                brushEngine.viewportZoom = renderer.viewport.zoom
                 val startHead = strokeRingBuffer.headIndex
                 brushEngine.startStroke(worldPos.x, worldPos.y, pressure, event.eventTime, downTilt, strokeRingBuffer)
                 val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()

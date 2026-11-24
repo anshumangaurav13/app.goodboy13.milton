@@ -199,10 +199,17 @@ class CanvasViewModel : ViewModel() {
                     brushOpacity = canvasView.brushOpacity,
                     brushHardness = canvasView.brushHardness,
                     brushTilt = canvasView.brushTilt,
+                    brushFlow = canvasView.brushFlow,
                     brushStabilizer = canvasView.brushStabilizer,
                     brushColorRgb = color,
                     sizeBezierConfig = canvasView.sizeBezierConfig,
+                    sizeVelocityBezierConfig = canvasView.sizeVelocityBezierConfig,
                     opacityBezierConfig = canvasView.opacityBezierConfig,
+                    opacityVelocityBezierConfig = canvasView.opacityVelocityBezierConfig,
+                    hardnessBezierConfig = canvasView.hardnessBezierConfig,
+                    hardnessVelocityBezierConfig = canvasView.hardnessVelocityBezierConfig,
+                    flowBezierConfig = canvasView.flowBezierConfig,
+                    flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
@@ -226,9 +233,16 @@ class CanvasViewModel : ViewModel() {
                     brushOpacity = canvasView.brushOpacity,
                     brushHardness = canvasView.brushHardness,
                     brushTilt = canvasView.brushTilt,
+                    brushFlow = canvasView.brushFlow,
                     brushStabilizer = canvasView.brushStabilizer,
                     sizeBezierConfig = canvasView.sizeBezierConfig,
+                    sizeVelocityBezierConfig = canvasView.sizeVelocityBezierConfig,
                     opacityBezierConfig = canvasView.opacityBezierConfig,
+                    opacityVelocityBezierConfig = canvasView.opacityVelocityBezierConfig,
+                    hardnessBezierConfig = canvasView.hardnessBezierConfig,
+                    hardnessVelocityBezierConfig = canvasView.hardnessVelocityBezierConfig,
+                    flowBezierConfig = canvasView.flowBezierConfig,
+                    flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
@@ -322,9 +336,16 @@ class CanvasViewModel : ViewModel() {
                     brushOpacity = canvasView.brushOpacity,
                     brushHardness = canvasView.brushHardness,
                     brushTilt = canvasView.brushTilt,
+                    brushFlow = canvasView.brushFlow,
                     brushStabilizer = canvasView.brushStabilizer,
                     sizeBezierConfig = canvasView.sizeBezierConfig,
+                    sizeVelocityBezierConfig = canvasView.sizeVelocityBezierConfig,
                     opacityBezierConfig = canvasView.opacityBezierConfig,
+                    opacityVelocityBezierConfig = canvasView.opacityVelocityBezierConfig,
+                    hardnessBezierConfig = canvasView.hardnessBezierConfig,
+                    hardnessVelocityBezierConfig = canvasView.hardnessVelocityBezierConfig,
+                    flowBezierConfig = canvasView.flowBezierConfig,
+                    flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
@@ -454,6 +475,15 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(brushTilt = tilt)) }
     }
 
+    fun setBrushFlow(flow: Float, canvasView: MiltonCanvasView) {
+        val clamped = flow.coerceIn(0.01f, 1f)
+        canvasView.brushFlow = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlow(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushFlow = clamped)) }
+    }
+
     fun setBrushStabilizer(stabilizer: Float, canvasView: MiltonCanvasView) {
         canvasView.brushStabilizer = stabilizer
         appContext?.let { ctx ->
@@ -478,12 +508,72 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(sizeBezierConfig = config)) }
     }
 
+    fun setSizeVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
+        canvasView.sizeVelocityBezierConfig = config
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeVelocityBezier(ctx, canvasView.brushType, config)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(sizeVelocityBezierConfig = config)) }
+    }
+
     fun setOpacityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.opacityBezierConfig = config
         appContext?.let { ctx ->
             app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityBezier(ctx, canvasView.brushType, config)
         }
         _uiState.update { it.copy(tool = it.tool.copy(opacityBezierConfig = config)) }
+    }
+
+    fun setOpacityVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
+        canvasView.opacityVelocityBezierConfig = config
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityVelocityBezier(ctx, canvasView.brushType, config)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(opacityVelocityBezierConfig = config)) }
+    }
+
+    fun setHardnessBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
+        canvasView.hardnessBezierConfig = config
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessBezier(ctx, canvasView.brushType, config)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(hardnessBezierConfig = config)) }
+    }
+
+    fun setHardnessVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
+        canvasView.hardnessVelocityBezierConfig = config
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessVelocityBezier(ctx, canvasView.brushType, config)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(hardnessVelocityBezierConfig = config)) }
+    }
+
+    fun setFlowBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
+        canvasView.flowBezierConfig = config
+        canvasView.minDensity = config.minPercent
+        canvasView.maxDensity = config.maxPercent
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowBezier(ctx, canvasView.brushType, config)
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMinDensity(ctx, canvasView.brushType, config.minPercent)
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMaxDensity(ctx, canvasView.brushType, config.maxPercent)
+        }
+        _uiState.update {
+            it.copy(
+                tool = it.tool.copy(
+                    flowBezierConfig = config,
+                    minDensity = config.minPercent,
+                    maxDensity = config.maxPercent
+                )
+            )
+        }
+    }
+
+    fun setFlowVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
+        canvasView.flowVelocityBezierConfig = config
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowVelocityBezier(ctx, canvasView.brushType, config)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(flowVelocityBezierConfig = config)) }
     }
 
     fun setTiltBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
@@ -557,9 +647,16 @@ class CanvasViewModel : ViewModel() {
         canvasView.minDensity = preset.minDensity
         canvasView.maxDensity = preset.maxDensity
         canvasView.brushTilt = preset.tilt
+        canvasView.brushFlow = preset.flow
         canvasView.brushStabilizer = preset.stabilizer
         canvasView.sizeBezierConfig = preset.sizeBezier
+        canvasView.sizeVelocityBezierConfig = preset.sizeVelocityBezier
         canvasView.opacityBezierConfig = preset.opacityBezier
+        canvasView.opacityVelocityBezierConfig = preset.opacityVelocityBezier
+        canvasView.hardnessBezierConfig = preset.hardnessBezier
+        canvasView.hardnessVelocityBezierConfig = preset.hardnessVelocityBezier
+        canvasView.flowBezierConfig = preset.flowBezier
+        canvasView.flowVelocityBezierConfig = preset.flowVelocityBezier
         canvasView.tiltBezierConfig = preset.tiltBezier
         canvasView.activePreset = preset.name
         canvasView.updatePhysicsParams()
@@ -581,9 +678,16 @@ class CanvasViewModel : ViewModel() {
                     minDensity = preset.minDensity,
                     maxDensity = preset.maxDensity,
                     brushTilt = preset.tilt,
+                    brushFlow = preset.flow,
                     brushStabilizer = preset.stabilizer,
                     sizeBezierConfig = preset.sizeBezier,
+                    sizeVelocityBezierConfig = preset.sizeVelocityBezier,
                     opacityBezierConfig = preset.opacityBezier,
+                    opacityVelocityBezierConfig = preset.opacityVelocityBezier,
+                    hardnessBezierConfig = preset.hardnessBezier,
+                    hardnessVelocityBezierConfig = preset.hardnessVelocityBezier,
+                    flowBezierConfig = preset.flowBezier,
+                    flowVelocityBezierConfig = preset.flowVelocityBezier,
                     tiltBezierConfig = preset.tiltBezier,
                     activePreset = preset.name
                 )
@@ -605,9 +709,16 @@ class CanvasViewModel : ViewModel() {
             minDensity = canvasView.minDensity,
             maxDensity = canvasView.maxDensity,
             tilt = canvasView.brushTilt,
+            flow = canvasView.brushFlow,
             stabilizer = canvasView.brushStabilizer,
             sizeBezier = canvasView.sizeBezierConfig,
+            sizeVelocityBezier = canvasView.sizeVelocityBezierConfig,
             opacityBezier = canvasView.opacityBezierConfig,
+            opacityVelocityBezier = canvasView.opacityVelocityBezierConfig,
+            hardnessBezier = canvasView.hardnessBezierConfig,
+            hardnessVelocityBezier = canvasView.hardnessVelocityBezierConfig,
+            flowBezier = canvasView.flowBezierConfig,
+            flowVelocityBezier = canvasView.flowVelocityBezierConfig,
             tiltBezier = canvasView.tiltBezierConfig,
             isCustom = true
         )

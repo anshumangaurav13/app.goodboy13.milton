@@ -1,8 +1,11 @@
 package app.goodboy13.milton.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +52,10 @@ import kotlin.math.hypot
 import kotlin.math.round
 import kotlin.math.roundToInt
 
+enum class CurveInputSource {
+    PRESSURE, VELOCITY
+}
+
 val DEFAULT_PRESSURE_PRESETS = listOf(
     "Standard" to PressureCurveDefaults.STANDARD,
     "Soft" to PressureCurveDefaults.SOFT,
@@ -56,10 +64,85 @@ val DEFAULT_PRESSURE_PRESETS = listOf(
 )
 
 @Composable
+fun CurveInputSlidingSwitch(
+    selectedSource: CurveInputSource,
+    onSourceChange: (CurveInputSource) -> Unit,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFF101216))
+            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp))
+            .padding(2.dp)
+    ) {
+        val halfWidth = maxWidth / 2f
+        val thumbOffset by animateDpAsState(
+            targetValue = if (selectedSource == CurveInputSource.VELOCITY) halfWidth else 0.dp,
+            animationSpec = tween(durationMillis = 180),
+            label = "CurveInputSwitchThumb"
+        )
+
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(halfWidth)
+                .height(24.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(accentColor.copy(alpha = 0.24f))
+                .border(1.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+        )
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onSourceChange(CurveInputSource.PRESSURE) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Pressure",
+                    fontSize = 11.sp,
+                    fontWeight = if (selectedSource == CurveInputSource.PRESSURE) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selectedSource == CurveInputSource.PRESSURE) Color.White else Color.White.copy(alpha = 0.55f),
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onSourceChange(CurveInputSource.VELOCITY) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Velocity",
+                    fontSize = 11.sp,
+                    fontWeight = if (selectedSource == CurveInputSource.VELOCITY) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selectedSource == CurveInputSource.VELOCITY) Color.White else Color.White.copy(alpha = 0.55f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun BezierCurveGraph(
     config: BezierControlPoints,
     onConfigChange: (BezierControlPoints) -> Unit,
     modifier: Modifier = Modifier,
+    inputSource: CurveInputSource? = null,
+    onInputSourceChange: ((CurveInputSource) -> Unit)? = null,
     presets: List<Pair<String, BezierControlPoints>> = DEFAULT_PRESSURE_PRESETS,
     curveColor: Color = Color(0xFF64B5F6),
     handle1Color: Color = Color(0xFF42A5F5), // Blue CP1
@@ -84,43 +167,51 @@ fun BezierCurveGraph(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Sleek Header Bar: dynamic active handle readout on left, range badge on right
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val (labelText, labelColor) = when (activeHandle) {
-                    1 -> String.format(Locale.US, "CP1: (%.2f, %.2f)", config.cp1x, config.cp1y) to handle1Color
-                    2 -> String.format(Locale.US, "CP2: (%.2f, %.2f)", config.cp2x, config.cp2y) to handle2Color
-                    3 -> "Start: ${(config.minPercent * 100f).roundToInt()}%" to handleStartColor
-                    4 -> "End: ${(config.maxPercent * 100f).roundToInt()}%" to handleEndColor
-                    else -> "Response Curve" to Color.White.copy(alpha = 0.70f)
-                }
-
-                Text(
-                    text = labelText,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = labelColor,
-                    maxLines = 1
+            if (inputSource != null && onInputSourceChange != null) {
+                CurveInputSlidingSwitch(
+                    selectedSource = inputSource,
+                    onSourceChange = onInputSourceChange,
+                    accentColor = curveColor
                 )
-
-                Box(
+            } else {
+                // Header Bar for non-switched curves (e.g., Tilt): active handle readout + range badge
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFF22262E))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val (labelText, labelColor) = when (activeHandle) {
+                        1 -> String.format(Locale.US, "CP1: (%.2f, %.2f)", config.cp1x, config.cp1y) to handle1Color
+                        2 -> String.format(Locale.US, "CP2: (%.2f, %.2f)", config.cp2x, config.cp2y) to handle2Color
+                        3 -> "Start: ${(config.minPercent * 100f).roundToInt()}%" to handleStartColor
+                        4 -> "End: ${(config.maxPercent * 100f).roundToInt()}%" to handleEndColor
+                        else -> "Response Curve" to Color.White.copy(alpha = 0.70f)
+                    }
+
                     Text(
-                        text = "${(config.minPercent * 100f).roundToInt()}% → ${(config.maxPercent * 100f).roundToInt()}%",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = curveColor.copy(alpha = 0.90f),
+                        text = labelText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = labelColor,
                         maxLines = 1
                     )
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF22262E))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${(config.minPercent * 100f).roundToInt()}% → ${(config.maxPercent * 100f).roundToInt()}%",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = curveColor.copy(alpha = 0.90f),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
 
@@ -182,10 +273,17 @@ fun BezierCurveGraph(
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragStart = { offset ->
-                                val dStart = hypot((offset.x - startPos.x).toDouble(), (offset.y - startPos.y).toDouble()).toFloat()
-                                val dEnd = hypot((offset.x - endPos.x).toDouble(), (offset.y - endPos.y).toDouble()).toFloat()
-                                val d1 = hypot((offset.x - cp1Pos.x).toDouble(), (offset.y - cp1Pos.y).toDouble()).toFloat()
-                                val d2 = hypot((offset.x - cp2Pos.x).toDouble(), (offset.y - cp2Pos.y).toDouble()).toFloat()
+                                val cfg = currentConfig
+                                val cMinP = cfg.minPercent.coerceIn(0f, 1f)
+                                val cMaxP = cfg.maxPercent.coerceIn(0f, 1f)
+                                val sPos = toScreen(0f, cMinP)
+                                val ePos = toScreen(1f, cMaxP)
+                                val c1Pos = toScreen(cfg.cp1x, cMinP + (cMaxP - cMinP) * cfg.cp1y)
+                                val c2Pos = toScreen(cfg.cp2x, cMinP + (cMaxP - cMinP) * cfg.cp2y)
+                                val dStart = hypot((offset.x - sPos.x).toDouble(), (offset.y - sPos.y).toDouble()).toFloat()
+                                val dEnd = hypot((offset.x - ePos.x).toDouble(), (offset.y - ePos.y).toDouble()).toFloat()
+                                val d1 = hypot((offset.x - c1Pos.x).toDouble(), (offset.y - c1Pos.y).toDouble()).toFloat()
+                                val d2 = hypot((offset.x - c2Pos.x).toDouble(), (offset.y - c2Pos.y).toDouble()).toFloat()
                                 val minD = minOf(dStart, dEnd, d1, d2)
                                 activeHandle = when (minD) {
                                     dStart -> 3
@@ -377,6 +475,46 @@ fun BezierCurveGraph(
             }
         }
 
+        if (inputSource != null && onInputSourceChange != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val (labelText, labelColor) = when (activeHandle) {
+                    1 -> String.format(Locale.US, "CP1: (%.2f, %.2f)", config.cp1x, config.cp1y) to handle1Color
+                    2 -> String.format(Locale.US, "CP2: (%.2f, %.2f)", config.cp2x, config.cp2y) to handle2Color
+                    3 -> "Start: ${(config.minPercent * 100f).roundToInt()}%" to handleStartColor
+                    4 -> "End: ${(config.maxPercent * 100f).roundToInt()}%" to handleEndColor
+                    else -> (if (inputSource == CurveInputSource.PRESSURE) "Low → High Pressure" else "Slow → Fast Stroke") to Color.White.copy(alpha = 0.55f)
+                }
+
+                Text(
+                    text = labelText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = labelColor,
+                    maxLines = 1
+                )
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF22262E))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = "${(config.minPercent * 100f).roundToInt()}% → ${(config.maxPercent * 100f).roundToInt()}%",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = curveColor.copy(alpha = 0.90f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
 
         // Preset Chips: single horizontal row of mini curve icons
         if (presets.isNotEmpty()) {

@@ -5,10 +5,10 @@
 
 use std::collections::HashMap;
 
-pub const STRIDE_FLOATS: usize = 10;
+pub const STRIDE_FLOATS: usize = 11;
 pub const STRIDE_BYTES: usize = STRIDE_FLOATS * 4;
 
-/// Cubic Bezier response curve for pressure, opacity, and tilt dynamics.
+/// Cubic Bezier response curve for pressure, velocity, and tilt dynamics.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BezierCurve {
     pub cp1x: f32,
@@ -33,6 +33,17 @@ impl Default for BezierCurve {
 }
 
 impl BezierCurve {
+    pub fn neutral() -> Self {
+        Self {
+            cp1x: 0.33,
+            cp1y: 0.33,
+            cp2x: 0.67,
+            cp2y: 0.67,
+            min_percent: 1.0,
+            max_percent: 1.0,
+        }
+    }
+
     pub fn new(cp1x: f32, cp1y: f32, cp2x: f32, cp2y: f32, min_percent: f32, max_percent: f32) -> Self {
         Self {
             cp1x,
@@ -99,12 +110,19 @@ pub struct BrushProperties {
     pub spacing: f32,
     pub hardness: f32,
     pub tilt: f32,
+    pub flow: f32,
     pub min_radius: f32,
     pub is_eraser: bool,
     pub brush_mode: i32,
     pub stabilizer: f32,
     pub size_curve: BezierCurve,
+    pub size_velocity_curve: BezierCurve,
     pub opacity_curve: BezierCurve,
+    pub opacity_velocity_curve: BezierCurve,
+    pub hardness_curve: BezierCurve,
+    pub hardness_velocity_curve: BezierCurve,
+    pub flow_curve: BezierCurve,
+    pub flow_velocity_curve: BezierCurve,
     pub tilt_curve: BezierCurve,
 }
 
@@ -117,12 +135,19 @@ impl Default for BrushProperties {
             spacing: 0.12,
             hardness: 0.85,
             tilt: 0.0,
+            flow: 1.0,
             min_radius: 1.2,
             is_eraser: false,
             brush_mode: 0,
             stabilizer: 0.0,
             size_curve: BezierCurve::default(),
+            size_velocity_curve: BezierCurve::neutral(),
             opacity_curve: BezierCurve::default(),
+            opacity_velocity_curve: BezierCurve::neutral(),
+            hardness_curve: BezierCurve::neutral(),
+            hardness_velocity_curve: BezierCurve::neutral(),
+            flow_curve: BezierCurve::neutral(),
+            flow_velocity_curve: BezierCurve::neutral(),
             tilt_curve: BezierCurve::default(),
         }
     }
@@ -130,14 +155,18 @@ impl Default for BrushProperties {
 
 pub struct BrushEngine {
     pub properties: BrushProperties,
+    pub viewport_zoom: f32,
     last_x: f32,
     last_y: f32,
     raw_last_x: f32,
     raw_last_y: f32,
     last_event_time_millis: i64,
     last_size_p: f32,
-    last_norm_opacity_y: f32,
+    last_alpha: f32,
+    last_hardness: f32,
+    last_flow: f32,
     last_raw_p: f32,
+    last_velocity_norm: f32,
     last_tilt: f32,
     last_tilt_scale: f32,
     distance_from_last_dab: f32,
@@ -152,14 +181,18 @@ impl BrushEngine {
     pub fn new(properties: BrushProperties) -> Self {
         Self {
             properties,
+            viewport_zoom: 1.0,
             last_x: 0.0,
             last_y: 0.0,
             raw_last_x: 0.0,
             raw_last_y: 0.0,
             last_event_time_millis: -1,
             last_size_p: 0.5,
-            last_norm_opacity_y: 1.0,
+            last_alpha: 1.0,
+            last_hardness: 0.85,
+            last_flow: 1.0,
             last_raw_p: 0.5,
+            last_velocity_norm: 0.0,
             last_tilt: 0.0,
             last_tilt_scale: 1.0,
             distance_from_last_dab: 0.0,
@@ -173,9 +206,34 @@ impl BrushEngine {
 
     #[inline]
     fn compute_alpha(&self, norm_y: f32) -> f32 {
-        let max_alpha = self.properties.opacity.clamp(0.001, 1.0);
+        let max_alpha = (self.properties.opacity * self.properties.opacity_curve.max_percent.clamp(0.0, 1.0)).clamp(0.001, 1.0);
         let min_alpha = self.properties.opacity_curve.min_percent.clamp(0.0, 1.0).min(max_alpha);
         (min_alpha + (max_alpha - min_alpha) * norm_y).clamp(0.001, 1.0)
+    }
+
+    #[inline]
+    fn evaluate_dynamics(&self, raw_p: f32, vel_norm: f32) -> (f32, f32, f32, f32) {
+        let size_p = self.properties.size_curve.solve_y(raw_p);
+        let size_v = self.properties.size_velocity_curve.solve_y(vel_norm);
+        let eff_size = (size_p * size_v).clamp(0.0, 1.0);
+
+        let norm_op_y = self.properties.opacity_curve.solve_normalized_y(raw_p);
+        let op_v = self.properties.opacity_velocity_curve.solve_y(vel_norm);
+        let eff_alpha = (self.compute_alpha(norm_op_y) * op_v).clamp(0.001, 1.0);
+
+        let hard_p = self.properties.hardness_curve.solve_y(raw_p);
+        let hard_v = self.properties.hardness_velocity_curve.solve_y(vel_norm);
+        let eff_hardness = (self.properties.hardness * hard_p * hard_v).clamp(0.01, 0.99);
+
+        let eff_flow = if self.properties.brush_mode == 1 {
+            let flow_p = self.properties.flow_curve.solve_y(raw_p);
+            let flow_v = self.properties.flow_velocity_curve.solve_y(vel_norm);
+            (self.properties.flow * flow_p * flow_v).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+
+        (eff_size, eff_alpha, eff_hardness, eff_flow)
     }
 
     #[inline]
@@ -202,6 +260,7 @@ impl BrushEngine {
         pressure: f32,
         tilt: f32,
         is_eraser: bool,
+        flow: f32,
     ) {
         out_slice[offset] = x;
         out_slice[offset + 1] = y;
@@ -213,6 +272,7 @@ impl BrushEngine {
         out_slice[offset + 7] = pressure;
         out_slice[offset + 8] = tilt;
         out_slice[offset + 9] = f32::from_bits(if is_eraser { 1u32 } else { 0u32 });
+        out_slice[offset + 10] = flow;
     }
 
     /// Begins a new stroke and outputs the initial anchor dab into the circular ring buffer.
@@ -237,11 +297,15 @@ impl BrushEngine {
         self.tan_x = 0.0;
         self.tan_y = 0.0;
         self.has_prev_tangent = false;
+        self.last_velocity_norm = 0.0;
 
         let clamped_p = if pressure <= 0.001 { 0.05 } else { pressure.clamp(0.01, 1.0) };
+        let (eff_size, eff_alpha, eff_hardness, eff_flow) = self.evaluate_dynamics(clamped_p, 0.0);
         self.last_raw_p = clamped_p;
-        self.last_size_p = self.properties.size_curve.solve_y(clamped_p);
-        self.last_norm_opacity_y = self.properties.opacity_curve.solve_normalized_y(clamped_p);
+        self.last_size_p = eff_size;
+        self.last_alpha = eff_alpha;
+        self.last_hardness = eff_hardness;
+        self.last_flow = eff_flow;
         self.distance_from_last_dab = 0.0;
 
         let clamped_tilt = tilt.clamp(0.0, 1.0);
@@ -249,7 +313,6 @@ impl BrushEngine {
         self.last_tilt_scale = self.compute_tilt_scale(clamped_tilt);
 
         let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
-        let dab_alpha = self.compute_alpha(self.last_norm_opacity_y);
 
         if capacity == 0 {
             return 0;
@@ -264,13 +327,14 @@ impl BrushEngine {
                 world_x,
                 world_y,
                 radius,
-                dab_alpha,
+                self.last_alpha,
                 self.properties.color_rgb,
-                self.properties.hardness,
+                self.last_hardness,
                 self.properties.brush_mode,
-                self.last_size_p,
+                self.last_raw_p,
                 clamped_tilt,
                 self.properties.is_eraser,
+                self.last_flow,
             );
             1
         } else {
@@ -292,8 +356,8 @@ impl BrushEngine {
         self.start_stroke_ring(world_x, world_y, pressure, event_time_millis, tilt, out_slice, 0, cap)
     }
 
-    /// Adds a continuous stylus motion point with Procreate StreamLine adaptive stabilization
-    /// and equidistant sub-pixel dab interpolation into the circular ring buffer.
+    /// Adds a continuous stylus motion point with Procreate StreamLine adaptive stabilization,
+    /// pressure/velocity dynamics curves, and equidistant sub-pixel dab interpolation.
     pub fn add_point_ring(
         &mut self,
         world_x: f32,
@@ -312,22 +376,37 @@ impl BrushEngine {
             return 0;
         }
 
+        let dt_seconds = if self.last_event_time_millis >= 0 && event_time_millis > self.last_event_time_millis {
+            let dt = (event_time_millis - self.last_event_time_millis) as f64 / 1000.0;
+            dt.clamp(0.001, 0.1)
+        } else if self.last_event_time_millis >= 0 && event_time_millis == self.last_event_time_millis {
+            0.004
+        } else {
+            0.0083
+        };
+
+        // Screen-space velocity normalized against ~2500 px/s, smoothed with rate-invariant EMA
+        let zoom = if self.viewport_zoom > 0.001 { self.viewport_zoom as f64 } else { 1.0 };
+        let raw_dist_world = (world_x - self.raw_last_x).hypot(world_y - self.raw_last_y) as f64;
+        let screen_dist = raw_dist_world * zoom;
+        let inst_speed = screen_dist / dt_seconds.max(0.001);
+        let inst_v_norm = (inst_speed / 2500.0).clamp(0.0, 1.0) as f32;
+        let tau_v = if self.properties.stabilizer > 0.001 {
+            0.035_f64.max((self.properties.stabilizer as f64) * 0.08)
+        } else {
+            0.035
+        };
+        let v_weight = (1.0 - (-dt_seconds / tau_v).exp()).clamp(0.01, 1.0) as f32;
+        let current_v_norm = self.last_velocity_norm + (inst_v_norm - self.last_velocity_norm) * v_weight;
+        self.last_velocity_norm = current_v_norm;
+
+        if event_time_millis >= 0 {
+            self.last_event_time_millis = event_time_millis;
+        }
+
         let (target_x, target_y, target_raw_p, target_tilt) = if self.properties.stabilizer > 0.001 {
             let stab = self.properties.stabilizer.clamp(0.001, 1.0);
             let tau = (stab as f64).powf(1.25) * 0.18;
-
-            let dt_seconds = if self.last_event_time_millis >= 0 && event_time_millis > self.last_event_time_millis {
-                let dt = (event_time_millis - self.last_event_time_millis) as f64 / 1000.0;
-                dt.clamp(0.001, 0.1)
-            } else if self.last_event_time_millis >= 0 && event_time_millis == self.last_event_time_millis {
-                0.004
-            } else {
-                0.0083
-            };
-
-            if event_time_millis >= 0 {
-                self.last_event_time_millis = event_time_millis;
-            }
 
             let weight = (1.0 - (-dt_seconds / tau).exp()).clamp(0.005, 1.0) as f32;
 
@@ -355,9 +434,6 @@ impl BrushEngine {
 
             (tx, ty, tp, tt)
         } else {
-            if event_time_millis >= 0 {
-                self.last_event_time_millis = event_time_millis;
-            }
             let clamped_p = if pressure <= 0.001 { self.last_raw_p } else { pressure.clamp(0.01, 1.0) };
             (world_x, world_y, clamped_p, tilt.clamp(0.0, 1.0))
         };
@@ -366,13 +442,20 @@ impl BrushEngine {
         self.raw_last_y = world_y;
 
         let raw_p = target_raw_p;
-        let current_size_p = self.properties.size_curve.solve_y(raw_p);
-        let current_norm_opacity_y = self.properties.opacity_curve.solve_normalized_y(raw_p);
+        let prev_raw_p = self.last_raw_p;
         let prev_size_p = self.last_size_p;
-        let prev_norm_opacity_y = self.last_norm_opacity_y;
+        let prev_alpha = self.last_alpha;
+        let prev_hardness = self.last_hardness;
+        let prev_flow = self.last_flow;
+
+        let (current_size_p, current_alpha, current_hardness, current_flow) =
+            self.evaluate_dynamics(raw_p, current_v_norm);
+
         self.last_raw_p = raw_p;
         self.last_size_p = current_size_p;
-        self.last_norm_opacity_y = current_norm_opacity_y;
+        self.last_alpha = current_alpha;
+        self.last_hardness = current_hardness;
+        self.last_flow = current_flow;
 
         let p1_x = self.last_x;
         let p1_y = self.last_y;
@@ -453,10 +536,12 @@ impl BrushEngine {
             let ix = ((a_x * u + b_x) * u + c_x) * u + d_x;
             let iy = ((a_y * u + b_y) * u + c_y) * u + d_y;
             let ip_size = prev_size_p + (current_size_p - prev_size_p) * u;
-            let ip_norm_opacity_y = prev_norm_opacity_y + (current_norm_opacity_y - prev_norm_opacity_y) * u;
+            let dab_alpha = prev_alpha + (current_alpha - prev_alpha) * u;
+            let ip_hardness = prev_hardness + (current_hardness - prev_hardness) * u;
+            let ip_flow = prev_flow + (current_flow - prev_flow) * u;
+            let ip_raw_p = prev_raw_p + (raw_p - prev_raw_p) * u;
             let ip_tilt_scale = prev_tilt_scale + (current_tilt_scale - prev_tilt_scale) * u;
             let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * ip_size * ip_tilt_scale);
-            let dab_alpha = self.compute_alpha(ip_norm_opacity_y);
 
             if self.properties.brush_mode == 2 && ir >= 3.0 && seg_dist > 0.001 {
                 let tan_eval_x = (3.0 * a_x * u + 2.0 * b_x) * u + c_x;
@@ -484,11 +569,12 @@ impl BrushEngine {
                         ir * 0.85,
                         dab_alpha * 0.85,
                         self.properties.color_rgb,
-                        self.properties.hardness,
+                        ip_hardness,
                         self.properties.brush_mode,
-                        ip_size,
+                        ip_raw_p,
                         clamped_tilt,
                         self.properties.is_eraser,
+                        ip_flow,
                     );
                     dabs_written += 1;
                 }
@@ -508,11 +594,12 @@ impl BrushEngine {
                             filament_r,
                             fil_alpha,
                             self.properties.color_rgb,
-                            self.properties.hardness,
+                            ip_hardness,
                             self.properties.brush_mode,
-                            ip_size,
+                            ip_raw_p,
                             clamped_tilt,
                             self.properties.is_eraser,
+                            ip_flow,
                         );
                         dabs_written += 1;
                     }
@@ -533,11 +620,12 @@ impl BrushEngine {
                             filament_r,
                             fil_alpha,
                             self.properties.color_rgb,
-                            self.properties.hardness,
+                            ip_hardness,
                             self.properties.brush_mode,
-                            ip_size,
+                            ip_raw_p,
                             clamped_tilt,
                             self.properties.is_eraser,
+                            ip_flow,
                         );
                         dabs_written += 1;
                     }
@@ -556,11 +644,12 @@ impl BrushEngine {
                         ir,
                         dab_alpha,
                         self.properties.color_rgb,
-                        self.properties.hardness,
+                        ip_hardness,
                         self.properties.brush_mode,
-                        ip_size,
+                        ip_raw_p,
                         clamped_tilt,
                         self.properties.is_eraser,
+                        ip_flow,
                     );
                     dabs_written += 1;
                     last_placed_d = d;
@@ -666,7 +755,6 @@ impl BrushEngine {
                     let ix = ((ax * u + bx) * u + cx) * u + dx_c;
                     let iy = ((ay * u + by) * u + cy) * u + dy_c;
                     let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
-                    let dab_alpha = self.compute_alpha(self.last_norm_opacity_y);
 
                     let slot = (head_index as usize + dabs_written) % capacity;
                     let offset = slot * STRIDE_FLOATS;
@@ -677,13 +765,14 @@ impl BrushEngine {
                             ix,
                             iy,
                             ir,
-                            dab_alpha,
+                            self.last_alpha,
                             self.properties.color_rgb,
-                            self.properties.hardness,
+                            self.last_hardness,
                             self.properties.brush_mode,
-                            self.last_size_p,
+                            self.last_raw_p,
                             self.last_tilt,
                             self.properties.is_eraser,
+                            self.last_flow,
                         );
                         dabs_written += 1;
                     } else {
@@ -697,6 +786,7 @@ impl BrushEngine {
         self.distance_from_last_dab = 0.0;
         self.last_event_time_millis = 0;
         self.has_prev_tangent = false;
+        self.last_velocity_norm = 0.0;
         dabs_written
     }
 
@@ -909,10 +999,10 @@ mod tests {
         ring[9] = f32::from_bits(0); // brush
 
         // Slot 1: dab at (600, 10), radius 5 (inside tile 1,0)
-        ring[10] = 600.0;
-        ring[11] = 10.0;
-        ring[12] = 5.0;
-        ring[19] = f32::from_bits(1); // eraser
+        ring[STRIDE_FLOATS + 0] = 600.0;
+        ring[STRIDE_FLOATS + 1] = 10.0;
+        ring[STRIDE_FLOATS + 2] = 5.0;
+        ring[STRIDE_FLOATS + 9] = f32::from_bits(1); // eraser
 
         let mut headers = [0i32; 60];
         let mut indices = [0i32; 60];
@@ -981,5 +1071,63 @@ mod tests {
         let first_r = out[2];
         let last_r = out[(c - 1) * STRIDE_FLOATS + 2];
         assert!(first_r < last_r, "Radius should smoothly ramp up along the spline");
+    }
+
+    #[test]
+    fn test_velocity_modulates_size_and_opacity() {
+        let mut props = BrushProperties::default();
+        props.size = 40.0;
+        props.opacity = 1.0;
+        props.spacing = 0.2;
+        props.size_curve = BezierCurve::neutral();
+        props.opacity_curve = BezierCurve::neutral();
+        // Fast movement tapers size and opacity down to 25%
+        props.size_velocity_curve = BezierCurve::new(0.0, 0.0, 1.0, 1.0, 1.0, 0.25);
+        props.opacity_velocity_curve = BezierCurve::new(0.0, 0.0, 1.0, 1.0, 1.0, 0.25);
+
+        let mut engine = BrushEngine::new(props);
+        let mut out = [0.0f32; STRIDE_FLOATS * 200];
+        let c1 = engine.start_stroke(0.0, 0.0, 1.0, 0, 0.0, &mut out);
+        assert_eq!(c1, 1);
+        let start_r = out[2];
+        let start_a = out[3];
+
+        // Rapid movement: 400px over 100ms across 10 steps -> 4000 px/s (saturated high velocity)
+        let mut last_r = start_r;
+        let mut last_a = start_a;
+        for i in 1..=10 {
+            let c = engine.add_point(i as f32 * 40.0, 0.0, 1.0, i * 10, 0.0, &mut out);
+            if c > 0 {
+                last_r = out[(c - 1) * STRIDE_FLOATS + 2];
+                last_a = out[(c - 1) * STRIDE_FLOATS + 3];
+            }
+        }
+        assert!(last_r < start_r * 0.6, "Expected fast velocity to shrink radius: start={}, last={}", start_r, last_r);
+        assert!(last_a < start_a * 0.6, "Expected fast velocity to reduce opacity: start={}, last={}", start_a, last_a);
+    }
+
+    #[test]
+    fn test_hardness_and_flow_curves() {
+        let mut props = BrushProperties::default();
+        props.brush_mode = 1; // Pencil
+        props.hardness = 0.80;
+        props.flow = 0.50;
+        props.hardness_curve = BezierCurve::new(0.0, 0.0, 1.0, 1.0, 0.25, 1.0);
+        props.flow_curve = BezierCurve::new(0.0, 0.0, 1.0, 1.0, 0.20, 0.80);
+
+        let mut engine = BrushEngine::new(props);
+        let mut out = [0.0f32; STRIDE_FLOATS * 10];
+
+        // Low pressure (0.01)
+        let c_low = engine.start_stroke(0.0, 0.0, 0.01, 1000, 0.0, &mut out);
+        assert_eq!(c_low, 1);
+        assert!((out[5] - 0.20).abs() < 0.03, "Expected low pressure hardness ~0.20, got {}", out[5]);
+        assert!((out[10] - 0.10).abs() < 0.03, "Expected low pressure flow ~0.10 (0.5 * 0.20), got {}", out[10]);
+
+        // Full pressure (1.0)
+        let c_high = engine.start_stroke(0.0, 0.0, 1.0, 1000, 0.0, &mut out);
+        assert_eq!(c_high, 1);
+        assert!((out[5] - 0.80).abs() < 0.03, "Expected high pressure hardness ~0.80, got {}", out[5]);
+        assert!((out[10] - 0.40).abs() < 0.03, "Expected high pressure flow ~0.40 (0.5 * 0.80), got {}", out[10]);
     }
 }

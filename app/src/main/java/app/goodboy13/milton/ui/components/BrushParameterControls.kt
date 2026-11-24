@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.model.BezierControlPoints
+import app.goodboy13.milton.core.model.PressureCurveDefaults
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -346,11 +347,11 @@ fun RangeDragControl(
 }
 
 enum class AccordionPanel {
-    NONE, SIZE_CURVE, OPACITY_CURVE, TILT_CURVE, PAPER_TEXTURE
+    NONE, SIZE_CURVE, OPACITY_CURVE, HARDNESS_CURVE, TILT_CURVE, PAPER_TEXTURE, FLOW_CURVE
 }
 
 /**
- * Dynamic S-curve stroke preview box matching active brush parameters and pressure curves.
+ * Dynamic S-curve stroke preview box matching active brush parameters, pressure, velocity, hardness, and flow curves.
  */
 @Composable
 fun StrokePreviewBox(
@@ -362,6 +363,14 @@ fun StrokePreviewBox(
     opacityBezierConfig: BezierControlPoints,
     brushTilt: Float = 0.5f,
     tiltBezierConfig: BezierControlPoints = BezierControlPoints(),
+    brushHardness: Float = 0.70f,
+    brushFlow: Float = 1.0f,
+    sizeVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    opacityVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    hardnessBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    hardnessVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    flowBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    flowVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -404,27 +413,42 @@ fun StrokePreviewBox(
                         3f * omt * t * t * cp2Y +
                         t * t * t * endY
 
-                // Tapered pressure profile across the S-curve
+                // Tapered pressure & accelerating velocity profiles across the S-curve
                 val rawP = kotlin.math.sin(t * Math.PI.toFloat()).coerceIn(0.05f, 1.0f)
-                val mappedSizeP = sizeBezierConfig.solveY(rawP)
+                val rawV = (0.10f + 0.85f * t).coerceIn(0.0f, 1.0f)
+
+                val mappedSizeP = (sizeBezierConfig.solveY(rawP) * sizeVelocityBezierConfig.solveY(rawV)).coerceIn(0f, 1f)
                 val maxAlpha = (brushOpacity * opacityBezierConfig.maxPercent.coerceIn(0f, 1f)).coerceIn(0.001f, 1.0f)
                 val minAlpha = opacityBezierConfig.minPercent.coerceIn(0f, 1f).coerceAtMost(maxAlpha)
                 val normOpacityY = opacityBezierConfig.solveNormalizedY(rawP)
-                val strokeAlpha = (minAlpha + (maxAlpha - minAlpha) * normOpacityY).coerceIn(0.08f, 1.0f)
+                val baseAlpha = (minAlpha + (maxAlpha - minAlpha) * normOpacityY) * opacityVelocityBezierConfig.solveY(rawV)
+                val flowFactor = if (brushType == BrushType.PENCIL) {
+                    (brushFlow * flowBezierConfig.solveY(rawP) * flowVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 1f)
+                } else {
+                    1f
+                }
+                val strokeAlpha = (baseAlpha * flowFactor).coerceIn(0.05f, 1.0f)
 
                 // Scaled stroke thickness for preview box using tiltBezierConfig
                 val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(brushTilt.coerceIn(0f, 1f)) else 0f
                 val tiltFactor = if (brushType == BrushType.PENCIL) 1.0f + tiltResponse * (brushTilt * 1.5f) else 1.0f
                 val previewWidth = (1.5f + (brushSize / 1000f).coerceIn(0f, 1f) * 18f) * (0.30f + 0.70f * mappedSizeP) * tiltFactor
 
-                val strokeColor = if (brushType == BrushType.ERASER) {
-                    Color(0xFFB0BEC5).copy(alpha = strokeAlpha)
-                } else {
-                    Color(brushColorRgb).copy(alpha = strokeAlpha)
+                val effHardness = (brushHardness * hardnessBezierConfig.solveY(rawP) * hardnessVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 0.99f)
+                val baseColor = if (brushType == BrushType.ERASER) Color(0xFFB0BEC5) else Color(brushColorRgb)
+
+                if (effHardness < 0.85f) {
+                    drawLine(
+                        color = baseColor.copy(alpha = strokeAlpha * (0.30f * (1f - effHardness))),
+                        start = Offset(prevX, prevY),
+                        end = Offset(curX, curY),
+                        strokeWidth = previewWidth * (2.6f - effHardness * 0.6f),
+                        cap = StrokeCap.Round
+                    )
                 }
 
                 drawLine(
-                    color = strokeColor,
+                    color = baseColor.copy(alpha = strokeAlpha),
                     start = Offset(prevX, prevY),
                     end = Offset(curX, curY),
                     strokeWidth = previewWidth * 2f,
@@ -620,13 +644,27 @@ fun ToolParametersFloatingWindow(
     onBrushHardnessChange: (Float) -> Unit = {},
     brushTilt: Float = 0.50f,
     onBrushTiltChange: (Float) -> Unit = {},
+    brushFlow: Float = 1.0f,
+    onBrushFlowChange: (Float) -> Unit = {},
     brushStabilizer: Float = 0.0f,
     onBrushStabilizerChange: (Float) -> Unit = {},
     brushColorRgb: Int,
     sizeBezierConfig: BezierControlPoints,
     onSizeBezierConfigChange: (BezierControlPoints) -> Unit,
+    sizeVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    onSizeVelocityBezierConfigChange: (BezierControlPoints) -> Unit = {},
     opacityBezierConfig: BezierControlPoints,
     onOpacityBezierConfigChange: (BezierControlPoints) -> Unit,
+    opacityVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    onOpacityVelocityBezierConfigChange: (BezierControlPoints) -> Unit = {},
+    hardnessBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    onHardnessBezierConfigChange: (BezierControlPoints) -> Unit = {},
+    hardnessVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    onHardnessVelocityBezierConfigChange: (BezierControlPoints) -> Unit = {},
+    flowBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    onFlowBezierConfigChange: (BezierControlPoints) -> Unit = {},
+    flowVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    onFlowVelocityBezierConfigChange: (BezierControlPoints) -> Unit = {},
     tiltBezierConfig: BezierControlPoints = BezierControlPoints(),
     onTiltBezierConfigChange: (BezierControlPoints) -> Unit = {},
     grainType: Int = app.goodboy13.milton.core.constants.BrushDefaults.GRAIN_MEDIUM,
@@ -653,6 +691,10 @@ fun ToolParametersFloatingWindow(
     modifier: Modifier = Modifier
 ) {
     var activeAccordion by remember { mutableStateOf(AccordionPanel.NONE) }
+    var sizeInputSource by remember { mutableStateOf(CurveInputSource.PRESSURE) }
+    var opacityInputSource by remember { mutableStateOf(CurveInputSource.PRESSURE) }
+    var hardnessInputSource by remember { mutableStateOf(CurveInputSource.PRESSURE) }
+    var flowInputSource by remember { mutableStateOf(CurveInputSource.PRESSURE) }
     var isSavingPreset by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
     var presetToDelete by remember { mutableStateOf<String?>(null) }
@@ -1041,7 +1083,15 @@ fun ToolParametersFloatingWindow(
                     sizeBezierConfig = sizeBezierConfig,
                     opacityBezierConfig = opacityBezierConfig,
                     brushTilt = brushTilt,
-                    tiltBezierConfig = tiltBezierConfig
+                    tiltBezierConfig = tiltBezierConfig,
+                    brushHardness = brushHardness,
+                    brushFlow = brushFlow,
+                    sizeVelocityBezierConfig = sizeVelocityBezierConfig,
+                    opacityVelocityBezierConfig = opacityVelocityBezierConfig,
+                    hardnessBezierConfig = hardnessBezierConfig,
+                    hardnessVelocityBezierConfig = hardnessVelocityBezierConfig,
+                    flowBezierConfig = flowBezierConfig,
+                    flowVelocityBezierConfig = flowVelocityBezierConfig
                 )
 
                 // 1. Size Slider with Curve Button
@@ -1075,8 +1125,10 @@ fun ToolParametersFloatingWindow(
 
                 AnimatedVisibility(visible = activeAccordion == AccordionPanel.SIZE_CURVE) {
                     BezierCurveGraph(
-                        config = sizeBezierConfig,
-                        onConfigChange = onSizeBezierConfigChange,
+                        config = if (sizeInputSource == CurveInputSource.PRESSURE) sizeBezierConfig else sizeVelocityBezierConfig,
+                        onConfigChange = if (sizeInputSource == CurveInputSource.PRESSURE) onSizeBezierConfigChange else onSizeVelocityBezierConfigChange,
+                        inputSource = sizeInputSource,
+                        onInputSourceChange = { sizeInputSource = it },
                         curveColor = Color(0xFF64B5F6)
                     )
                 }
@@ -1112,22 +1164,52 @@ fun ToolParametersFloatingWindow(
 
                 AnimatedVisibility(visible = activeAccordion == AccordionPanel.OPACITY_CURVE) {
                     BezierCurveGraph(
-                        config = opacityBezierConfig,
-                        onConfigChange = onOpacityBezierConfigChange,
+                        config = if (opacityInputSource == CurveInputSource.PRESSURE) opacityBezierConfig else opacityVelocityBezierConfig,
+                        onConfigChange = if (opacityInputSource == CurveInputSource.PRESSURE) onOpacityBezierConfigChange else onOpacityVelocityBezierConfigChange,
+                        inputSource = opacityInputSource,
+                        onInputSourceChange = { opacityInputSource = it },
                         curveColor = Color(0xFFFFB74D)
                     )
                 }
 
-                // Hardness / Edge Sharpness Slider (5% .. 98%)
-                ValueDragControl(
-                    label = "Hardness",
-                    value = brushHardness * 100f,
-                    onValueChange = { onBrushHardnessChange(it / 100f) },
-                    valueRange = 5f..98f,
-                    unit = "%",
-                    displayDecimals = 0,
-                    fillColor = Color(0xFFFFB74D)
-                )
+                // 3. Hardness / Edge Sharpness Slider (5% .. 98%) with Curve Button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ValueDragControl(
+                        label = "Hardness",
+                        value = brushHardness * 100f,
+                        onValueChange = { onBrushHardnessChange(it / 100f) },
+                        valueRange = 5f..98f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        fillColor = Color(0xFFFF8A65),
+                        modifier = Modifier.weight(1f)
+                    )
+                    CurveToggleButton(
+                        isActive = activeAccordion == AccordionPanel.HARDNESS_CURVE,
+                        activeColor = Color(0xFFFF8A65),
+                        onClick = {
+                            activeAccordion = if (activeAccordion == AccordionPanel.HARDNESS_CURVE) {
+                                AccordionPanel.NONE
+                            } else {
+                                AccordionPanel.HARDNESS_CURVE
+                            }
+                        }
+                    )
+                }
+
+                AnimatedVisibility(visible = activeAccordion == AccordionPanel.HARDNESS_CURVE) {
+                    BezierCurveGraph(
+                        config = if (hardnessInputSource == CurveInputSource.PRESSURE) hardnessBezierConfig else hardnessVelocityBezierConfig,
+                        onConfigChange = if (hardnessInputSource == CurveInputSource.PRESSURE) onHardnessBezierConfigChange else onHardnessVelocityBezierConfigChange,
+                        inputSource = hardnessInputSource,
+                        onInputSourceChange = { hardnessInputSource = it },
+                        curveColor = Color(0xFFFF8A65)
+                    )
+                }
 
                 // Pencil Specific Controls: 3. Noise, 4. Tilt, 5. Paper Texture, 6. Deposition Flow
                 if (brushType == BrushType.PENCIL) {
@@ -1339,18 +1421,44 @@ fun ToolParametersFloatingWindow(
                         }
                     }
 
-                    // 6. Deposition Flow Dual-Range Slider (Min & Max in a single non-overflowing track)
-                    RangeDragControl(
-                        label = "Flow",
-                        minValue = minDensity,
-                        maxValue = maxDensity,
-                        onRangeChange = { newMin, newMax ->
-                            onMinDensityChange(newMin)
-                            onMaxDensityChange(newMax)
-                        },
-                        valueRange = 0f..1f,
-                        fillColor = Color(0xFF81C784)
-                    )
+                    // 6. Deposition Flow Slider (1% .. 100%) with Pressure/Velocity Curve Button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ValueDragControl(
+                            label = "Flow",
+                            value = brushFlow * 100f,
+                            onValueChange = { onBrushFlowChange(it / 100f) },
+                            valueRange = 1f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = Color(0xFF81C784),
+                            modifier = Modifier.weight(1f)
+                        )
+                        CurveToggleButton(
+                            isActive = activeAccordion == AccordionPanel.FLOW_CURVE,
+                            activeColor = Color(0xFF81C784),
+                            onClick = {
+                                activeAccordion = if (activeAccordion == AccordionPanel.FLOW_CURVE) {
+                                    AccordionPanel.NONE
+                                } else {
+                                    AccordionPanel.FLOW_CURVE
+                                }
+                            }
+                        )
+                    }
+
+                    AnimatedVisibility(visible = activeAccordion == AccordionPanel.FLOW_CURVE) {
+                        BezierCurveGraph(
+                            config = if (flowInputSource == CurveInputSource.PRESSURE) flowBezierConfig else flowVelocityBezierConfig,
+                            onConfigChange = if (flowInputSource == CurveInputSource.PRESSURE) onFlowBezierConfigChange else onFlowVelocityBezierConfigChange,
+                            inputSource = flowInputSource,
+                            onInputSourceChange = { flowInputSource = it },
+                            curveColor = Color(0xFF81C784)
+                        )
+                    }
                 }
 
                 // StreamLine Slider (0% .. 100%)

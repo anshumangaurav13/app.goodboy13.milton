@@ -24,6 +24,8 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
     var nativeEnginePtr: Long = 0L
         private set
 
+    var viewportZoom: Float = 1.0f
+
     var strokeState: StrokeLifecycleState = StrokeLifecycleState.Idle
         private set
 
@@ -39,12 +41,20 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
             properties.spacing,
             properties.hardness,
             properties.tilt,
+            properties.flow,
             properties.minRadius,
             properties.isEraser,
             properties.brushMode,
             properties.stabilizer,
+            viewportZoom,
             properties.sizeBezierConfig.toFloatArray(),
+            properties.sizeVelocityBezierConfig.toFloatArray(),
             properties.opacityBezierConfig.toFloatArray(),
+            properties.opacityVelocityBezierConfig.toFloatArray(),
+            properties.hardnessBezierConfig.toFloatArray(),
+            properties.hardnessVelocityBezierConfig.toFloatArray(),
+            properties.flowBezierConfig.toFloatArray(),
+            properties.flowVelocityBezierConfig.toFloatArray(),
             properties.tiltBezierConfig.toFloatArray()
         )
         check(nativeEnginePtr != 0L) { "Failed to create native BrushEngine instance" }
@@ -63,12 +73,20 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
                 properties.spacing,
                 properties.hardness,
                 properties.tilt,
+                properties.flow,
                 properties.minRadius,
                 properties.isEraser,
                 properties.brushMode,
                 properties.stabilizer,
+                viewportZoom,
                 properties.sizeBezierConfig.toFloatArray(),
+                properties.sizeVelocityBezierConfig.toFloatArray(),
                 properties.opacityBezierConfig.toFloatArray(),
+                properties.opacityVelocityBezierConfig.toFloatArray(),
+                properties.hardnessBezierConfig.toFloatArray(),
+                properties.hardnessVelocityBezierConfig.toFloatArray(),
+                properties.flowBezierConfig.toFloatArray(),
+                properties.flowVelocityBezierConfig.toFloatArray(),
                 properties.tiltBezierConfig.toFloatArray()
             )
         }

@@ -1338,16 +1338,30 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_create
     spacing: jfloat,
     hardness: jfloat,
     tilt: jfloat,
+    flow: jfloat,
     min_radius: jfloat,
     is_eraser: jboolean,
     brush_mode: jint,
     stabilizer: jfloat,
+    viewport_zoom: jfloat,
     size_curve: JFloatArray<'local>,
+    size_velocity_curve: JFloatArray<'local>,
     opacity_curve: JFloatArray<'local>,
+    opacity_velocity_curve: JFloatArray<'local>,
+    hardness_curve: JFloatArray<'local>,
+    hardness_velocity_curve: JFloatArray<'local>,
+    flow_curve: JFloatArray<'local>,
+    flow_velocity_curve: JFloatArray<'local>,
     tilt_curve: JFloatArray<'local>,
 ) -> jlong {
     let sc = parse_bezier_curve(&mut env, &size_curve);
+    let svc = parse_bezier_curve(&mut env, &size_velocity_curve);
     let oc = parse_bezier_curve(&mut env, &opacity_curve);
+    let ovc = parse_bezier_curve(&mut env, &opacity_velocity_curve);
+    let hc = parse_bezier_curve(&mut env, &hardness_curve);
+    let hvc = parse_bezier_curve(&mut env, &hardness_velocity_curve);
+    let fc = parse_bezier_curve(&mut env, &flow_curve);
+    let fvc = parse_bezier_curve(&mut env, &flow_velocity_curve);
     let tc = parse_bezier_curve(&mut env, &tilt_curve);
 
     let props = brush::BrushProperties {
@@ -1357,16 +1371,24 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_create
         spacing,
         hardness,
         tilt,
+        flow,
         min_radius,
         is_eraser: is_eraser == JNI_TRUE,
         brush_mode,
         stabilizer,
         size_curve: sc,
+        size_velocity_curve: svc,
         opacity_curve: oc,
+        opacity_velocity_curve: ovc,
+        hardness_curve: hc,
+        hardness_velocity_curve: hvc,
+        flow_curve: fc,
+        flow_velocity_curve: fvc,
         tilt_curve: tc,
     };
 
-    let engine = Box::new(brush::BrushEngine::new(props));
+    let mut engine = Box::new(brush::BrushEngine::new(props));
+    engine.viewport_zoom = viewport_zoom.max(0.01);
     Box::into_raw(engine) as jlong
 }
 
@@ -1392,17 +1414,31 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushS
     spacing: jfloat,
     hardness: jfloat,
     tilt: jfloat,
+    flow: jfloat,
     min_radius: jfloat,
     is_eraser: jboolean,
     brush_mode: jint,
     stabilizer: jfloat,
+    viewport_zoom: jfloat,
     size_curve: JFloatArray<'local>,
+    size_velocity_curve: JFloatArray<'local>,
     opacity_curve: JFloatArray<'local>,
+    opacity_velocity_curve: JFloatArray<'local>,
+    hardness_curve: JFloatArray<'local>,
+    hardness_velocity_curve: JFloatArray<'local>,
+    flow_curve: JFloatArray<'local>,
+    flow_velocity_curve: JFloatArray<'local>,
     tilt_curve: JFloatArray<'local>,
 ) {
     if engine_ptr == 0 { return; }
     let sc = parse_bezier_curve(&mut env, &size_curve);
+    let svc = parse_bezier_curve(&mut env, &size_velocity_curve);
     let oc = parse_bezier_curve(&mut env, &opacity_curve);
+    let ovc = parse_bezier_curve(&mut env, &opacity_velocity_curve);
+    let hc = parse_bezier_curve(&mut env, &hardness_curve);
+    let hvc = parse_bezier_curve(&mut env, &hardness_velocity_curve);
+    let fc = parse_bezier_curve(&mut env, &flow_curve);
+    let fvc = parse_bezier_curve(&mut env, &flow_velocity_curve);
     let tc = parse_bezier_curve(&mut env, &tilt_curve);
 
     let props = brush::BrushProperties {
@@ -1412,17 +1448,25 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushS
         spacing,
         hardness,
         tilt,
+        flow,
         min_radius,
         is_eraser: is_eraser == JNI_TRUE,
         brush_mode,
         stabilizer,
         size_curve: sc,
+        size_velocity_curve: svc,
         opacity_curve: oc,
+        opacity_velocity_curve: ovc,
+        hardness_curve: hc,
+        hardness_velocity_curve: hvc,
+        flow_curve: fc,
+        flow_velocity_curve: fvc,
         tilt_curve: tc,
     };
 
     let engine = unsafe { &mut *(engine_ptr as *mut brush::BrushEngine) };
     engine.properties = props;
+    engine.viewport_zoom = viewport_zoom.max(0.01);
 }
 
 #[no_mangle]

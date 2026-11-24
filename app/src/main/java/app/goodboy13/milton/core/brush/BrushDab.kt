@@ -19,7 +19,8 @@ data class BrushDab(
     val brushMode: Int = 0, // 0 = Pen/Eraser, 1 = Pencil, 2 = Paintbrush
     val pressure: Float = 0.5f,
     val tilt: Float = 0.0f,
-    val strokeId: Long = 0L
+    val strokeId: Long = 0L,
+    val flow: Float = 1.0f
 )
 
 enum class BrushType(val displayName: String) {
@@ -39,12 +40,19 @@ data class BrushProperties(
     var spacing: Float = BrushDefaults.getDefaultSpacing(BrushType.PENCIL),
     var hardness: Float = BrushDefaults.getDefaultHardness(BrushType.PENCIL),
     var tilt: Float = BrushDefaults.getDefaultTilt(BrushType.PENCIL),
+    var flow: Float = BrushDefaults.getDefaultFlow(BrushType.PENCIL),
     var minRadius: Float = (BrushDefaults.getDefaultSize(BrushType.PENCIL) * 0.12f).coerceAtLeast(1.2f),
     var isEraser: Boolean = BrushDefaults.getDefaultIsEraser(BrushType.PENCIL),
     var brushMode: Int = BrushDefaults.getDefaultBrushMode(BrushType.PENCIL),
     var stabilizer: Float = BrushDefaults.getDefaultStabilizer(BrushType.PENCIL),
     var sizeBezierConfig: BezierControlPoints = BrushDefaults.getDefaultSizeBezier(BrushType.PENCIL),
+    var sizeVelocityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultSizeVelocityBezier(BrushType.PENCIL),
     var opacityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultOpacityBezier(BrushType.PENCIL),
+    var opacityVelocityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultOpacityVelocityBezier(BrushType.PENCIL),
+    var hardnessBezierConfig: BezierControlPoints = BrushDefaults.getDefaultHardnessBezier(BrushType.PENCIL),
+    var hardnessVelocityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultHardnessVelocityBezier(BrushType.PENCIL),
+    var flowBezierConfig: BezierControlPoints = BrushDefaults.getDefaultFlowBezier(BrushType.PENCIL),
+    var flowVelocityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultFlowVelocityBezier(BrushType.PENCIL),
     var tiltBezierConfig: BezierControlPoints = BrushDefaults.getDefaultTiltBezier(BrushType.PENCIL),
     var grainType: Int = BrushDefaults.getDefaultGrainType(BrushType.PENCIL),
     var grainScale: Float = BrushDefaults.getDefaultGrainScale(BrushType.PENCIL),
@@ -63,9 +71,16 @@ data class BrushProperties(
     private val savedOpacities = BrushType.values().associateWith { BrushDefaults.getDefaultOpacity(it) }.toMutableMap()
     private val savedStabilizers = BrushType.values().associateWith { BrushDefaults.getDefaultStabilizer(it) }.toMutableMap()
     private val savedTilts = BrushType.values().associateWith { BrushDefaults.getDefaultTilt(it) }.toMutableMap()
+    private val savedFlows = BrushType.values().associateWith { BrushDefaults.getDefaultFlow(it) }.toMutableMap()
     private val savedHardnesses = BrushType.values().associateWith { BrushDefaults.getDefaultHardness(it) }.toMutableMap()
     private val savedSizeBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultSizeBezier(it) }.toMutableMap()
+    private val savedSizeVelocityBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultSizeVelocityBezier(it) }.toMutableMap()
     private val savedOpacityBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultOpacityBezier(it) }.toMutableMap()
+    private val savedOpacityVelocityBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultOpacityVelocityBezier(it) }.toMutableMap()
+    private val savedHardnessBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultHardnessBezier(it) }.toMutableMap()
+    private val savedHardnessVelocityBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultHardnessVelocityBezier(it) }.toMutableMap()
+    private val savedFlowBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultFlowBezier(it) }.toMutableMap()
+    private val savedFlowVelocityBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultFlowVelocityBezier(it) }.toMutableMap()
     private val savedTiltBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultTiltBezier(it) }.toMutableMap()
     private val savedGrainTypes = BrushType.values().associateWith { BrushDefaults.getDefaultGrainType(it) }.toMutableMap()
     private val savedGrainScales = BrushType.values().associateWith { BrushDefaults.getDefaultGrainScale(it) }.toMutableMap()
@@ -86,9 +101,16 @@ data class BrushProperties(
         minDensity = preset.minDensity
         maxDensity = preset.maxDensity
         tilt = preset.tilt
+        flow = preset.flow
         stabilizer = preset.stabilizer
         sizeBezierConfig = preset.sizeBezier
+        sizeVelocityBezierConfig = preset.sizeVelocityBezier
         opacityBezierConfig = preset.opacityBezier
+        opacityVelocityBezierConfig = preset.opacityVelocityBezier
+        hardnessBezierConfig = preset.hardnessBezier
+        hardnessVelocityBezierConfig = preset.hardnessVelocityBezier
+        flowBezierConfig = preset.flowBezier
+        flowVelocityBezierConfig = preset.flowVelocityBezier
         tiltBezierConfig = preset.tiltBezier
         minRadius = (size * 0.12f).coerceAtLeast(1.2f)
     }
@@ -99,9 +121,16 @@ data class BrushProperties(
             savedOpacities[brushType] = opacity
             savedStabilizers[brushType] = stabilizer
             savedTilts[brushType] = tilt
+            savedFlows[brushType] = flow
             savedHardnesses[brushType] = hardness
             savedSizeBeziers[brushType] = sizeBezierConfig
+            savedSizeVelocityBeziers[brushType] = sizeVelocityBezierConfig
             savedOpacityBeziers[brushType] = opacityBezierConfig
+            savedOpacityVelocityBeziers[brushType] = opacityVelocityBezierConfig
+            savedHardnessBeziers[brushType] = hardnessBezierConfig
+            savedHardnessVelocityBeziers[brushType] = hardnessVelocityBezierConfig
+            savedFlowBeziers[brushType] = flowBezierConfig
+            savedFlowVelocityBeziers[brushType] = flowVelocityBezierConfig
             savedTiltBeziers[brushType] = tiltBezierConfig
             savedGrainTypes[brushType] = grainType
             savedGrainScales[brushType] = grainScale
@@ -116,9 +145,16 @@ data class BrushProperties(
         opacity = savedOpacities[type] ?: BrushDefaults.getDefaultOpacity(type)
         stabilizer = savedStabilizers[type] ?: BrushDefaults.getDefaultStabilizer(type)
         tilt = savedTilts[type] ?: BrushDefaults.getDefaultTilt(type)
+        flow = savedFlows[type] ?: BrushDefaults.getDefaultFlow(type)
         hardness = savedHardnesses[type] ?: BrushDefaults.getDefaultHardness(type)
         sizeBezierConfig = savedSizeBeziers[type] ?: BrushDefaults.getDefaultSizeBezier(type)
+        sizeVelocityBezierConfig = savedSizeVelocityBeziers[type] ?: BrushDefaults.getDefaultSizeVelocityBezier(type)
         opacityBezierConfig = savedOpacityBeziers[type] ?: BrushDefaults.getDefaultOpacityBezier(type)
+        opacityVelocityBezierConfig = savedOpacityVelocityBeziers[type] ?: BrushDefaults.getDefaultOpacityVelocityBezier(type)
+        hardnessBezierConfig = savedHardnessBeziers[type] ?: BrushDefaults.getDefaultHardnessBezier(type)
+        hardnessVelocityBezierConfig = savedHardnessVelocityBeziers[type] ?: BrushDefaults.getDefaultHardnessVelocityBezier(type)
+        flowBezierConfig = savedFlowBeziers[type] ?: BrushDefaults.getDefaultFlowBezier(type)
+        flowVelocityBezierConfig = savedFlowVelocityBeziers[type] ?: BrushDefaults.getDefaultFlowVelocityBezier(type)
         tiltBezierConfig = savedTiltBeziers[type] ?: BrushDefaults.getDefaultTiltBezier(type)
         grainType = savedGrainTypes[type] ?: BrushDefaults.getDefaultGrainType(type)
         grainScale = savedGrainScales[type] ?: BrushDefaults.getDefaultGrainScale(type)
@@ -143,16 +179,30 @@ data class BrushProperties(
             savedOpacities[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolOpacity(context, t, savedOpacities[t] ?: BrushDefaults.getDefaultOpacity(t))
             savedStabilizers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolStabilizer(context, t, savedStabilizers[t] ?: BrushDefaults.getDefaultStabilizer(t))
             savedTilts[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolTilt(context, t, savedTilts[t] ?: BrushDefaults.getDefaultTilt(t))
+            savedFlows[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolFlow(context, t, savedFlows[t] ?: BrushDefaults.getDefaultFlow(t))
             savedHardnesses[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolHardness(context, t, savedHardnesses[t] ?: BrushDefaults.getDefaultHardness(t))
             savedSizeBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSizeBezier(context, t, savedSizeBeziers[t] ?: BrushDefaults.getDefaultSizeBezier(t))
+            savedSizeVelocityBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSizeVelocityBezier(context, t, savedSizeVelocityBeziers[t] ?: BrushDefaults.getDefaultSizeVelocityBezier(t))
             savedOpacityBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolOpacityBezier(context, t, savedOpacityBeziers[t] ?: BrushDefaults.getDefaultOpacityBezier(t))
+            savedOpacityVelocityBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolOpacityVelocityBezier(context, t, savedOpacityVelocityBeziers[t] ?: BrushDefaults.getDefaultOpacityVelocityBezier(t))
+            savedHardnessBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolHardnessBezier(context, t, savedHardnessBeziers[t] ?: BrushDefaults.getDefaultHardnessBezier(t))
+            savedHardnessVelocityBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolHardnessVelocityBezier(context, t, savedHardnessVelocityBeziers[t] ?: BrushDefaults.getDefaultHardnessVelocityBezier(t))
+            val minD = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolMinDensity(context, t, savedMinDensities[t] ?: BrushDefaults.DEFAULT_MIN_DENSITY)
+            val maxD = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolMaxDensity(context, t, savedMaxDensities[t] ?: BrushDefaults.DEFAULT_MAX_DENSITY)
+            savedMinDensities[t] = minD
+            savedMaxDensities[t] = maxD
+            val fallbackFlowBezier = if (t == BrushType.PENCIL) {
+                PressureCurveDefaults.linearRange(minD, maxD)
+            } else {
+                savedFlowBeziers[t] ?: BrushDefaults.getDefaultFlowBezier(t)
+            }
+            savedFlowBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolFlowBezier(context, t, fallbackFlowBezier)
+            savedFlowVelocityBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolFlowVelocityBezier(context, t, savedFlowVelocityBeziers[t] ?: BrushDefaults.getDefaultFlowVelocityBezier(t))
             savedTiltBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolTiltBezier(context, t, savedTiltBeziers[t] ?: BrushDefaults.getDefaultTiltBezier(t))
             savedGrainTypes[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainType(context, t, savedGrainTypes[t] ?: BrushDefaults.getDefaultGrainType(t))
             savedGrainScales[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainScale(context, t, savedGrainScales[t] ?: BrushDefaults.getDefaultGrainScale(t))
             savedGrainDepths[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainDepth(context, t, savedGrainDepths[t] ?: BrushDefaults.getDefaultGrainDepth(t))
             savedParticleNoises[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolParticleNoise(context, t, savedParticleNoises[t] ?: BrushDefaults.DEFAULT_PARTICLE_NOISE)
-            savedMinDensities[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolMinDensity(context, t, savedMinDensities[t] ?: BrushDefaults.DEFAULT_MIN_DENSITY)
-            savedMaxDensities[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolMaxDensity(context, t, savedMaxDensities[t] ?: BrushDefaults.DEFAULT_MAX_DENSITY)
         }
         activePreset = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolActivePreset(context, BrushDefaults.DEFAULT_GRAPHITE_PRESET)
         val active = app.goodboy13.milton.core.preferences.ToolPreferences.loadActiveBrushType(context)
@@ -164,9 +214,16 @@ data class BrushProperties(
         savedOpacities[brushType] = opacity
         savedStabilizers[brushType] = stabilizer
         savedTilts[brushType] = tilt
+        savedFlows[brushType] = flow
         savedHardnesses[brushType] = hardness
         savedSizeBeziers[brushType] = sizeBezierConfig
+        savedSizeVelocityBeziers[brushType] = sizeVelocityBezierConfig
         savedOpacityBeziers[brushType] = opacityBezierConfig
+        savedOpacityVelocityBeziers[brushType] = opacityVelocityBezierConfig
+        savedHardnessBeziers[brushType] = hardnessBezierConfig
+        savedHardnessVelocityBeziers[brushType] = hardnessVelocityBezierConfig
+        savedFlowBeziers[brushType] = flowBezierConfig
+        savedFlowVelocityBeziers[brushType] = flowVelocityBezierConfig
         savedTiltBeziers[brushType] = tiltBezierConfig
         savedGrainTypes[brushType] = grainType
         savedGrainScales[brushType] = grainScale
@@ -181,9 +238,16 @@ data class BrushProperties(
             savedOpacities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacity(context, t, it) }
             savedStabilizers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolStabilizer(context, t, it) }
             savedTilts[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTilt(context, t, it) }
+            savedFlows[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlow(context, t, it) }
             savedHardnesses[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardness(context, t, it) }
             savedSizeBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeBezier(context, t, it) }
+            savedSizeVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeVelocityBezier(context, t, it) }
             savedOpacityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityBezier(context, t, it) }
+            savedOpacityVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityVelocityBezier(context, t, it) }
+            savedHardnessBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessBezier(context, t, it) }
+            savedHardnessVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessVelocityBezier(context, t, it) }
+            savedFlowBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowBezier(context, t, it) }
+            savedFlowVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowVelocityBezier(context, t, it) }
             savedTiltBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTiltBezier(context, t, it) }
             savedGrainTypes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainType(context, t, it) }
             savedGrainScales[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainScale(context, t, it) }

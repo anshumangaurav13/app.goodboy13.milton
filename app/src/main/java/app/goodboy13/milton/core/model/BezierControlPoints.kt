@@ -61,4 +61,9 @@ object PressureCurveDefaults {
     val SOFT = BezierControlPoints(cp1x = 0.20f, cp1y = 0.40f, cp2x = 0.25f, cp2y = 1.00f)
     val FIRM = BezierControlPoints(cp1x = 0.45f, cp1y = 0.05f, cp2x = 0.70f, cp2y = 0.65f)
     val LINEAR = BezierControlPoints(cp1x = 0.00f, cp1y = 0.00f, cp2x = 1.00f, cp2y = 1.00f)
+    /** Neutral flat 100% -> 100% curve with separated control points for easy handle grabbing. */
+    val NEUTRAL = BezierControlPoints(cp1x = 0.33f, cp1y = 0.33f, cp2x = 0.67f, cp2y = 0.67f, minPercent = 1.0f, maxPercent = 1.0f)
+
+    fun linearRange(minPercent: Float, maxPercent: Float): BezierControlPoints =
+        BezierControlPoints(cp1x = 0.33f, cp1y = 0.33f, cp2x = 0.67f, cp2y = 0.67f, minPercent = minPercent, maxPercent = maxPercent)
 }

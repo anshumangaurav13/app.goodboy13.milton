@@ -185,7 +185,8 @@ class GlSceneRenderer {
                 hardness = dab.hardness,
                 brushMode = dab.brushMode,
                 pressure = dab.pressure,
-                isEraser = false
+                isEraser = false,
+                flow = dab.flow
             )
         }
         dabShader.endBatch()
@@ -225,7 +226,7 @@ class GlSceneRenderer {
 
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
         dabShader.beginBatch(mvp)
-        ringBuffer.forEachDab(startHead, count) { _, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
+        ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
             if (!isEraser && brushMode != 3) {
                 dabShader.renderDabFast(
                     centerX = x,
@@ -236,7 +237,8 @@ class GlSceneRenderer {
                     hardness = hardness,
                     brushMode = brushMode,
                     pressure = pressure,
-                    isEraser = false
+                    isEraser = false,
+                    flow = ringBuffer.getFlowBySlot(slot)
                 )
             }
         }
@@ -594,7 +596,8 @@ class GlSceneRenderer {
                                 pressure = ringBuffer.getPressureBySlot(slot),
                                 worldOffsetX = tx * tileSize,
                                 worldOffsetY = ty * tileSize,
-                                isEraser = true
+                                isEraser = true,
+                                flow = ringBuffer.getFlowBySlot(slot)
                             )
                         }
                         dabShader.endBatch()
@@ -634,7 +637,8 @@ class GlSceneRenderer {
                                 pressure = ringBuffer.getPressureBySlot(slot),
                                 worldOffsetX = tx * tileSize,
                                 worldOffsetY = ty * tileSize,
-                                isEraser = false
+                                isEraser = false,
+                                flow = ringBuffer.getFlowBySlot(slot)
                             )
                         }
                         dabShader.endBatch()

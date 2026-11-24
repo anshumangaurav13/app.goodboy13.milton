@@ -18,7 +18,7 @@ import java.nio.IntBuffer
  * - Asynchronous frames on the GL render thread never experience race conditions with
  *   subsequent strokes starting on the UI thread.
  *
- * Stride (10 ints/floats = 40 bytes per dab):
+ * Stride (11 ints/floats = 44 bytes per dab):
  * [0] x: Float
  * [1] y: Float
  * [2] radius: Float
@@ -29,13 +29,14 @@ import java.nio.IntBuffer
  * [7] pressure: Float
  * [8] tilt: Float
  * [9] isEraser: Int (1 = true, 0 = false)
+ * [10] flow: Float
  */
 class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
 
     companion object {
-        const val STRIDE_FLOATS = 10
+        const val STRIDE_FLOATS = 11
         const val STRIDE_BYTES = STRIDE_FLOATS * 4
-        const val DEFAULT_CAPACITY = 65536 // 64k dabs = 2.56 MB direct off-heap memory
+        const val DEFAULT_CAPACITY = 65536 // 64k dabs = 2.81 MB direct off-heap memory
     }
 
     val byteBuffer: ByteBuffer = ByteBuffer.allocateDirect(capacity * STRIDE_BYTES).order(ByteOrder.nativeOrder())
@@ -87,7 +88,8 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         brushMode: Int = 0,
         pressure: Float = 0.5f,
         tilt: Float = 0.0f,
-        isEraser: Boolean = false
+        isEraser: Boolean = false,
+        flow: Float = 1.0f
     ): Boolean {
         val slot = slotOf(headIndex)
         val offset = slot * STRIDE_FLOATS
@@ -101,6 +103,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         floatBuffer.put(offset + 7, pressure)
         floatBuffer.put(offset + 8, tilt)
         intBuffer.put(offset + 9, if (isEraser) 1 else 0)
+        floatBuffer.put(offset + 10, flow)
         headIndex++
         return true
     }
@@ -116,7 +119,8 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
             brushMode = dab.brushMode,
             pressure = dab.pressure,
             tilt = dab.tilt,
-            isEraser = dab.isEraser
+            isEraser = dab.isEraser,
+            flow = dab.flow
         )
     }
 
@@ -137,6 +141,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         val raw = intBuffer.get(slot * STRIDE_FLOATS + 9)
         return raw == 1 || floatBuffer.get(slot * STRIDE_FLOATS + 9) > 0.5f
     }
+    inline fun getFlowBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 10)
 
     // Monotonic sequence accessors
     inline fun getX(seq: Long): Float = getXBySlot(slotOf(seq))
@@ -149,6 +154,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
     inline fun getPressure(seq: Long): Float = getPressureBySlot(slotOf(seq))
     inline fun getTilt(seq: Long): Float = getTiltBySlot(slotOf(seq))
     inline fun isEraser(seq: Long): Boolean = isEraserBySlot(slotOf(seq))
+    inline fun getFlow(seq: Long): Float = getFlowBySlot(slotOf(seq))
 
     // Int sequence overload for legacy compatibility
     inline fun getX(index: Int): Float = getX(index.toLong())
@@ -161,6 +167,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
     inline fun getPressure(index: Int): Float = getPressure(index.toLong())
     inline fun getTilt(index: Int): Float = getTilt(index.toLong())
     inline fun isEraser(index: Int): Boolean = isEraser(index.toLong())
+    inline fun getFlow(index: Int): Float = getFlow(index.toLong())
 
     /**
      * Iterates over a monotonic range [startSeq, startSeq + count) with an inlined zero-allocation callback.
@@ -233,7 +240,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
      * Converts dabs into a list for legacy callers, recycling the target list.
      */
     fun populateList(outList: MutableList<BrushDab>, startSeq: Long = 0L, count: Int = this.count) {
-        forEachDab(startSeq, count) { _, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, tilt, isEraser ->
+        forEachDab(startSeq, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, tilt, isEraser ->
             outList.add(
                 BrushDab(
                     x = x,
@@ -245,7 +252,8 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
                     brushMode = brushMode,
                     pressure = pressure,
                     tilt = tilt,
-                    isEraser = isEraser
+                    isEraser = isEraser,
+                    flow = getFlowBySlot(slot)
                 )
             )
         }
