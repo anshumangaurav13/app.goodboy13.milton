@@ -16,8 +16,8 @@ android {
         applicationId = "app.goodboy13.milton"
         minSdk = 26
         targetSdk = 35
-        versionCode = 39
-        versionName = "1.0.36"
+        versionCode = 40
+        versionName = "1.0.37"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
