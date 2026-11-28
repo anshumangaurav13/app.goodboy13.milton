@@ -238,24 +238,24 @@ fun DraggableFloatingWindow(
                             state.onDrag(dragAmount, containerWidth, containerHeight)
                         }
                     }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Icon(
                         imageVector = Icons.Default.DragIndicator,
                         contentDescription = null,
                         tint = MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(12.dp)
                     )
                     Text(
                         text = title,
-                        fontSize = 12.5.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MiltonUiTokens.TextPrimary,
                         maxLines = 1
@@ -264,7 +264,7 @@ fun DraggableFloatingWindow(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     headerActions()
                     IconButton(
@@ -272,24 +272,24 @@ fun DraggableFloatingWindow(
                             onBringToFront()
                             state.isMinimized = !state.isMinimized
                         },
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(20.dp)
                     ) {
                         Icon(
                             imageVector = if (state.isMinimized) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                             contentDescription = if (state.isMinimized) "Expand" else "Minimize",
                             tint = MiltonUiTokens.TextSecondary,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                     IconButton(
                         onClick = onClose,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(20.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
                             tint = MiltonUiTokens.TextSecondary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                 }
@@ -302,7 +302,7 @@ fun DraggableFloatingWindow(
             ) {
                 Column {
                     HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
-                    Box(modifier = Modifier.padding(10.dp)) {
+                    Box(modifier = Modifier.padding(7.dp)) {
                         content()
                     }
                 }

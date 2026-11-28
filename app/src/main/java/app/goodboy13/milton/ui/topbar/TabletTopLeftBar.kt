@@ -124,7 +124,7 @@ fun TabletTopLeftBar(
     var tempTitle by remember(documentTitle) { mutableStateOf(documentTitle) }
     val focusRequester = remember { FocusRequester() }
     val density = LocalDensity.current
-    val popupOffsetYPx = with(density) { 46.dp.roundToPx() }
+    val popupOffsetYPx = with(density) { 38.dp.roundToPx() }
 
     LaunchedEffect(isEditingTitle) {
         onIsEditingTitleChange(isEditingTitle)
@@ -140,9 +140,9 @@ fun TabletTopLeftBar(
         tonalElevation = 6.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             // Document Menu Trigger
             Box {
@@ -154,13 +154,13 @@ fun TabletTopLeftBar(
                             onMenuOpened()
                         }
                     },
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Menu,
                         contentDescription = "Document Menu",
                         tint = MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
@@ -179,7 +179,7 @@ fun TabletTopLeftBar(
                         ) {
                             Surface(
                                 modifier = Modifier
-                                    .width(204.dp)
+                                    .width(188.dp)
                                     .shadow(elevation = 16.dp, shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)),
                                 shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
                                 color = MiltonUiTokens.SurfacePopover,
@@ -338,7 +338,7 @@ fun TabletTopLeftBar(
                                 LeftBarSubmenu.EXPORT -> {
                                     Surface(
                                         modifier = Modifier
-                                            .width(168.dp)
+                                            .width(150.dp)
                                             .shadow(elevation = 16.dp, shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)),
                                         shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
                                         color = MiltonUiTokens.SurfacePopover,
@@ -381,7 +381,7 @@ fun TabletTopLeftBar(
                                 LeftBarSubmenu.SAVED_PROJECTS -> {
                                     Surface(
                                         modifier = Modifier
-                                            .width(268.dp)
+                                            .width(240.dp)
                                             .shadow(elevation = 16.dp, shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)),
                                         shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
                                         color = MiltonUiTokens.SurfacePopover,
@@ -463,7 +463,7 @@ fun TabletTopLeftBar(
             Box(
                 modifier = Modifier
                     .width(1.dp)
-                    .height(20.dp)
+                    .height(16.dp)
                     .background(MiltonUiTokens.DividerSubtle)
             )
 
@@ -484,24 +484,24 @@ fun TabletTopLeftBar(
                                 }
                             )
                         }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = documentTitle,
                         color = MiltonUiTokens.TextPrimary,
-                        fontSize = 14.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 240.dp)
+                        modifier = Modifier.widthIn(max = 200.dp)
                     )
                     Icon(
                         imageVector = Icons.Default.Edit,
                         contentDescription = "Rename artwork",
                         tint = MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(11.dp)
                     )
                 }
             } else {
@@ -514,7 +514,7 @@ fun TabletTopLeftBar(
                         onValueChange = { tempTitle = it },
                         textStyle = TextStyle(
                             color = MiltonUiTokens.TextPrimary,
-                            fontSize = 14.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
                         cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
@@ -528,9 +528,9 @@ fun TabletTopLeftBar(
                             isEditingTitle = false
                         }),
                         modifier = Modifier
-                            .widthIn(min = 100.dp, max = 220.dp)
+                            .widthIn(min = 90.dp, max = 190.dp)
                             .background(MiltonUiTokens.SurfaceControl, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                             .focusRequester(focusRequester)
                     )
 
@@ -546,13 +546,13 @@ fun TabletTopLeftBar(
                             }
                             isEditingTitle = false
                         },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Confirm Title",
                             tint = MiltonUiTokens.AccentSuccess,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
@@ -561,13 +561,13 @@ fun TabletTopLeftBar(
                             tempTitle = documentTitle
                             isEditingTitle = false
                         },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Cancel Edit",
                             tint = MiltonUiTokens.AccentDestructive,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -593,20 +593,20 @@ internal fun CompactMenuItem(
         color = if (isSubmenuOpen) MiltonUiTokens.AccentPrimary.copy(alpha = 0.20f) else Color.Transparent
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
             Text(
                 text = text,
                 color = MiltonUiTokens.TextPrimary,
-                fontSize = 12.5.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )

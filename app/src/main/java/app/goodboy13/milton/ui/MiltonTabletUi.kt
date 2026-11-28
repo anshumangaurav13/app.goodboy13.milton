@@ -106,13 +106,13 @@ fun MiltonTabletUi(
     }
 
     val savedToolLayout = remember {
-        ToolPreferences.loadFloatingWindowLayout(context, WIN_TOOL_PARAMS, defaultXDp = 72f, defaultYDp = 64f)
+        ToolPreferences.loadFloatingWindowLayout(context, WIN_TOOL_PARAMS, defaultXDp = 56f, defaultYDp = 46f)
     }
     val savedColorLayout = remember {
-        ToolPreferences.loadFloatingWindowLayout(context, WIN_COLOR_PALETTE, defaultXDp = 330f, defaultYDp = 64f)
+        ToolPreferences.loadFloatingWindowLayout(context, WIN_COLOR_PALETTE, defaultXDp = 280f, defaultYDp = 46f)
     }
     val savedLayersLayout = remember {
-        ToolPreferences.loadFloatingWindowLayout(context, WIN_LAYERS, defaultXDp = 700f, defaultYDp = 64f)
+        ToolPreferences.loadFloatingWindowLayout(context, WIN_LAYERS, defaultXDp = 700f, defaultYDp = 46f)
     }
 
     val initialWindows = remember {
@@ -161,7 +161,7 @@ fun MiltonTabletUi(
         initialXDp = savedLayersLayout.xDp.dp,
         initialYDp = savedLayersLayout.yDp.dp,
         initialMinimized = savedLayersLayout.isMinimized,
-        anchorEndMarginDp = 16.dp,
+        anchorEndMarginDp = 12.dp,
         hasSavedPosition = savedLayersLayout.hasSavedPosition
     )
 
@@ -453,7 +453,7 @@ fun MiltonTabletUi(
                 )
                 Surface(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(36.dp)
                         .clip(zenExitShape)
                         .clickable { actions.viewport.onToggleZenMode(false) }
                         .dockedEdgeBorder(DockedCorner.TOP_RIGHT),
@@ -466,7 +466,7 @@ fun MiltonTabletUi(
                             imageVector = Icons.Default.FullscreenExit,
                             contentDescription = "Exit Fullscreen",
                             tint = MiltonUiTokens.TextPrimary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }

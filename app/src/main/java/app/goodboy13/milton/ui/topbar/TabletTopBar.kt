@@ -78,40 +78,40 @@ fun TabletTopBar(
         tonalElevation = 6.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             IconButton(
                 onClick = onUndo,
                 enabled = canUndo,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Undo,
                     contentDescription = "Undo",
                     tint = if (canUndo) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
             IconButton(
                 onClick = onRedo,
                 enabled = canRedo,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Redo,
                     contentDescription = "Redo",
                     tint = if (canRedo) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
             IconButton(
                 onClick = onToggleFlipCanvas,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(
                         if (isCanvasFlipped) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f)
@@ -120,7 +120,7 @@ fun TabletTopBar(
             ) {
                 FlipCanvasIcon(
                     tint = if (isCanvasFlipped) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
@@ -128,7 +128,7 @@ fun TabletTopBar(
                 color = MiltonUiTokens.DividerSubtle,
                 thickness = 1.dp,
                 modifier = Modifier
-                    .height(20.dp)
+                    .height(16.dp)
                     .padding(horizontal = 2.dp)
             )
 
@@ -154,7 +154,7 @@ fun TabletTopBar(
             IconButton(
                 onClick = onToggleLayers,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(
                         if (isLayersOpen) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f)
@@ -165,31 +165,31 @@ fun TabletTopBar(
                     imageVector = Icons.Default.Layers,
                     contentDescription = "Layers",
                     tint = if (isLayersOpen) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
 
             IconButton(
                 onClick = onResetCanvas,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.CenterFocusStrong,
                     contentDescription = "Reset Canvas View",
                     tint = MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
             IconButton(
                 onClick = onToggleZenMode,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Fullscreen,
                     contentDescription = "Enter Fullscreen",
                     tint = MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -214,22 +214,22 @@ private fun ViewportLockPill(
                 color = if (isLocked) MiltonUiTokens.AccentCaution else MiltonUiTokens.BorderSubtle,
                 shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         color = Color.Transparent
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Icon(
                 imageVector = if (isLocked) Icons.Default.Lock else unlockedIcon,
                 contentDescription = contentDescription,
                 tint = if (isLocked) MiltonUiTokens.AccentCaution else MiltonUiTokens.TextMuted,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(11.dp)
             )
             Text(
                 text = label,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = if (isLocked) FontWeight.Bold else FontWeight.Medium,
                 color = if (isLocked) MiltonUiTokens.AccentCaution else MiltonUiTokens.TextPrimary
             )

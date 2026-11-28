@@ -50,12 +50,12 @@ object MiltonUiTokens {
     val AccentDestructiveContainer = Color(0x2EE57373)
 
     // --- Corner Radius Scale ---
-    val RadiusDock = 14.dp
-    val RadiusWindow = 14.dp
-    val RadiusDialog = 16.dp
-    val RadiusCard = 10.dp
-    val RadiusControl = 8.dp
-    val RadiusChip = 6.dp
+    val RadiusDock = 11.dp
+    val RadiusWindow = 11.dp
+    val RadiusDialog = 14.dp
+    val RadiusCard = 8.dp
+    val RadiusControl = 6.dp
+    val RadiusChip = 5.dp
 }
 
 enum class DockedCorner {

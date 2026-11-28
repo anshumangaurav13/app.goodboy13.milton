@@ -149,16 +149,16 @@ fun LiquifyOverlay(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 24.dp)
-                .shadow(16.dp, RoundedCornerShape(24.dp))
-                .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(24.dp)),
-            shape = RoundedCornerShape(24.dp),
+                .padding(bottom = 14.dp)
+                .shadow(14.dp, RoundedCornerShape(18.dp))
+                .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(18.dp)),
+            shape = RoundedCornerShape(18.dp),
             color = MiltonUiTokens.SurfaceDock,
             tonalElevation = 8.dp
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Mode Buttons
@@ -226,24 +226,24 @@ fun LiquifyOverlay(
                 // Wireframe Grid Toggle
                 IconButton(
                     onClick = { onToggleMeshGrid(!session.showMeshGrid) },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     MeshGridIcon(
                         tint = if (session.showMeshGrid) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
                 // Reset Button
                 IconButton(
                     onClick = onReset,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Reset Mesh",
                         tint = MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
@@ -251,7 +251,7 @@ fun LiquifyOverlay(
                 IconButton(
                     onClick = onCancel,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(MiltonUiTokens.AccentDestructiveContainer)
                         .border(1.dp, MiltonUiTokens.AccentDestructive.copy(alpha = 0.6f), CircleShape)
@@ -260,7 +260,7 @@ fun LiquifyOverlay(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Cancel Liquify",
                         tint = MiltonUiTokens.AccentDestructive,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
 
@@ -268,7 +268,7 @@ fun LiquifyOverlay(
                 IconButton(
                     onClick = onCommit,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(MiltonUiTokens.AccentSuccessContainer)
                         .border(1.dp, MiltonUiTokens.AccentSuccess, CircleShape)
@@ -277,7 +277,7 @@ fun LiquifyOverlay(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Commit Liquify",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
@@ -293,7 +293,7 @@ private fun LiquifyModeButton(
 ) {
     Surface(
         modifier = Modifier
-            .size(36.dp)
+            .size(30.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .clickable { onClick() },
         color = if (isSelected) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent,
@@ -303,12 +303,12 @@ private fun LiquifyModeButton(
         Box(contentAlignment = Alignment.Center) {
             val tint = if (isSelected) Color.White else MiltonUiTokens.TextMuted
             when (mode) {
-                LiquifyMode.PUSH -> PushIcon(tint = tint, modifier = Modifier.size(20.dp))
-                LiquifyMode.BLOAT -> BloatIcon(tint = tint, modifier = Modifier.size(20.dp))
-                LiquifyMode.PINCH -> PinchIcon(tint = tint, modifier = Modifier.size(20.dp))
-                LiquifyMode.TWIRL_CW -> TwirlCwIcon(tint = tint, modifier = Modifier.size(20.dp))
-                LiquifyMode.TWIRL_CCW -> TwirlCcwIcon(tint = tint, modifier = Modifier.size(20.dp))
-                LiquifyMode.SMOOTH -> SmoothIcon(tint = tint, modifier = Modifier.size(20.dp))
+                LiquifyMode.PUSH -> PushIcon(tint = tint, modifier = Modifier.size(17.dp))
+                LiquifyMode.BLOAT -> BloatIcon(tint = tint, modifier = Modifier.size(17.dp))
+                LiquifyMode.PINCH -> PinchIcon(tint = tint, modifier = Modifier.size(17.dp))
+                LiquifyMode.TWIRL_CW -> TwirlCwIcon(tint = tint, modifier = Modifier.size(17.dp))
+                LiquifyMode.TWIRL_CCW -> TwirlCcwIcon(tint = tint, modifier = Modifier.size(17.dp))
+                LiquifyMode.SMOOTH -> SmoothIcon(tint = tint, modifier = Modifier.size(17.dp))
             }
         }
     }

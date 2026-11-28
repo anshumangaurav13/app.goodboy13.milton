@@ -74,7 +74,7 @@ fun CurveInputSlidingSwitch(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(24.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .background(MiltonUiTokens.SurfaceInset)
             .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
@@ -91,8 +91,8 @@ fun CurveInputSlidingSwitch(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .width(halfWidth)
-                .height(24.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(20.dp)
+                .clip(RoundedCornerShape(5.dp))
                 .background(accentColor.copy(alpha = 0.24f))
                 .border(1.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
         )
@@ -161,12 +161,12 @@ fun BezierCurveGraph(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
             .background(MiltonUiTokens.SurfaceInset)
             .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
-            .padding(8.dp)
+            .padding(6.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (inputSource != null && onInputSourceChange != null) {
                 CurveInputSlidingSwitch(
@@ -220,17 +220,17 @@ fun BezierCurveGraph(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.35f)
+                .aspectRatio(1.55f)
                 .background(
                     Color(0xFF14171D),
-                    RoundedCornerShape(10.dp)
+                    RoundedCornerShape(8.dp)
                 )
                 .border(
                     1.dp,
                     Color(0x35FFFFFF),
-                    RoundedCornerShape(10.dp)
+                    RoundedCornerShape(8.dp)
                 )
-                .padding(6.dp),
+                .padding(5.dp),
             contentAlignment = Alignment.Center
         ) {
             val canvasW = constraints.maxWidth.toFloat()

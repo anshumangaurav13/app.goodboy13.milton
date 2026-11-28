@@ -68,23 +68,23 @@ fun TabletToolRail(
     val railShape = RoundedCornerShape(
         topStart = 0.dp,
         bottomStart = 0.dp,
-        topEnd = 16.dp,
-        bottomEnd = 16.dp
+        topEnd = 12.dp,
+        bottomEnd = 12.dp
     )
     Surface(
         modifier = Modifier
-            .width(56.dp)
+            .width(46.dp)
             .shadow(elevation = 12.dp, shape = railShape)
             .clip(railShape)
-            .dockedEdgeBorder(DockedCorner.LEFT_CENTER, radius = 16.dp),
+            .dockedEdgeBorder(DockedCorner.LEFT_CENTER, radius = 12.dp),
         color = MiltonUiTokens.SurfaceDock,
         shape = railShape,
         tonalElevation = 6.dp
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 5.dp),
+            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             // Core Tools exposed on the rail
             listOf(
@@ -104,7 +104,7 @@ fun TabletToolRail(
             HorizontalDivider(
                 color = MiltonUiTokens.DividerSubtle,
                 thickness = 1.dp,
-                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
             )
 
             QuickRailSizeScrubber(
@@ -122,16 +122,16 @@ fun TabletToolRail(
             HorizontalDivider(
                 color = MiltonUiTokens.DividerSubtle,
                 thickness = 1.dp,
-                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
             )
 
             // Active Color Swatch Disc
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(Color(colorRgb))
-                    .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                     .clickable { onOpenColorPicker() }
             )
         }
@@ -147,7 +147,7 @@ private fun ToolButton(
 ) {
     Surface(
         modifier = Modifier
-            .size(42.dp)
+            .size(36.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
             .pointerInput(brushType, isSelected) {
                 detectTapGestures(
@@ -171,12 +171,12 @@ private fun ToolButton(
         Box(contentAlignment = Alignment.Center) {
             val tint = if (isSelected) Color.White else MiltonUiTokens.TextMuted
             when (brushType) {
-                BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(22.dp))
-                BrushType.PENCIL -> PaintbrushIcon(tint = tint, modifier = Modifier.size(22.dp))
-                BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(22.dp))
-                BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(22.dp))
-                BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(22.dp))
-                BrushType.LIQUIFY -> LiquifyIcon(tint = tint, modifier = Modifier.size(22.dp))
+                BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(18.dp))
+                BrushType.PENCIL -> PaintbrushIcon(tint = tint, modifier = Modifier.size(18.dp))
+                BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(18.dp))
+                BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(18.dp))
+                BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(18.dp))
+                BrushType.LIQUIFY -> LiquifyIcon(tint = tint, modifier = Modifier.size(18.dp))
             }
 
             // Subtle corner dot signaling "tap again to open tool parameters"
@@ -184,8 +184,8 @@ private fun ToolButton(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .size(4.dp)
+                        .padding(3.dp)
+                        .size(3.5.dp)
                         .clip(CircleShape)
                         .background(MiltonUiTokens.AccentPrimarySoft)
                 )
@@ -207,18 +207,18 @@ private fun QuickRailSizeScrubber(
     val currentSizeState = rememberUpdatedState(size)
     val onSizeChangeState = rememberUpdatedState(onSizeChange)
     val density = LocalDensity.current
-    val badgeOffsetXPx = with(density) { 64.dp.roundToPx() }
+    val badgeOffsetXPx = with(density) { 52.dp.roundToPx() }
 
     Box(
         modifier = Modifier
-            .width(46.dp)
-            .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .width(38.dp)
+            .height(40.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(MiltonUiTokens.SurfaceControl)
             .border(
                 1.dp,
                 if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
-                RoundedCornerShape(10.dp)
+                RoundedCornerShape(8.dp)
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -262,17 +262,17 @@ private fun QuickRailSizeScrubber(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            val indicatorRadius = (2.5f + (size / 1000f).coerceIn(0f, 1f) * 9f).dp
+            val indicatorRadius = (2f + (size / 1000f).coerceIn(0f, 1f) * 7.5f).dp
             Box(
                 modifier = Modifier
                     .size(indicatorRadius * 2f)
                     .clip(CircleShape)
                     .background(MiltonUiTokens.AccentPrimary)
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = "${size.roundToInt()}",
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MiltonUiTokens.TextPrimary
             )
@@ -300,18 +300,18 @@ private fun QuickRailOpacityScrubber(
     val currentOpacityState = rememberUpdatedState(opacity)
     val onOpacityChangeState = rememberUpdatedState(onOpacityChange)
     val density = LocalDensity.current
-    val badgeOffsetXPx = with(density) { 64.dp.roundToPx() }
+    val badgeOffsetXPx = with(density) { 52.dp.roundToPx() }
 
     Box(
         modifier = Modifier
-            .width(46.dp)
-            .height(38.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .width(38.dp)
+            .height(32.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(MiltonUiTokens.SurfaceControl)
             .border(
                 1.dp,
                 if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
-                RoundedCornerShape(10.dp)
+                RoundedCornerShape(8.dp)
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -354,7 +354,7 @@ private fun QuickRailOpacityScrubber(
         val pct = (opacity * 100).roundToInt()
         Text(
             text = "$pct%",
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary
         )

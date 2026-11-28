@@ -437,29 +437,29 @@ private fun TransformSessionOverlay(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 24.dp)
-                .shadow(16.dp, RoundedCornerShape(24.dp))
-                .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(24.dp)),
-            shape = RoundedCornerShape(24.dp),
+                .padding(bottom = 14.dp)
+                .shadow(14.dp, RoundedCornerShape(18.dp))
+                .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(18.dp)),
+            shape = RoundedCornerShape(18.dp),
             color = MiltonUiTokens.SurfaceDock,
             tonalElevation = 8.dp
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Selection Flip Horizontal
                 IconButton(
                     onClick = { onUpdateTransform(null, null, null, null, null, !session.flipH, null) },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(if (session.flipH) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f) else Color.Transparent)
                 ) {
                     FlipSelectionIcon(
                         tint = if (session.flipH) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
@@ -467,14 +467,14 @@ private fun TransformSessionOverlay(
                 IconButton(
                     onClick = { onUpdateTransform(null, null, null, null, null, null, !session.flipV) },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(if (session.flipV) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f) else Color.Transparent)
                 ) {
                     FlipSelectionIcon(
                         tint = if (session.flipV) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(16.dp)
                             .rotate(90f)
                     )
                 }
@@ -482,24 +482,24 @@ private fun TransformSessionOverlay(
                 // Enter Liquify Mode
                 IconButton(
                     onClick = onEnterLiquify,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     LiquifyIcon(
                         tint = MiltonUiTokens.AccentPrimary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 // Reset Selection Transform
                 IconButton(
                     onClick = onReset,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Reset Transform",
                         tint = MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
@@ -507,7 +507,7 @@ private fun TransformSessionOverlay(
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(22.dp)
+                        .height(18.dp)
                         .background(MiltonUiTokens.DividerSubtle)
                 )
 
@@ -515,20 +515,20 @@ private fun TransformSessionOverlay(
                 IconButton(
                     onClick = currentOnToggleFlipCanvas,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(if (currentIsCanvasFlipped) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f) else Color.Transparent)
                 ) {
                     FlipCanvasIcon(
                         tint = if (currentIsCanvasFlipped) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 // Cancel (✕)
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(MiltonUiTokens.AccentDestructiveContainer)
                         .border(1.dp, MiltonUiTokens.AccentDestructive.copy(alpha = 0.6f), CircleShape)
@@ -539,14 +539,14 @@ private fun TransformSessionOverlay(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Cancel Transform",
                         tint = MiltonUiTokens.AccentDestructive,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
 
                 // Commit (✓)
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(MiltonUiTokens.AccentSuccessContainer)
                         .border(1.dp, MiltonUiTokens.AccentSuccess, CircleShape)
@@ -557,7 +557,7 @@ private fun TransformSessionOverlay(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Commit Transform",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }

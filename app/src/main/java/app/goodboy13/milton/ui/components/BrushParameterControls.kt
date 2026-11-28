@@ -101,7 +101,7 @@ fun ValueDragControl(
     fillColor: Color = MiltonUiTokens.AccentPrimary,
     customValueText: String? = null,
     displaySuffix: String? = null,
-    height: Dp = 36.dp,
+    height: Dp = 30.dp,
     onTextInputActiveChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -239,8 +239,8 @@ fun ValueDragControl(
                 .background(fillColor.copy(alpha = if (isDragging) 0.95f else 0.65f))
         )
 
-        val textPadding = if (height < 35.dp) 9.dp else 11.dp
-        val textSize = if (height < 35.dp) 11.5.sp else 12.5.sp
+        val textPadding = if (height < 32.dp) 8.dp else 10.dp
+        val textSize = if (height < 32.dp) 11.sp else 12.sp
 
         Row(
             modifier = Modifier
@@ -750,7 +750,7 @@ fun StrokePreviewBox(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(40.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
             .background(Color(previewBgInt))
             .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusCard))
@@ -776,7 +776,7 @@ fun CurveToggleButton(
 ) {
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(30.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .background(if (isActive) activeColor.copy(alpha = 0.22f) else MiltonUiTokens.SurfaceControl)
             .border(
@@ -787,7 +787,7 @@ fun CurveToggleButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(18.dp)) {
+        Canvas(modifier = Modifier.size(15.dp)) {
             val w = size.width
             val h = size.height
             val path = Path().apply {
@@ -818,7 +818,7 @@ private fun PresetChip(
 ) {
     Box(
         modifier = modifier
-            .height(26.dp)
+            .height(22.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
             .background(
                 if (isSelected) MiltonUiTokens.AccentPrimaryContainer
@@ -830,16 +830,16 @@ private fun PresetChip(
                 shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 text = label,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
                 maxLines = 1
@@ -1011,16 +1011,16 @@ fun ToolParametersFloatingWindow(
         state = state,
         onBringToFront = onBringToFront,
         onDragFinished = onDragFinished,
-        modifier = modifier.width(244.dp),
+        modifier = modifier.width(216.dp),
         headerActions = {
             val tint = MiltonUiTokens.AccentPrimary
             when (brushType) {
-                BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(16.dp))
-                BrushType.PENCIL -> PaintbrushIcon(tint = tint, modifier = Modifier.size(16.dp))
-                BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(16.dp))
-                BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(16.dp))
-                BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(16.dp))
-                BrushType.LIQUIFY -> LiquifyIcon(tint = tint, modifier = Modifier.size(16.dp))
+                BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(14.dp))
+                BrushType.PENCIL -> PaintbrushIcon(tint = tint, modifier = Modifier.size(14.dp))
+                BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(14.dp))
+                BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(14.dp))
+                BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(14.dp))
+                BrushType.LIQUIFY -> LiquifyIcon(tint = tint, modifier = Modifier.size(14.dp))
             }
         }
     ) {
@@ -1029,7 +1029,7 @@ fun ToolParametersFloatingWindow(
                 .fillMaxWidth()
                 .heightIn(max = maxBodyHeightDp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (brushType == BrushType.LASSO) {
                 InfoHintCard("Draw around elements with stylus to select & transform.\n\nOpen Layers menu to select multiple layers.")
@@ -1070,7 +1070,7 @@ fun ToolParametersFloatingWindow(
                                     if (showSaveHere) {
                                         Box(
                                             modifier = Modifier
-                                                .height(26.dp)
+                                                .height(22.dp)
                                                 .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                                                 .background(
                                                     if (isSavingPreset) MiltonUiTokens.AccentPrimaryContainer
@@ -1082,22 +1082,22 @@ fun ToolParametersFloatingWindow(
                                                     shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
                                                 )
                                                 .clickable { isSavingPreset = !isSavingPreset }
-                                                .padding(horizontal = 8.dp),
+                                                .padding(horizontal = 7.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Add,
                                                     contentDescription = "Save Preset",
                                                     tint = if (isSavingPreset) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextSecondary,
-                                                    modifier = Modifier.size(12.dp)
+                                                    modifier = Modifier.size(11.dp)
                                                 )
                                                 Text(
                                                     text = "Save",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 10.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = if (isSavingPreset) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextSecondary,
                                                     maxLines = 1
@@ -1318,7 +1318,7 @@ fun ToolParametersFloatingWindow(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(30.dp)
                             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
                             .background(MiltonUiTokens.SurfaceControl)
                             .border(
@@ -1329,7 +1329,7 @@ fun ToolParametersFloatingWindow(
                             .clickable {
                                 activeAccordion = if (isTextureExpanded) AccordionPanel.NONE else AccordionPanel.PAPER_TEXTURE
                             }
-                            .padding(horizontal = 11.dp),
+                            .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -1339,17 +1339,17 @@ fun ToolParametersFloatingWindow(
                         ) {
                             Text(
                                 text = "Paper Texture",
-                                fontSize = 12.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MiltonUiTokens.TextSecondary
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = currentGrainName,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MiltonUiTokens.AccentPrimarySoft
                                 )
@@ -1357,7 +1357,7 @@ fun ToolParametersFloatingWindow(
                                     imageVector = if (isTextureExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = if (isTextureExpanded) "Collapse" else "Expand",
                                     tint = MiltonUiTokens.AccentPrimarySoft,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -1370,8 +1370,8 @@ fun ToolParametersFloatingWindow(
                                 .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
                                 .background(MiltonUiTokens.SurfaceInset)
                                 .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
-                                .padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             listOf(
                                 listOf(0 to "Smooth", 1 to "Medium", 2 to "Rough"),
@@ -1399,7 +1399,7 @@ fun ToolParametersFloatingWindow(
                                 valueRange = 25f..400f,
                                 unit = "%",
                                 displayDecimals = 0,
-                                height = 34.dp,
+                                height = 28.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
 
@@ -1410,7 +1410,7 @@ fun ToolParametersFloatingWindow(
                                 valueRange = 0f..100f,
                                 unit = "%",
                                 displayDecimals = 0,
-                                height = 34.dp,
+                                height = 28.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
                         }
@@ -1514,7 +1514,7 @@ private fun ScrubberWithCurveRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ValueDragControl(
