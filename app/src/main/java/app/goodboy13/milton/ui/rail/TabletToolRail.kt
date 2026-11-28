@@ -44,7 +44,6 @@ import app.goodboy13.milton.ui.components.LassoIcon
 import app.goodboy13.milton.ui.components.LiquifyIcon
 import app.goodboy13.milton.ui.components.PaintbrushIcon
 import app.goodboy13.milton.ui.components.PenIcon
-import app.goodboy13.milton.ui.components.PencilIcon
 import app.goodboy13.milton.ui.theme.DockedCorner
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import app.goodboy13.milton.ui.theme.dockedEdgeBorder
@@ -173,7 +172,7 @@ private fun ToolButton(
             val tint = if (isSelected) Color.White else MiltonUiTokens.TextMuted
             when (brushType) {
                 BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(22.dp))
-                BrushType.PENCIL -> PencilIcon(tint = tint, modifier = Modifier.size(22.dp))
+                BrushType.PENCIL -> PaintbrushIcon(tint = tint, modifier = Modifier.size(22.dp))
                 BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(22.dp))
                 BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(22.dp))
                 BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(22.dp))

@@ -843,7 +843,7 @@ class CanvasViewModel : ViewModel() {
     }
 
     fun selectPaintbrush(canvasView: MiltonCanvasView) {
-        setBrushType(BrushType.PAINTBRUSH, canvasView)
+        setBrushType(BrushType.PENCIL, canvasView)
     }
 
     fun swapRecentColor(canvasView: MiltonCanvasView) {

@@ -26,7 +26,7 @@ data class BrushDab(
 
 enum class BrushType(val displayName: String) {
     PEN("Pen"),
-    PENCIL("Pencil"),
+    PENCIL("Brush"),
     PAINTBRUSH("Paintbrush"),
     ERASER("Eraser"),
     LASSO("Lasso"),
@@ -217,9 +217,46 @@ data class BrushProperties(
             savedWetnesses[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolWetness(context, t, savedWetnesses[t] ?: BrushDefaults.getDefaultWetness(t))
             savedMultiplies[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolMultiply(context, t, savedMultiplies[t] ?: BrushDefaults.getDefaultMultiply(t))
         }
-        activePreset = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolActivePreset(context, BrushDefaults.DEFAULT_GRAPHITE_PRESET)
+        val loadedPreset = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolActivePreset(
+            context,
+            BrushDefaults.DEFAULT_GRAPHITE_PRESET
+        )
+        val customPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPresets(context)
+        val validPresetNames = (BrushDefaults.GRAPHITE_PRESETS + customPresets).mapTo(HashSet()) { it.name }
         val active = app.goodboy13.milton.core.preferences.ToolPreferences.loadActiveBrushType(context)
-        applyPreset(active, saveCurrentFirst = false)
+
+        if (loadedPreset !in validPresetNames) {
+            val defaultSketch = BrushDefaults.GRAPHITE_PRESETS.first()
+            applyGraphitePreset(defaultSketch)
+            savedSizes[BrushType.PENCIL] = size
+            savedOpacities[BrushType.PENCIL] = opacity
+            savedHardnesses[BrushType.PENCIL] = hardness
+            savedParticleNoises[BrushType.PENCIL] = particleNoise
+            savedGrainDepths[BrushType.PENCIL] = grainDepth
+            savedGrainTypes[BrushType.PENCIL] = grainType
+            savedGrainScales[BrushType.PENCIL] = grainScale
+            savedMinDensities[BrushType.PENCIL] = minDensity
+            savedMaxDensities[BrushType.PENCIL] = maxDensity
+            savedWetnesses[BrushType.PENCIL] = wetness
+            savedMultiplies[BrushType.PENCIL] = multiply
+            savedTilts[BrushType.PENCIL] = tilt
+            savedFlows[BrushType.PENCIL] = flow
+            savedStabilizers[BrushType.PENCIL] = stabilizer
+            savedSizeBeziers[BrushType.PENCIL] = sizeBezierConfig
+            savedSizeVelocityBeziers[BrushType.PENCIL] = sizeVelocityBezierConfig
+            savedOpacityBeziers[BrushType.PENCIL] = opacityBezierConfig
+            savedOpacityVelocityBeziers[BrushType.PENCIL] = opacityVelocityBezierConfig
+            savedHardnessBeziers[BrushType.PENCIL] = hardnessBezierConfig
+            savedHardnessVelocityBeziers[BrushType.PENCIL] = hardnessVelocityBezierConfig
+            savedFlowBeziers[BrushType.PENCIL] = flowBezierConfig
+            savedFlowVelocityBeziers[BrushType.PENCIL] = flowVelocityBezierConfig
+            savedTiltBeziers[BrushType.PENCIL] = tiltBezierConfig
+            applyPreset(active, saveCurrentFirst = false)
+            savePreferences(context)
+        } else {
+            activePreset = loadedPreset
+            applyPreset(active, saveCurrentFirst = false)
+        }
     }
 
     fun savePreferences(context: android.content.Context) {

@@ -1016,7 +1016,7 @@ fun ToolParametersFloatingWindow(
             val tint = MiltonUiTokens.AccentPrimary
             when (brushType) {
                 BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(16.dp))
-                BrushType.PENCIL -> PencilIcon(tint = tint, modifier = Modifier.size(16.dp))
+                BrushType.PENCIL -> PaintbrushIcon(tint = tint, modifier = Modifier.size(16.dp))
                 BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(16.dp))
                 BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(16.dp))
                 BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(16.dp))

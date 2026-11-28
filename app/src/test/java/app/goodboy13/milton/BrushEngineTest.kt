@@ -65,14 +65,15 @@ class BrushEngineTest {
         assertTrue(props.opacityBezierConfig.minPercent == 1.0f)
 
         props.applyPreset(app.goodboy13.milton.core.brush.BrushType.PENCIL)
-        assertEquals(0.10f, props.hardness, 0.001f)
+        assertEquals("Brush", props.brushType.displayName)
+        assertEquals(0.48f, props.hardness, 0.001f)
         assertEquals(0.12f, props.spacing, 0.001f)
         assertTrue(!props.isEraser)
         assertTrue(props.brushMode == 1)
-        assertEquals(24.0f, props.size, 0.001f)
-        assertEquals(0.30f, props.opacity, 0.001f)
-        assertEquals(0.40f, props.sizeBezierConfig.minPercent, 0.001f)
-        assertEquals(0.25f, props.opacityBezierConfig.minPercent, 0.001f)
+        assertEquals(18.0f, props.size, 0.001f)
+        assertEquals(0.42f, props.opacity, 0.001f)
+        assertEquals(0.35f, props.sizeBezierConfig.minPercent, 0.001f)
+        assertEquals(0.18f, props.opacityBezierConfig.minPercent, 0.001f)
 
         props.applyPreset(app.goodboy13.milton.core.brush.BrushType.PAINTBRUSH)
         assertTrue(props.hardness == 0.70f)
@@ -236,70 +237,82 @@ class BrushEngineTest {
 
     @Test
     fun testUnifiedGraphitePresets() {
+        val presets = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS
+        assertEquals(8, presets.size)
+        assertEquals(
+            listOf("Sketch Pencil", "Fine Ink", "Brush Pen", "Charcoal", "Marker", "Soft Airbrush", "Watercolor", "Painterly Oil"),
+            presets.map { it.name }
+        )
+
         val props = BrushProperties()
 
-        // 1. 2B Lead
-        val lead2B = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "2B Lead" }
-        props.applyGraphitePreset(lead2B)
-        assertEquals("2B Lead", props.activePreset)
-        assertEquals(0.50f, props.hardness, 0.001f)
-        assertEquals(0.35f, props.particleNoise, 0.001f)
-        assertEquals(0.60f, props.grainDepth, 0.001f)
-        assertEquals(0.24f, props.minDensity, 0.001f)
-        assertEquals(0.60f, props.maxDensity, 0.001f)
-        assertEquals(0.60f, props.tilt, 0.001f)
-        assertEquals(0.35f, props.sizeBezierConfig.minPercent, 0.001f)
-        assertEquals(0.20f, props.opacityBezierConfig.minPercent, 0.001f)
+        // 1. Sketch Pencil
+        val sketchPencil = presets.first { it.name == "Sketch Pencil" }
+        props.applyGraphitePreset(sketchPencil)
+        assertEquals("Sketch Pencil", props.activePreset)
+        assertEquals(18.0f, props.size, 0.001f)
+        assertEquals(0.48f, props.hardness, 0.001f)
+        assertEquals(0.30f, props.particleNoise, 0.001f)
+        assertEquals(0.62f, props.grainDepth, 0.001f)
+        assertEquals(0.22f, props.minDensity, 0.001f)
+        assertEquals(0.72f, props.maxDensity, 0.001f)
+        assertEquals(0.70f, props.tilt, 0.001f)
+        assertEquals(0.0f, props.stabilizer, 0.001f)
 
-        // 2. Tech Pen (Razor-sharp, 0 noise stipple, 100% density)
-        val techPen = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Tech Pen" }
-        props.applyGraphitePreset(techPen)
-        assertEquals("Tech Pen", props.activePreset)
+        // 2. Fine Ink
+        val fineInk = presets.first { it.name == "Fine Ink" }
+        props.applyGraphitePreset(fineInk)
+        assertEquals("Fine Ink", props.activePreset)
         assertEquals(0.96f, props.hardness, 0.001f)
         assertEquals(0.0f, props.particleNoise, 0.001f)
         assertEquals(0.0f, props.grainDepth, 0.001f)
         assertEquals(1.0f, props.minDensity, 0.001f)
         assertEquals(1.0f, props.maxDensity, 0.001f)
-        assertEquals(0.20f, props.sizeBezierConfig.minPercent, 0.001f)
-        assertEquals(1.0f, props.opacityBezierConfig.minPercent, 0.001f)
 
-        // 3. Ballpoint (Firm edge, sensitive ink flow)
-        val ballpoint = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Ballpoint" }
-        props.applyGraphitePreset(ballpoint)
-        assertEquals("Ballpoint", props.activePreset)
-        assertEquals(0.85f, props.hardness, 0.001f)
-        assertEquals(0.05f, props.particleNoise, 0.001f)
-        assertEquals(0.12f, props.minDensity, 0.001f)
-        assertEquals(0.95f, props.maxDensity, 0.001f)
-        assertEquals(0.60f, props.sizeBezierConfig.minPercent, 0.001f)
-        assertEquals(0.15f, props.opacityBezierConfig.minPercent, 0.001f)
+        // 3. Brush Pen (pressure swell + velocity flick taper)
+        val brushPen = presets.first { it.name == "Brush Pen" }
+        props.applyGraphitePreset(brushPen)
+        assertEquals("Brush Pen", props.activePreset)
+        assertEquals(28.0f, props.size, 0.001f)
+        assertEquals(0.08f, props.sizeBezierConfig.minPercent, 0.001f)
+        assertEquals(0.45f, props.sizeVelocityBezierConfig.maxPercent, 0.001f)
 
-        // 4. Charcoal (Rough tooth, heavy noise stipple)
-        val charcoal = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Charcoal" }
+        // 4. Charcoal
+        val charcoal = presets.first { it.name == "Charcoal" }
         props.applyGraphitePreset(charcoal)
         assertEquals("Charcoal", props.activePreset)
-        assertEquals(0.35f, props.hardness, 0.001f)
-        assertEquals(0.85f, props.particleNoise, 0.001f)
-        assertEquals(0.85f, props.grainDepth, 0.001f)
-        assertEquals(1.20f, props.grainScale, 0.001f)
+        assertEquals(0.28f, props.hardness, 0.001f)
+        assertEquals(0.82f, props.particleNoise, 0.001f)
+        assertEquals(0.88f, props.grainDepth, 0.001f)
+        assertEquals(1.25f, props.grainScale, 0.001f)
 
-        // 5. Soft Wash (Feathered edge, translucent buildable ink)
-        val softWash = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Soft Wash" }
-        props.applyGraphitePreset(softWash)
-        assertEquals("Soft Wash", props.activePreset)
-        assertEquals(0.10f, props.hardness, 0.001f)
-        assertEquals(0.0f, props.particleNoise, 0.001f)
-        assertEquals(0.10f, props.minDensity, 0.001f)
-        assertEquals(0.40f, props.maxDensity, 0.001f)
-        assertEquals(1.50f, props.grainScale, 0.001f)
-        assertEquals(0.35f, props.wetness, 0.001f)
+        // 5. Marker (Multiply layering)
+        val marker = presets.first { it.name == "Marker" }
+        props.applyGraphitePreset(marker)
+        assertEquals("Marker", props.activePreset)
+        assertEquals(0.90f, props.multiply, 0.001f)
+        assertEquals(0.0f, props.wetness, 0.001f)
 
-        // 6. Wet Ink (Capillary bleed, valley pooling, contour drying rim)
-        val wetInk = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Wet Ink" }
-        props.applyGraphitePreset(wetInk)
-        assertEquals("Wet Ink", props.activePreset)
-        assertEquals(0.75f, props.wetness, 0.001f)
-        assertEquals(0.78f, props.hardness, 0.001f)
+        // 6. Soft Airbrush
+        val airbrush = presets.first { it.name == "Soft Airbrush" }
+        props.applyGraphitePreset(airbrush)
+        assertEquals("Soft Airbrush", props.activePreset)
+        assertEquals(0.05f, props.hardness, 0.001f)
+        assertEquals(110.0f, props.size, 0.001f)
+
+        // 7. Watercolor (Wetness + Multiply)
+        val watercolor = presets.first { it.name == "Watercolor" }
+        props.applyGraphitePreset(watercolor)
+        assertEquals("Watercolor", props.activePreset)
+        assertEquals(0.80f, props.wetness, 0.001f)
+        assertEquals(0.55f, props.multiply, 0.001f)
+
+        // 8. Painterly Oil (Canvas tooth)
+        val oil = presets.first { it.name == "Painterly Oil" }
+        props.applyGraphitePreset(oil)
+        assertEquals("Painterly Oil", props.activePreset)
+        assertEquals(app.goodboy13.milton.core.constants.BrushDefaults.GRAIN_CANVAS, props.grainType)
+        assertEquals(0.20f, props.wetness, 0.001f)
     }
 
     @Test

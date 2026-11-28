@@ -75,8 +75,8 @@ fun KeyboardShortcutsDialog(
             title = "3. Tool Switching & Cycling",
             color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
-                ShortcutItem(listOf("B"), "Paintbrush tool"),
-                ShortcutItem(listOf("P"), "Cycle between Pen and Pencil"),
+                ShortcutItem(listOf("B"), "Brush tool"),
+                ShortcutItem(listOf("P"), "Cycle between Pen and Brush"),
                 ShortcutItem(listOf("E"), "Cycle between Eraser and previous brush"),
                 ShortcutItem(listOf("I"), "Eyedropper tool toggle"),
                 ShortcutItem(listOf("L"), "Lasso Selection & Free Transform tool")
