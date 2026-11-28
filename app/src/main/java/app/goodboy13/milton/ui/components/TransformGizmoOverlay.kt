@@ -45,6 +45,9 @@ import app.goodboy13.milton.core.model.Vec2
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.selection.TransformSession
 import app.goodboy13.milton.core.viewport.Viewport
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -436,48 +439,43 @@ private fun TransformSessionOverlay(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 24.dp)
                 .shadow(16.dp, RoundedCornerShape(24.dp))
-                .border(1.dp, Color(0x35FFFFFF), RoundedCornerShape(24.dp)),
+                .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(24.dp)),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF2181A1F),
+            color = MiltonUiTokens.SurfaceDock,
             tonalElevation = 8.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Flip Horizontal
+                // Selection Flip Horizontal
                 IconButton(
                     onClick = { onUpdateTransform(null, null, null, null, null, !session.flipH, null) },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (session.flipH) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f) else Color.Transparent)
                 ) {
-                    FlipCanvasIcon(
-                        tint = if (session.flipH) Color(0xFF64B5F6) else Color.White,
+                    FlipSelectionIcon(
+                        tint = if (session.flipH) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
-                // Flip Vertical
+                // Selection Flip Vertical
                 IconButton(
                     onClick = { onUpdateTransform(null, null, null, null, null, null, !session.flipV) },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (session.flipV) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f) else Color.Transparent)
                 ) {
-                    FlipCanvasIcon(
-                        tint = if (session.flipV) Color(0xFF64B5F6) else Color.White,
+                    FlipSelectionIcon(
+                        tint = if (session.flipV) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
                         modifier = Modifier
                             .size(18.dp)
                             .rotate(90f)
-                    )
-                }
-
-                // Flip Canvas Horizontally
-                IconButton(
-                    onClick = currentOnToggleFlipCanvas,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    FlipCanvasIcon(
-                        tint = if (currentIsCanvasFlipped) Color(0xFF64B5F6) else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -487,12 +485,12 @@ private fun TransformSessionOverlay(
                     modifier = Modifier.size(36.dp)
                 ) {
                     LiquifyIcon(
-                        tint = Color(0xFF64B5F6),
+                        tint = MiltonUiTokens.AccentPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
-                // Reset
+                // Reset Selection Transform
                 IconButton(
                     onClick = onReset,
                     modifier = Modifier.size(36.dp)
@@ -500,7 +498,29 @@ private fun TransformSessionOverlay(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Reset Transform",
-                        tint = Color(0xAAFFFFFF),
+                        tint = MiltonUiTokens.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                // Divider separating selection ops from canvas view & confirm actions
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(MiltonUiTokens.DividerSubtle)
+                )
+
+                // Flip Canvas Horizontally
+                IconButton(
+                    onClick = currentOnToggleFlipCanvas,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (currentIsCanvasFlipped) MiltonUiTokens.AccentPrimary.copy(alpha = 0.22f) else Color.Transparent)
+                ) {
+                    FlipCanvasIcon(
+                        tint = if (currentIsCanvasFlipped) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -510,15 +530,15 @@ private fun TransformSessionOverlay(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Color(0x33EF5350))
-                        .border(1.dp, Color(0x66EF5350), CircleShape)
+                        .background(MiltonUiTokens.AccentDestructiveContainer)
+                        .border(1.dp, MiltonUiTokens.AccentDestructive.copy(alpha = 0.6f), CircleShape)
                         .clickable { onCancel() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Cancel Transform",
-                        tint = Color(0xFFFF8A80),
+                        tint = MiltonUiTokens.AccentDestructive,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -528,8 +548,8 @@ private fun TransformSessionOverlay(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF2E7D32))
-                        .border(1.dp, Color(0xFF81C784), CircleShape)
+                        .background(MiltonUiTokens.AccentSuccessContainer)
+                        .border(1.dp, MiltonUiTokens.AccentSuccess, CircleShape)
                         .clickable { onCommit() },
                     contentAlignment = Alignment.Center
                 ) {

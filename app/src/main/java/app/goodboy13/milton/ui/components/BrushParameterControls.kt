@@ -1,13 +1,19 @@
 package app.goodboy13.milton.ui.components
 
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,32 +21,30 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.ui.draw.scale
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,27 +52,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.brush.BrushType
+import app.goodboy13.milton.core.constants.BrushDefaults
+import app.goodboy13.milton.core.constants.GraphitePreset
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.model.PressureCurveDefaults
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Value drag control:
- * Dragging right / up increases value relative to current value.
- * Dragging left / down decreases value.
+ * Tactile horizontal scrub slider with vertical thumb tick and tap-to-type numeric entry.
+ * Yields initial vertical gestures to any parent verticalScroll container so scrolling stays fluid.
  */
 @Composable
 fun ValueDragControl(
@@ -78,82 +98,149 @@ fun ValueDragControl(
     valueRange: ClosedFloatingPointRange<Float>,
     unit: String = "px",
     displayDecimals: Int = 1,
-    fillColor: Color = Color(0xFF64B5F6),
+    fillColor: Color = MiltonUiTokens.AccentPrimary,
     customValueText: String? = null,
-    height: androidx.compose.ui.unit.Dp = 38.dp,
+    displaySuffix: String? = null,
+    height: Dp = 36.dp,
+    onTextInputActiveChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
+    var isEditingText by remember { mutableStateOf(false) }
+    var editText by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
     val currentValueState = rememberUpdatedState(value)
     val onValueChangeState = rememberUpdatedState(onValueChange)
 
-    Box(
+    DisposableEffect(Unit) {
+        onDispose {
+            if (isEditingText) onTextInputActiveChanged(false)
+        }
+    }
+
+    LaunchedEffect(isEditingText) {
+        onTextInputActiveChanged(isEditingText)
+        if (isEditingText) {
+            focusRequester.requestFocus()
+        }
+    }
+
+    fun formatValue(v: Float): String = if (displayDecimals == 0) {
+        if (unit == "%") "${v.roundToInt()}%" else "${v.roundToInt()} $unit"
+    } else {
+        if (unit == "%") String.format(Locale.US, "%.1f%%", v) else String.format(Locale.US, "%.1f %s", v, unit)
+    }
+
+    fun commitTextEdit() {
+        val parsed = editText.trim().toFloatOrNull()
+        if (parsed != null) {
+            onValueChangeState.value(parsed.coerceIn(valueRange.start, valueRange.endInclusive))
+        }
+        isEditingText = false
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF22262E))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .background(MiltonUiTokens.SurfaceControl)
             .border(
-                width = if (isDragging) 1.5.dp else 1.dp,
-                color = if (isDragging) fillColor.copy(alpha = 0.85f) else Color(0x35FFFFFF),
-                shape = RoundedCornerShape(10.dp)
+                width = if (isDragging || isEditingText) 1.5.dp else 1.dp,
+                color = if (isDragging || isEditingText) fillColor.copy(alpha = 0.90f) else MiltonUiTokens.BorderDefault,
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
-            .pointerInput(valueRange) {
+            .pointerInput(valueRange, isEditingText) {
+                if (isEditingText) return@pointerInput
+                val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    isDragging = true
-                    var lastX = down.position.x
-                    var lastY = down.position.y
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    var lastX = startX
                     var accumulatedValue = currentValueState.value
-                    down.consume()
+                    var decidedScrollVsDrag = false
+                    var lockedScrub = false
 
                     val span = valueRange.endInclusive - valueRange.start
 
                     do {
                         val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                         if (change != null && change.pressed) {
                             val curX = change.position.x
                             val curY = change.position.y
-                            val dx = curX - lastX
-                            val dy = -(curY - lastY) // up is positive
-                            lastX = curX
-                            lastY = curY
+                            val totalDx = curX - startX
+                            val totalDy = curY - startY
 
-                            // Dragging right (dx > 0) or up (dy > 0) increases value; left / down decreases
-                            val delta = dx + dy
-
-                            val factor = if (unit != "%" && span > 150f) {
-                                // Non-linear proportional sensitivity: sensitive & precise at small sizes, accelerating at large sizes
-                                (0.02f + 0.007f * accumulatedValue).coerceIn(0.02f, 7.0f)
-                            } else {
-                                // Percentage ranges (e.g. 1..100%, 0..200%, 25..400%): responsive sweep
-                                (span / 300f).coerceAtLeast(0.25f)
+                            if (!decidedScrollVsDrag) {
+                                val dist = hypot(totalDx, totalDy)
+                                if (dist > touchSlop) {
+                                    if (abs(totalDy) > abs(totalDx) * 1.25f) {
+                                        // Vertical scroll intent: yield to parent scroll container
+                                        return@awaitEachGesture
+                                    }
+                                    decidedScrollVsDrag = true
+                                    lockedScrub = true
+                                    isDragging = true
+                                }
                             }
 
-                            accumulatedValue = (accumulatedValue + delta * factor)
-                                .coerceIn(valueRange.start, valueRange.endInclusive)
-                            onValueChangeState.value(accumulatedValue)
-                            change.consume()
+                            if (lockedScrub) {
+                                val dx = curX - lastX
+                                lastX = curX
+
+                                val factor = if (unit != "%" && span > 150f) {
+                                    (0.025f + 0.0065f * accumulatedValue).coerceIn(0.025f, 7.0f)
+                                } else {
+                                    (span / 260f).coerceAtLeast(0.22f)
+                                }
+
+                                accumulatedValue = (accumulatedValue + dx * factor)
+                                    .coerceIn(valueRange.start, valueRange.endInclusive)
+                                onValueChangeState.value(accumulatedValue)
+                                change.consume()
+                            } else {
+                                lastX = curX
+                            }
                         }
                     } while (event.changes.any { it.pressed })
 
+                    if (!lockedScrub && customValueText == null) {
+                        editText = if (displayDecimals == 0) {
+                            "${currentValueState.value.roundToInt()}"
+                        } else {
+                            String.format(Locale.US, "%.1f", currentValueState.value)
+                        }
+                        isEditingText = true
+                    }
                     isDragging = false
                 }
             }
     ) {
+        val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)
+        val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+
         // Proportion fill bar
-        val fraction = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction)
-                .background(fillColor.copy(alpha = if (isDragging) 0.35f else 0.22f))
+                .background(fillColor.copy(alpha = if (isDragging) 0.34f else 0.20f))
         )
 
-        // Text Content
-        val textPadding = if (height < 36.dp) 8.dp else 12.dp
-        val textSize = if (height < 36.dp) 11.sp else 13.sp
+        // Subtle thumb tick mark indicating draggable range position
+        val tickX = ((maxWidth * fraction) - 2.dp).coerceIn(0.dp, (maxWidth - 2.dp).coerceAtLeast(0.dp))
+        Box(
+            modifier = Modifier
+                .offset(x = tickX)
+                .fillMaxHeight()
+                .width(2.dp)
+                .background(fillColor.copy(alpha = if (isDragging) 0.95f else 0.65f))
+        )
+
+        val textPadding = if (height < 35.dp) 9.dp else 11.dp
+        val textSize = if (height < 35.dp) 11.5.sp else 12.5.sp
 
         Row(
             modifier = Modifier
@@ -166,342 +253,62 @@ fun ValueDragControl(
                 text = label,
                 fontSize = textSize,
                 fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.75f),
+                color = MiltonUiTokens.TextSecondary,
                 maxLines = 1,
                 softWrap = false
             )
 
-            val formatted = customValueText ?: if (displayDecimals == 0) {
-                if (unit == "%") "${value.roundToInt()}%" else "${value.roundToInt()} $unit"
-            } else {
-                if (unit == "%") String.format(Locale.US, "%.1f%%", value) else String.format(Locale.US, "%.1f %s", value, unit)
-            }
-
-            Text(
-                text = formatted,
-                fontSize = textSize,
-                fontWeight = FontWeight.Bold,
-                color = if (isDragging) fillColor else Color.White,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}
-
-/**
- * Dual range drag control with interactive Min and Max handles in a single progress bar.
- * Dragging near the left handle adjusts Min, near the right handle adjusts Max,
- * and dragging the middle region shifts the entire flow window.
- */
-@Composable
-fun RangeDragControl(
-    label: String,
-    minValue: Float,
-    maxValue: Float,
-    onRangeChange: (Float, Float) -> Unit,
-    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
-    fillColor: Color = Color(0xFF81C784),
-    height: androidx.compose.ui.unit.Dp = 38.dp,
-    modifier: Modifier = Modifier
-) {
-    var isDragging by remember { mutableStateOf(false) }
-    val currentMinState = rememberUpdatedState(minValue)
-    val currentMaxState = rememberUpdatedState(maxValue)
-    val onRangeChangeState = rememberUpdatedState(onRangeChange)
-
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF22262E))
-            .border(
-                width = if (isDragging) 1.5.dp else 1.dp,
-                color = if (isDragging) fillColor.copy(alpha = 0.85f) else Color(0x35FFFFFF),
-                shape = RoundedCornerShape(10.dp)
-            )
-            .pointerInput(valueRange) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    isDragging = true
-                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
-                    val span = valueRange.endInclusive - valueRange.start
-
-                    val minFrac = ((currentMinState.value - valueRange.start) / span).coerceIn(0f, 1f)
-                    val maxFrac = ((currentMaxState.value - valueRange.start) / span).coerceIn(0f, 1f)
-                    val touchFrac = (down.position.x / widthPx).coerceIn(0f, 1f)
-
-                    // Target: 0 = Min, 1 = Max, 2 = Window shift
-                    val distToMin = kotlin.math.abs(touchFrac - minFrac)
-                    val distToMax = kotlin.math.abs(touchFrac - maxFrac)
-                    val target = when {
-                        distToMin < 0.14f && distToMin <= distToMax -> 0
-                        distToMax < 0.14f -> 1
-                        touchFrac in minFrac..maxFrac -> 2
-                        touchFrac < minFrac -> 0
-                        else -> 1
-                    }
-
-                    var lastX = down.position.x
-                    down.consume()
-
-                    do {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull()
-                        if (change != null && change.pressed) {
-                            val curX = change.position.x
-                            val dx = curX - lastX
-                            lastX = curX
-
-                            val curMin = currentMinState.value
-                            val curMax = currentMaxState.value
-
-                            when (target) {
-                                0 -> {
-                                    val frac = (curX / widthPx).coerceIn(0f, 1f)
-                                    val newVal = (valueRange.start + frac * span).coerceIn(valueRange.start, curMax - 0.02f)
-                                    onRangeChangeState.value(newVal, curMax)
-                                }
-                                1 -> {
-                                    val frac = (curX / widthPx).coerceIn(0f, 1f)
-                                    val newVal = (valueRange.start + frac * span).coerceIn(curMin + 0.02f, valueRange.endInclusive)
-                                    onRangeChangeState.value(curMin, newVal)
-                                }
-                                2 -> {
-                                    val dVal = (dx / widthPx) * span
-                                    val windowSpan = curMax - curMin
-                                    val newMin = (curMin + dVal).coerceIn(valueRange.start, valueRange.endInclusive - windowSpan)
-                                    val newMax = (newMin + windowSpan).coerceIn(valueRange.start + windowSpan, valueRange.endInclusive)
-                                    onRangeChangeState.value(newMin, newMax)
-                                }
+            if (isEditingText) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    BasicTextField(
+                        value = editText,
+                        onValueChange = { next ->
+                            if (next.length <= 8 && next.all { it.isDigit() || it == '.' || it == '-' }) {
+                                editText = next
                             }
-                            change.consume()
-                        }
-                    } while (event.changes.any { it.pressed })
-
-                    isDragging = false
-                }
-            }
-    ) {
-        val span = valueRange.endInclusive - valueRange.start
-        val minFrac = if (span > 0f) ((minValue - valueRange.start) / span).coerceIn(0f, 1f) else 0f
-        val maxFrac = if (span > 0f) ((maxValue - valueRange.start) / span).coerceIn(0f, 1f) else 1f
-        val widthDp = maxWidth
-
-        val leftOffsetDp = widthDp * minFrac
-        val fillWidthDp = (widthDp * (maxFrac - minFrac)).coerceAtLeast(4.dp)
-
-        // Range fill bar
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .offset(x = leftOffsetDp)
-                .width(fillWidthDp)
-                .background(fillColor.copy(alpha = if (isDragging) 0.35f else 0.22f))
-        )
-
-        // Min handle line
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .offset(x = leftOffsetDp)
-                .width(2.dp)
-                .background(fillColor.copy(alpha = 0.90f))
-        )
-
-        // Max handle line
-        val rightOffsetDp = (widthDp * maxFrac) - 2.dp
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .offset(x = rightOffsetDp.coerceAtLeast(0.dp))
-                .width(2.dp)
-                .background(fillColor.copy(alpha = 0.90f))
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.75f),
-                maxLines = 1
-            )
-
-            Text(
-                text = "${(minValue * 100).roundToInt()}% – ${(maxValue * 100).roundToInt()}%",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isDragging) fillColor else Color.White,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-enum class AccordionPanel {
-    NONE, SIZE_CURVE, OPACITY_CURVE, HARDNESS_CURVE, TILT_CURVE, PAPER_TEXTURE, FLOW_CURVE
-}
-
-/**
- * Dynamic S-curve stroke preview box matching active brush parameters, pressure, velocity, hardness, and flow curves.
- */
-@Composable
-fun StrokePreviewBox(
-    brushType: BrushType,
-    brushSize: Float,
-    brushOpacity: Float,
-    brushColorRgb: Int,
-    sizeBezierConfig: BezierControlPoints,
-    opacityBezierConfig: BezierControlPoints,
-    brushTilt: Float = 0.5f,
-    tiltBezierConfig: BezierControlPoints = BezierControlPoints(),
-    brushHardness: Float = 0.70f,
-    brushFlow: Float = 1.0f,
-    sizeVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
-    opacityVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
-    hardnessBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
-    hardnessVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
-    flowBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
-    flowVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF101216))
-            .border(1.dp, Color(0x25FFFFFF), RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-
-            val startX = 6f
-            val startY = h * 0.72f
-            val endX = w - 6f
-            val endY = h * 0.28f
-
-            val cp1X = w * 0.35f
-            val cp1Y = h * 0.12f
-            val cp2X = w * 0.65f
-            val cp2Y = h * 0.88f
-
-            val steps = 60
-            var prevX = startX
-            var prevY = startY
-
-            for (i in 1..steps) {
-                val t = i / steps.toFloat()
-                val omt = 1f - t
-
-                val curX = omt * omt * omt * startX +
-                        3f * omt * omt * t * cp1X +
-                        3f * omt * t * t * cp2X +
-                        t * t * t * endX
-                val curY = omt * omt * omt * startY +
-                        3f * omt * omt * t * cp1Y +
-                        3f * omt * t * t * cp2Y +
-                        t * t * t * endY
-
-                // Tapered pressure & accelerating velocity profiles across the S-curve
-                val rawP = kotlin.math.sin(t * Math.PI.toFloat()).coerceIn(0.05f, 1.0f)
-                val rawV = (0.10f + 0.85f * t).coerceIn(0.0f, 1.0f)
-
-                val mappedSizeP = (sizeBezierConfig.solveY(rawP) * sizeVelocityBezierConfig.solveY(rawV)).coerceIn(0f, 1f)
-                val maxAlpha = (brushOpacity * opacityBezierConfig.maxPercent.coerceIn(0f, 1f)).coerceIn(0.001f, 1.0f)
-                val minAlpha = opacityBezierConfig.minPercent.coerceIn(0f, 1f).coerceAtMost(maxAlpha)
-                val normOpacityY = opacityBezierConfig.solveNormalizedY(rawP)
-                val baseAlpha = (minAlpha + (maxAlpha - minAlpha) * normOpacityY) * opacityVelocityBezierConfig.solveY(rawV)
-                val flowFactor = if (brushType == BrushType.PENCIL) {
-                    (brushFlow * flowBezierConfig.solveY(rawP) * flowVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 1f)
-                } else {
-                    1f
-                }
-                val strokeAlpha = (baseAlpha * flowFactor).coerceIn(0.05f, 1.0f)
-
-                // Scaled stroke thickness for preview box using tiltBezierConfig
-                val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(brushTilt.coerceIn(0f, 1f)) else 0f
-                val tiltFactor = if (brushType == BrushType.PENCIL) 1.0f + tiltResponse * (brushTilt * 1.5f) else 1.0f
-                val previewWidth = (1.5f + (brushSize / 1000f).coerceIn(0f, 1f) * 18f) * (0.30f + 0.70f * mappedSizeP) * tiltFactor
-
-                val effHardness = (brushHardness * hardnessBezierConfig.solveY(rawP) * hardnessVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 0.99f)
-                val baseColor = if (brushType == BrushType.ERASER) Color(0xFFB0BEC5) else Color(brushColorRgb)
-
-                if (effHardness < 0.85f) {
-                    drawLine(
-                        color = baseColor.copy(alpha = strokeAlpha * (0.30f * (1f - effHardness))),
-                        start = Offset(prevX, prevY),
-                        end = Offset(curX, curY),
-                        strokeWidth = previewWidth * (2.6f - effHardness * 0.6f),
-                        cap = StrokeCap.Round
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = MiltonUiTokens.TextPrimary,
+                            fontSize = textSize,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        cursorBrush = SolidColor(fillColor),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (displayDecimals == 0) KeyboardType.Number else KeyboardType.Decimal,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { commitTextEdit() }),
+                        modifier = Modifier
+                            .width(52.dp)
+                            .background(MiltonUiTokens.SurfaceInset, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .focusRequester(focusRequester)
+                    )
+                    Text(
+                        text = "✓",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiltonUiTokens.AccentSuccess,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { commitTextEdit() }
+                            .padding(horizontal = 3.dp, vertical = 2.dp)
                     )
                 }
-
-                drawLine(
-                    color = baseColor.copy(alpha = strokeAlpha),
-                    start = Offset(prevX, prevY),
-                    end = Offset(curX, curY),
-                    strokeWidth = previewWidth * 2f,
-                    cap = StrokeCap.Round
+            } else {
+                Text(
+                    text = customValueText ?: "${formatValue(value)}${displaySuffix.orEmpty()}",
+                    fontSize = textSize,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDragging) fillColor else MiltonUiTokens.TextPrimary,
+                    maxLines = 1,
+                    softWrap = false
                 )
-
-                prevX = curX
-                prevY = curY
             }
-        }
-    }
-}
-
-/**
- * Compact curve toggle button next to Size, Opacity, and Tilt scrubbers.
- */
-@Composable
-fun CurveToggleButton(
-    isActive: Boolean,
-    activeColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isActive) activeColor.copy(alpha = 0.22f) else Color(0xFF22262E))
-            .border(
-                width = if (isActive) 1.5.dp else 1.dp,
-                color = if (isActive) activeColor else Color(0x35FFFFFF),
-                shape = RoundedCornerShape(10.dp)
-            )
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.size(18.dp)) {
-            val w = size.width
-            val h = size.height
-            val path = Path().apply {
-                moveTo(2f, h - 2f)
-                cubicTo(w * 0.35f, h * 0.85f, w * 0.65f, h * 0.15f, w - 2f, 2f)
-            }
-            drawPath(
-                path = path,
-                color = if (isActive) activeColor else Color.White.copy(alpha = 0.70f),
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-            )
-            drawCircle(
-                color = if (isActive) activeColor else Color.White.copy(alpha = 0.90f),
-                radius = 2.2.dp.toPx(),
-                center = Offset(w * 0.5f, h * 0.5f)
-            )
         }
     }
 }
@@ -526,7 +333,7 @@ fun hardnessToGradeIndex(hardness: Float): Int {
     var bestDiff = Float.MAX_VALUE
     for (i in LEAD_GRADES.indices) {
         val h = gradeToHardness(i)
-        val diff = kotlin.math.abs(h - hardness)
+        val diff = abs(h - hardness)
         if (diff < bestDiff) {
             bestDiff = diff
             bestIndex = i
@@ -535,103 +342,428 @@ fun hardnessToGradeIndex(hardness: Float): Int {
     return bestIndex
 }
 
+enum class AccordionPanel {
+    NONE, SIZE_CURVE, OPACITY_CURVE, HARDNESS_CURVE, TILT_CURVE, PAPER_TEXTURE, FLOW_CURVE
+}
+
+// --- Procedural Stroke Preview Renderer (mirrors DabShader paper tooth + noise physics) ---
+
+private fun previewFract(x: Float): Float = x - floor(x)
+
+private fun previewClamp01(x: Float): Float = x.coerceIn(0f, 1f)
+
+private fun previewSmoothstep(edge0: Float, edge1: Float, x: Float): Float {
+    if (abs(edge1 - edge0) < 1e-5f) return if (x >= edge1) 1f else 0f
+    val t = previewClamp01((x - edge0) / (edge1 - edge0))
+    return t * t * (3f - 2f * t)
+}
+
+private fun previewHash12(px: Float, py: Float): Float {
+    var x = previewFract(px * 0.1031f)
+    var y = previewFract(py * 0.1031f)
+    var z = x
+    val dot = x * (y + 33.33f) + y * (z + 33.33f) + z * (x + 33.33f)
+    x += dot
+    y += dot
+    z += dot
+    return previewFract((x + y) * z)
+}
+
+private fun previewValueNoise(px: Float, py: Float): Float {
+    val ix = floor(px)
+    val iy = floor(py)
+    val fx = px - ix
+    val fy = py - iy
+    val ux = fx * fx * (3f - 2f * fx)
+    val uy = fy * fy * (3f - 2f * fy)
+    val a = previewHash12(ix, iy)
+    val b = previewHash12(ix + 1f, iy)
+    val c = previewHash12(ix, iy + 1f)
+    val d = previewHash12(ix + 1f, iy + 1f)
+    val ab = a + (b - a) * ux
+    val cd = c + (d - c) * ux
+    return ab + (cd - ab) * uy
+}
+
+private fun evaluatePreviewPaperGrain(x: Float, y: Float, grainType: Int, grainScale: Float): Float {
+    val denom = (grainScale * 3.5f).coerceAtLeast(0.5f)
+    val px = x / denom
+    val py = y / denom
+    return when (grainType) {
+        0 -> {
+            val n1 = previewValueNoise(px * 2.2f, py * 2.2f)
+            val n2 = previewValueNoise(px * 4.5f, py * 4.5f)
+            previewClamp01(n1 * 0.65f + n2 * 0.35f)
+        }
+        1 -> {
+            val n1 = previewValueNoise(px * 0.7f, py * 0.7f)
+            val n2 = previewValueNoise(px * 1.5f, py * 1.5f)
+            val n3 = previewValueNoise(px * 3.2f, py * 3.2f)
+            previewClamp01(n1 * 0.50f + n2 * 0.35f + n3 * 0.15f)
+        }
+        2 -> {
+            val n1 = previewValueNoise(px * 0.4f, py * 0.4f)
+            val n2 = previewValueNoise(px * 0.9f, py * 0.9f)
+            val n3 = previewValueNoise(px * 2.0f, py * 2.0f)
+            previewSmoothstep(0.20f, 0.80f, n1 * 0.55f + n2 * 0.35f + n3 * 0.10f)
+        }
+        3 -> {
+            val cBaseX = px * 0.45f
+            val cBaseY = py * 0.45f
+            val cpx = cBaseX + previewValueNoise(cBaseX * 0.4f, cBaseY * 0.4f) * 0.25f
+            val cpy = cBaseY + previewValueNoise(cBaseX * 0.4f + 12.3f, cBaseY * 0.4f + 45.6f) * 0.25f
+            val weave = (sin(cpx * 6.283185f) * sin(cpy * PI.toFloat()) +
+                sin(cpy * 6.283185f) * cos(cpx * PI.toFloat())) * 0.5f + 0.5f
+            val micro = previewValueNoise(px * 1.6f, py * 1.6f) * 0.20f
+            previewClamp01(weave * 0.80f + micro)
+        }
+        4 -> {
+            val lpx = px * 0.45f + previewValueNoise(px * 0.135f, py * 0.135f) * 0.18f
+            val lpy = py * 0.45f
+            val laid = sin(lpy * 4.712389f) * 0.5f + 0.5f
+            val chain = previewSmoothstep(0.85f, 1.0f, cos(lpx * 0.628318f) * 0.5f + 0.5f)
+            val pulp = previewValueNoise(px, py) * 0.25f
+            previewClamp01(laid * 0.60f + chain * 0.25f + pulp)
+        }
+        else -> previewValueNoise(px, py)
+    }
+}
+
+private fun renderStrokePreviewBitmap(
+    width: Int,
+    height: Int,
+    bgColorInt: Int,
+    strokeColorInt: Int,
+    brushType: BrushType,
+    brushSize: Float,
+    brushOpacity: Float,
+    sizeBezierConfig: BezierControlPoints,
+    opacityBezierConfig: BezierControlPoints,
+    brushTilt: Float,
+    tiltBezierConfig: BezierControlPoints,
+    brushHardness: Float,
+    brushFlow: Float,
+    sizeVelocityBezierConfig: BezierControlPoints,
+    opacityVelocityBezierConfig: BezierControlPoints,
+    hardnessBezierConfig: BezierControlPoints,
+    hardnessVelocityBezierConfig: BezierControlPoints,
+    flowBezierConfig: BezierControlPoints,
+    flowVelocityBezierConfig: BezierControlPoints,
+    grainType: Int,
+    grainScale: Float,
+    grainDepth: Float,
+    particleNoise: Float
+): Bitmap {
+    val pixels = IntArray(width * height) { bgColorInt }
+    val alphaAccum = FloatArray(width * height)
+
+    val sr = (strokeColorInt ushr 16) and 0xFF
+    val sg = (strokeColorInt ushr 8) and 0xFF
+    val sb = strokeColorInt and 0xFF
+
+    val br = (bgColorInt ushr 16) and 0xFF
+    val bg = (bgColorInt ushr 8) and 0xFF
+    val bb = bgColorInt and 0xFF
+
+    val startX = 14f
+    val startY = height * 0.72f
+    val endX = width - 14f
+    val endY = height * 0.28f
+    val cp1X = width * 0.34f
+    val cp1Y = height * 0.08f
+    val cp2X = width * 0.66f
+    val cp2Y = height * 0.92f
+
+    val dabs = 56
+    for (i in 0..dabs) {
+        val t = i / dabs.toFloat()
+        val omt = 1f - t
+
+        val cx = omt * omt * omt * startX +
+            3f * omt * omt * t * cp1X +
+            3f * omt * t * t * cp2X +
+            t * t * t * endX
+        val cy = omt * omt * omt * startY +
+            3f * omt * omt * t * cp1Y +
+            3f * omt * t * t * cp2Y +
+            t * t * t * endY
+
+        val rawP = sin(t * PI.toFloat()).coerceIn(0.05f, 1.0f)
+        val rawV = (0.10f + 0.85f * t).coerceIn(0.0f, 1.0f)
+
+        val mappedSizeP = (sizeBezierConfig.solveY(rawP) * sizeVelocityBezierConfig.solveY(rawV)).coerceIn(0f, 1f)
+        val maxAlpha = (brushOpacity * opacityBezierConfig.maxPercent.coerceIn(0f, 1f)).coerceIn(0.001f, 1.0f)
+        val minAlpha = opacityBezierConfig.minPercent.coerceIn(0f, 1f).coerceAtMost(maxAlpha)
+        val normOpacityY = opacityBezierConfig.solveNormalizedY(rawP)
+        val baseAlpha = (minAlpha + (maxAlpha - minAlpha) * normOpacityY) * opacityVelocityBezierConfig.solveY(rawV)
+        val flowFactor = if (brushType == BrushType.PENCIL) {
+            (brushFlow * flowBezierConfig.solveY(rawP) * flowVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 1f)
+        } else {
+            1f
+        }
+        val dabAlpha = (baseAlpha * flowFactor).coerceIn(0.03f, 1.0f)
+
+        val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(brushTilt.coerceIn(0f, 1f)) else 0f
+        val tiltFactor = if (brushType == BrushType.PENCIL) 1.0f + tiltResponse * (brushTilt * 1.4f) else 1.0f
+        val radius = ((2.2f + (brushSize / 1000f).coerceIn(0f, 1f) * 14f) * (0.28f + 0.72f * mappedSizeP) * tiltFactor)
+            .coerceIn(1.5f, height * 0.44f)
+        val effHardness = (brushHardness * hardnessBezierConfig.solveY(rawP) * hardnessVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 0.99f)
+
+        val x0 = floor(cx - radius - 1f).toInt().coerceIn(0, width - 1)
+        val x1 = floor(cx + radius + 1f).toInt().coerceIn(0, width - 1)
+        val y0 = floor(cy - radius - 1f).toInt().coerceIn(0, height - 1)
+        val y1 = floor(cy + radius + 1f).toInt().coerceIn(0, height - 1)
+
+        for (py in y0..y1) {
+            val rowIdx = py * width
+            val dy = (py + 0.5f) - cy
+            for (px in x0..x1) {
+                val dx = (px + 0.5f) - cx
+                val dist = hypot(dx, dy) / radius
+                if (dist >= 1.0f) continue
+
+                val leadEdge = previewSmoothstep(1.0f, effHardness, dist)
+                var coverage = leadEdge * dabAlpha * 0.42f
+
+                if (brushType == BrushType.PENCIL) {
+                    val tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale)
+                    val toothMask = previewClamp01(1.0f - grainDepth * (1.0f - tooth) * (1.15f - rawP * 0.55f))
+                    val pRand = previewHash12(px + i * 7.13f, py - i * 3.71f)
+                    val noiseMask = 1.0f - particleNoise * 0.72f * (if (pRand < 0.5f) 1.0f else pRand * 0.35f)
+                    coverage *= toothMask * noiseMask
+                }
+
+                if (coverage > 0.002f) {
+                    val idx = rowIdx + px
+                    val prevA = alphaAccum[idx]
+                    val targetCap = dabAlpha
+                    if (prevA < targetCap) {
+                        alphaAccum[idx] = (prevA + coverage * (1f - prevA)).coerceAtMost(targetCap)
+                    }
+                }
+            }
+        }
+    }
+
+    for (idx in pixels.indices) {
+        val a = alphaAccum[idx].coerceIn(0f, 1f)
+        if (a > 0.002f) {
+            val inv = 1f - a
+            val r = (sr * a + br * inv).roundToInt().coerceIn(0, 255)
+            val g = (sg * a + bg * inv).roundToInt().coerceIn(0, 255)
+            val b = (sb * a + bb * inv).roundToInt().coerceIn(0, 255)
+            pixels[idx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+    }
+
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+}
+
 /**
- * Tactile discrete lead grade scrubber stepping smoothly from 9H to 9B with HB in the middle.
- * Displays only the discrete grade without any float/numbers.
+ * Dynamic S-curve stroke preview box rendering real paper grain, particle noise,
+ * edge softness, pressure, and velocity dynamics.
  */
 @Composable
-fun DiscreteLeadGradeControl(
-    hardness: Float,
-    onHardnessChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    fillColor: Color = Color(0xFFFFCC80)
+fun StrokePreviewBox(
+    brushType: BrushType,
+    brushSize: Float,
+    brushOpacity: Float,
+    brushColorRgb: Int,
+    sizeBezierConfig: BezierControlPoints,
+    opacityBezierConfig: BezierControlPoints,
+    brushTilt: Float = 0.5f,
+    tiltBezierConfig: BezierControlPoints = BezierControlPoints(),
+    brushHardness: Float = 0.70f,
+    brushFlow: Float = 1.0f,
+    sizeVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    opacityVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    hardnessBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    hardnessVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    flowBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    flowVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    grainType: Int = BrushDefaults.GRAIN_MEDIUM,
+    grainScale: Float = 1.0f,
+    grainDepth: Float = 0.60f,
+    particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
+    modifier: Modifier = Modifier
 ) {
-    val currentIndex = remember(hardness) { hardnessToGradeIndex(hardness) }
-    val currentOnHardnessChange = rememberUpdatedState(onHardnessChange)
-    var isDragging by remember { mutableStateOf(false) }
+    val effectiveStrokeRgb = if (brushType == BrushType.ERASER) 0xFF9AA7B2.toInt() else brushColorRgb
+    val r = ((effectiveStrokeRgb ushr 16) and 0xFF) / 255f
+    val g = ((effectiveStrokeRgb ushr 8) and 0xFF) / 255f
+    val b = (effectiveStrokeRgb and 0xFF) / 255f
+    val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
+    val previewBgInt = if (luminance > 0.72f) 0xFF14171E.toInt() else 0xFFE9E5DD.toInt()
+
+    val previewBitmap = remember(
+        brushType,
+        brushSize,
+        brushOpacity,
+        effectiveStrokeRgb,
+        previewBgInt,
+        sizeBezierConfig,
+        opacityBezierConfig,
+        brushTilt,
+        tiltBezierConfig,
+        brushHardness,
+        brushFlow,
+        sizeVelocityBezierConfig,
+        opacityVelocityBezierConfig,
+        hardnessBezierConfig,
+        hardnessVelocityBezierConfig,
+        flowBezierConfig,
+        flowVelocityBezierConfig,
+        grainType,
+        grainScale,
+        grainDepth,
+        particleNoise
+    ) {
+        renderStrokePreviewBitmap(
+            width = 224,
+            height = 48,
+            bgColorInt = previewBgInt,
+            strokeColorInt = effectiveStrokeRgb,
+            brushType = brushType,
+            brushSize = brushSize,
+            brushOpacity = brushOpacity,
+            sizeBezierConfig = sizeBezierConfig,
+            opacityBezierConfig = opacityBezierConfig,
+            brushTilt = brushTilt,
+            tiltBezierConfig = tiltBezierConfig,
+            brushHardness = brushHardness,
+            brushFlow = brushFlow,
+            sizeVelocityBezierConfig = sizeVelocityBezierConfig,
+            opacityVelocityBezierConfig = opacityVelocityBezierConfig,
+            hardnessBezierConfig = hardnessBezierConfig,
+            hardnessVelocityBezierConfig = hardnessVelocityBezierConfig,
+            flowBezierConfig = flowBezierConfig,
+            flowVelocityBezierConfig = flowVelocityBezierConfig,
+            grainType = grainType,
+            grainScale = grainScale,
+            grainDepth = grainDepth,
+            particleNoise = particleNoise
+        ).asImageBitmap()
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF22262E))
-            .border(
-                width = if (isDragging) 1.5.dp else 1.dp,
-                color = if (isDragging) fillColor.copy(alpha = 0.85f) else Color(0x35FFFFFF),
-                shape = RoundedCornerShape(10.dp)
-            )
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    isDragging = true
-                    var accumulatedDx = 0f
-                    var activeIndex = currentIndex
-                    down.consume()
-
-                    val pxPerStep = 18f
-
-                    do {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull()
-                        if (change != null && change.pressed) {
-                            val dx = change.position.x - change.previousPosition.x
-                            accumulatedDx += dx
-
-                            val stepsDelta = (accumulatedDx / pxPerStep).toInt()
-                            if (stepsDelta != 0) {
-                                val newIndex = (activeIndex + stepsDelta).coerceIn(0, LEAD_GRADES.lastIndex)
-                                if (newIndex != activeIndex) {
-                                    activeIndex = newIndex
-                                    accumulatedDx -= stepsDelta * pxPerStep
-                                    currentOnHardnessChange.value(gradeToHardness(newIndex))
-                                }
-                            }
-                            change.consume()
-                        }
-                    } while (event.changes.any { it.pressed })
-
-                    isDragging = false
-                }
-            }
+            .height(50.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
+            .background(Color(previewBgInt))
+            .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusCard))
     ) {
-        val fraction = (currentIndex.toFloat() / LEAD_GRADES.lastIndex.toFloat()).coerceIn(0f, 1f)
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(fraction)
-                .background(fillColor.copy(alpha = if (isDragging) 0.35f else 0.22f))
+        Image(
+            bitmap = previewBitmap,
+            contentDescription = "Stroke Preview",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.FillBounds
         )
+    }
+}
 
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Lead Grade",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.75f)
+/**
+ * Compact curve toggle button next to Size, Opacity, Hardness, Tilt, and Flow scrubbers.
+ */
+@Composable
+fun CurveToggleButton(
+    isActive: Boolean,
+    activeColor: Color = MiltonUiTokens.AccentPrimary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .background(if (isActive) activeColor.copy(alpha = 0.22f) else MiltonUiTokens.SurfaceControl)
+            .border(
+                width = if (isActive) 1.5.dp else 1.dp,
+                color = if (isActive) activeColor else MiltonUiTokens.BorderDefault,
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
-
-            Text(
-                text = LEAD_GRADES[currentIndex],
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isDragging) fillColor else Color.White
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(18.dp)) {
+            val w = size.width
+            val h = size.height
+            val path = Path().apply {
+                moveTo(2f, h - 2f)
+                cubicTo(w * 0.35f, h * 0.85f, w * 0.65f, h * 0.15f, w - 2f, 2f)
+            }
+            drawPath(
+                path = path,
+                color = if (isActive) activeColor else MiltonUiTokens.TextSecondary,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawCircle(
+                color = if (isActive) activeColor else MiltonUiTokens.TextPrimary,
+                radius = 2.2.dp.toPx(),
+                center = Offset(w * 0.5f, h * 0.5f)
             )
         }
     }
 }
 
+@Composable
+private fun PresetChip(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(26.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+            .background(
+                if (isSelected) MiltonUiTokens.AccentPrimaryContainer
+                else MiltonUiTokens.SurfaceControl
+            )
+            .border(
+                width = if (isSelected) 1.25.dp else 1.dp,
+                color = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+                maxLines = 1
+            )
+            if (onDelete != null) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x28FFFFFF))
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Delete Preset",
+                        tint = MiltonUiTokens.TextPrimary,
+                        modifier = Modifier.size(9.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
- * Draggable Floating Tool Parameters Window.
- * Confined within app bounds, width 204dp to match other floating windows.
- * Switching the active tool updates this window in place.
- * Curve controls are toggled via dedicated buttons directly next to the Size & Opacity sliders.
+ * Draggable, collapsible, vertically scrollable Tool Parameters floating window.
  */
 @Composable
 fun ToolParametersFloatingWindow(
@@ -667,27 +799,30 @@ fun ToolParametersFloatingWindow(
     onFlowVelocityBezierConfigChange: (BezierControlPoints) -> Unit = {},
     tiltBezierConfig: BezierControlPoints = BezierControlPoints(),
     onTiltBezierConfigChange: (BezierControlPoints) -> Unit = {},
-    grainType: Int = app.goodboy13.milton.core.constants.BrushDefaults.GRAIN_MEDIUM,
+    grainType: Int = BrushDefaults.GRAIN_MEDIUM,
     onGrainTypeChange: (Int) -> Unit = {},
     grainScale: Float = 1.0f,
     onGrainScaleChange: (Float) -> Unit = {},
     grainDepth: Float = 0.60f,
     onGrainDepthChange: (Float) -> Unit = {},
-    particleNoise: Float = app.goodboy13.milton.core.constants.BrushDefaults.DEFAULT_PARTICLE_NOISE,
+    particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     onParticleNoiseChange: (Float) -> Unit = {},
-    minDensity: Float = app.goodboy13.milton.core.constants.BrushDefaults.DEFAULT_MIN_DENSITY,
+    minDensity: Float = BrushDefaults.DEFAULT_MIN_DENSITY,
     onMinDensityChange: (Float) -> Unit = {},
-    maxDensity: Float = app.goodboy13.milton.core.constants.BrushDefaults.DEFAULT_MAX_DENSITY,
+    maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,
     onMaxDensityChange: (Float) -> Unit = {},
-    activePreset: String = app.goodboy13.milton.core.constants.BrushDefaults.DEFAULT_GRAPHITE_PRESET,
-    onSelectGraphitePreset: (app.goodboy13.milton.core.constants.GraphitePreset) -> Unit = {},
-    customPresets: List<app.goodboy13.milton.core.constants.GraphitePreset> = emptyList(),
+    activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
+    onSelectGraphitePreset: (GraphitePreset) -> Unit = {},
+    customPresets: List<GraphitePreset> = emptyList(),
     onSaveCustomPreset: (String) -> Unit = {},
     onDeleteCustomPreset: (String) -> Unit = {},
+    onTextInputActiveChanged: (Boolean) -> Unit = {},
     onClose: () -> Unit,
     containerWidth: Int,
     containerHeight: Int,
     state: FloatingWindowState,
+    onBringToFront: () -> Unit = {},
+    onDragFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeAccordion by remember { mutableStateOf(AccordionPanel.NONE) }
@@ -699,6 +834,10 @@ fun ToolParametersFloatingWindow(
     var newPresetName by remember { mutableStateOf("") }
     var presetToDelete by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(isSavingPreset) {
+        onTextInputActiveChanged(isSavingPreset)
+    }
+
     if (presetToDelete != null) {
         val nameToDelete = presetToDelete!!
         AlertDialog(
@@ -706,7 +845,7 @@ fun ToolParametersFloatingWindow(
             title = {
                 Text(
                     text = "Delete Preset",
-                    color = Color.White,
+                    color = MiltonUiTokens.TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -714,15 +853,15 @@ fun ToolParametersFloatingWindow(
             text = {
                 Text(
                     text = "Delete \"$nameToDelete\"? This cannot be undone.",
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = MiltonUiTokens.TextSecondary,
                     fontSize = 13.sp
                 )
             },
             confirmButton = {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFFE57373))
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                        .background(MiltonUiTokens.AccentDestructive)
                         .clickable {
                             onDeleteCustomPreset(nameToDelete)
                             presetToDelete = null
@@ -735,17 +874,26 @@ fun ToolParametersFloatingWindow(
             dismissButton = {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF2C313C))
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                        .background(MiltonUiTokens.SurfaceControl)
                         .clickable { presetToDelete = null }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("Cancel", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                    Text("Cancel", color = MiltonUiTokens.TextSecondary, fontSize = 12.sp)
                 }
             },
-            containerColor = Color(0xFF1E222A),
-            shape = RoundedCornerShape(12.dp)
+            containerColor = MiltonUiTokens.SurfaceDialog,
+            shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
         )
+    }
+
+    val density = LocalDensity.current
+    val maxBodyHeightDp = remember(containerHeight, density) {
+        if (containerHeight > 0) {
+            with(density) { (containerHeight * 0.72f).toDp() }.coerceIn(220.dp, 620.dp)
+        } else {
+            520.dp
+        }
     }
 
     DraggableFloatingWindow(
@@ -754,66 +902,40 @@ fun ToolParametersFloatingWindow(
         containerWidth = containerWidth,
         containerHeight = containerHeight,
         state = state,
-        modifier = modifier.width(204.dp),
+        onBringToFront = onBringToFront,
+        onDragFinished = onDragFinished,
+        modifier = modifier.width(244.dp),
         headerActions = {
+            val tint = MiltonUiTokens.AccentPrimary
             when (brushType) {
-                BrushType.PEN -> PenIcon(tint = Color(0xFF90CAF9), modifier = Modifier.size(16.dp))
-                BrushType.PENCIL -> PencilIcon(tint = Color(0xFFFFCC80), modifier = Modifier.size(16.dp))
-                BrushType.PAINTBRUSH -> PaintbrushIcon(tint = Color(0xFFA5D6A7), modifier = Modifier.size(16.dp))
-                BrushType.ERASER -> EraserIcon(tint = Color(0xFFEF9A9A), modifier = Modifier.size(16.dp))
-                BrushType.LASSO -> LassoIcon(tint = Color(0xFFCE93D8), modifier = Modifier.size(16.dp))
-                BrushType.LIQUIFY -> LiquifyIcon(tint = Color(0xFF80DEEA), modifier = Modifier.size(16.dp))
+                BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(16.dp))
+                BrushType.PENCIL -> PencilIcon(tint = tint, modifier = Modifier.size(16.dp))
+                BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(16.dp))
+                BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(16.dp))
+                BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(16.dp))
+                BrushType.LIQUIFY -> LiquifyIcon(tint = tint, modifier = Modifier.size(16.dp))
             }
         }
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxBodyHeightDp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             if (brushType == BrushType.LASSO) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF22262E))
-                        .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(8.dp))
-                        .padding(10.dp)
-                ) {
-                    Text(
-                        text = "Draw around elements with stylus to select & transform.\n\nOpen Layers menu to select multiple layers.",
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
-                }
+                InfoHintCard("Draw around elements with stylus to select & transform.\n\nOpen Layers menu to select multiple layers.")
             } else if (brushType == BrushType.LIQUIFY) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF22262E))
-                        .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(8.dp))
-                        .padding(10.dp)
-                ) {
-                    Text(
-                        text = "Draw around elements to begin Liquify deformation.\n\nModes: Push, Bloat, Pinch, Twirl CW/CCW, and Smooth.",
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        color = Color.White.copy(alpha = 0.8f)
-                    )
-                }
+                InfoHintCard("Draw around elements to begin Liquify deformation.\n\nModes: Push, Bloat, Pinch, Twirl CW/CCW, and Smooth.")
             } else {
-                // Unified Graphite Presets for Drawing Tool: 2-Row Horizontal Scrolling Panel with Custom Preset Saving
+                // 2-row horizontal graphite preset selector with inline Save
                 if (brushType == BrushType.PENCIL) {
                     val allPresets = remember(customPresets) {
-                        app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS + customPresets
+                        BrushDefaults.GRAPHITE_PRESETS + customPresets
                     }
-                    val row1 = remember(allPresets) {
-                        allPresets.filterIndexed { index, _ -> index % 2 == 0 }
-                    }
-                    val row2 = remember(allPresets) {
-                        allPresets.filterIndexed { index, _ -> index % 2 != 0 }
-                    }
+                    val row1 = remember(allPresets) { allPresets.filterIndexed { i, _ -> i % 2 == 0 } }
+                    val row2 = remember(allPresets) { allPresets.filterIndexed { i, _ -> i % 2 != 0 } }
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -825,193 +947,68 @@ fun ToolParametersFloatingWindow(
                                 .horizontalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            // Row 1 of Presets
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                row1.forEach { p ->
-                                    val isSelected = activePreset == p.name
-                                    Box(
-                                        modifier = Modifier
-                                            .height(26.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isSelected) Color(0xFFFFCC80).copy(alpha = 0.25f) else Color(0xFF22262E))
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) Color(0xFFFFCC80) else Color(0x35FFFFFF),
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .clickable { onSelectGraphitePreset(p) }
-                                            .padding(horizontal = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            listOf(row1 to (row1.size <= row2.size), row2 to (row1.size > row2.size)).forEach { (items, showSaveHere) ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    items.forEach { preset ->
+                                        PresetChip(
+                                            label = preset.name,
+                                            isSelected = activePreset == preset.name,
+                                            onClick = { onSelectGraphitePreset(preset) },
+                                            onDelete = if (preset.isCustom) ({ presetToDelete = preset.name }) else null
+                                        )
+                                    }
+                                    if (showSaveHere) {
+                                        Box(
+                                            modifier = Modifier
+                                                .height(26.dp)
+                                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                                                .background(
+                                                    if (isSavingPreset) MiltonUiTokens.AccentPrimaryContainer
+                                                    else MiltonUiTokens.SurfaceControl
+                                                )
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = if (isSavingPreset) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderStrong,
+                                                    shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
+                                                )
+                                                .clickable { isSavingPreset = !isSavingPreset }
+                                                .padding(horizontal = 8.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
-                                                text = p.name,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.85f),
-                                                maxLines = 1
-                                            )
-                                            if (p.isCustom) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(16.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0x35FFFFFF))
-                                                        .clickable { presetToDelete = p.name },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Close,
-                                                        contentDescription = "Delete Preset",
-                                                        tint = Color.White.copy(alpha = 0.90f),
-                                                        modifier = Modifier.size(9.dp)
-                                                    )
-                                                }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = "Save Preset",
+                                                    tint = if (isSavingPreset) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextSecondary,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = "Save",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (isSavingPreset) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextSecondary,
+                                                    maxLines = 1
+                                                )
                                             }
-                                        }
-                                    }
-                                }
-                                if (row1.size <= row2.size) {
-                                    Box(
-                                        modifier = Modifier
-                                            .height(26.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isSavingPreset) Color(0xFFFFCC80).copy(alpha = 0.20f) else Color(0xFF22262E))
-                                            .border(
-                                                width = 1.dp,
-                                                color = if (isSavingPreset) Color(0xFFFFCC80) else Color(0x55FFFFFF),
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .clickable { isSavingPreset = !isSavingPreset }
-                                            .padding(horizontal = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = "Save Preset",
-                                                tint = if (isSavingPreset) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = "Save",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isSavingPreset) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.85f),
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Row 2 of Presets
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                row2.forEach { p ->
-                                    val isSelected = activePreset == p.name
-                                    Box(
-                                        modifier = Modifier
-                                            .height(26.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isSelected) Color(0xFFFFCC80).copy(alpha = 0.25f) else Color(0xFF22262E))
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) Color(0xFFFFCC80) else Color(0x35FFFFFF),
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .clickable { onSelectGraphitePreset(p) }
-                                            .padding(horizontal = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = p.name,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.85f),
-                                                maxLines = 1
-                                            )
-                                            if (p.isCustom) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(16.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0x35FFFFFF))
-                                                        .clickable { presetToDelete = p.name },
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Close,
-                                                        contentDescription = "Delete Preset",
-                                                        tint = Color.White.copy(alpha = 0.90f),
-                                                        modifier = Modifier.size(9.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (row1.size > row2.size) {
-                                    Box(
-                                        modifier = Modifier
-                                            .height(26.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isSavingPreset) Color(0xFFFFCC80).copy(alpha = 0.20f) else Color(0xFF22262E))
-                                            .border(
-                                                width = 1.dp,
-                                                color = if (isSavingPreset) Color(0xFFFFCC80) else Color(0x55FFFFFF),
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .clickable { isSavingPreset = !isSavingPreset }
-                                            .padding(horizontal = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = "Save Preset",
-                                                tint = if (isSavingPreset) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = "Save",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isSavingPreset) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.85f),
-                                                maxLines = 1
-                                            )
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Inline Save Preset Name Card
                         AnimatedVisibility(visible = isSavingPreset) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF181B20))
-                                    .border(1.dp, Color(0xFFFFCC80).copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                                    .background(MiltonUiTokens.SurfaceInset)
+                                    .border(1.dp, MiltonUiTokens.AccentPrimary.copy(alpha = 0.65f), RoundedCornerShape(MiltonUiTokens.RadiusControl))
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1021,16 +1018,17 @@ fun ToolParametersFloatingWindow(
                                     onValueChange = { newPresetName = it },
                                     singleLine = true,
                                     textStyle = TextStyle(
-                                        color = Color.White,
+                                        color = MiltonUiTokens.TextPrimary,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Medium
                                     ),
+                                    cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
                                     modifier = Modifier.weight(1f),
                                     decorationBox = { innerTextField ->
                                         if (newPresetName.isEmpty()) {
                                             Text(
                                                 text = "Preset name...",
-                                                color = Color.White.copy(alpha = 0.45f),
+                                                color = MiltonUiTokens.TextMuted,
                                                 fontSize = 11.sp
                                             )
                                         }
@@ -1041,7 +1039,7 @@ fun ToolParametersFloatingWindow(
                                     modifier = Modifier
                                         .height(24.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(Color(0xFFFFCC80))
+                                        .background(MiltonUiTokens.AccentPrimary)
                                         .clickable {
                                             val trimmed = newPresetName.trim()
                                             if (trimmed.isNotEmpty()) {
@@ -1053,13 +1051,13 @@ fun ToolParametersFloatingWindow(
                                         .padding(horizontal = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Save", color = Color(0xFF121418), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Save", color = Color(0xFF0E1218), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Box(
                                     modifier = Modifier
                                         .height(24.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(Color(0xFF282C35))
+                                        .background(MiltonUiTokens.SurfaceControl)
                                         .clickable {
                                             newPresetName = ""
                                             isSavingPreset = false
@@ -1067,14 +1065,14 @@ fun ToolParametersFloatingWindow(
                                         .padding(horizontal = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("✕", color = Color.White.copy(alpha = 0.7f), fontSize = 10.5.sp)
+                                    Text("✕", color = MiltonUiTokens.TextSecondary, fontSize = 10.5.sp)
                                 }
                             }
                         }
                     }
                 }
 
-                // Live S-curve stroke preview
+                // Live procedural grain/noise/dynamics stroke preview
                 StrokePreviewBox(
                     brushType = brushType,
                     brushSize = brushSize,
@@ -1091,129 +1089,87 @@ fun ToolParametersFloatingWindow(
                     hardnessBezierConfig = hardnessBezierConfig,
                     hardnessVelocityBezierConfig = hardnessVelocityBezierConfig,
                     flowBezierConfig = flowBezierConfig,
-                    flowVelocityBezierConfig = flowVelocityBezierConfig
+                    flowVelocityBezierConfig = flowVelocityBezierConfig,
+                    grainType = grainType,
+                    grainScale = grainScale,
+                    grainDepth = grainDepth,
+                    particleNoise = particleNoise
                 )
 
-                // 1. Size Slider with Curve Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ValueDragControl(
-                        label = "Size",
-                        value = brushSize,
-                        onValueChange = onBrushSizeChange,
-                        valueRange = 1f..1000f,
-                        unit = "px",
-                        displayDecimals = 1,
-                        fillColor = Color(0xFF64B5F6),
-                        modifier = Modifier.weight(1f)
-                    )
-                    CurveToggleButton(
-                        isActive = activeAccordion == AccordionPanel.SIZE_CURVE,
-                        activeColor = Color(0xFF64B5F6),
-                        onClick = {
-                            activeAccordion = if (activeAccordion == AccordionPanel.SIZE_CURVE) {
-                                AccordionPanel.NONE
-                            } else {
-                                AccordionPanel.SIZE_CURVE
-                            }
-                        }
-                    )
-                }
-
+                // 1. Size + Curve
+                ScrubberWithCurveRow(
+                    label = "Size",
+                    value = brushSize,
+                    onValueChange = onBrushSizeChange,
+                    valueRange = 1f..1000f,
+                    unit = "px",
+                    displayDecimals = 1,
+                    isCurveOpen = activeAccordion == AccordionPanel.SIZE_CURVE,
+                    onToggleCurve = {
+                        activeAccordion = if (activeAccordion == AccordionPanel.SIZE_CURVE) AccordionPanel.NONE else AccordionPanel.SIZE_CURVE
+                    },
+                    onTextInputActiveChanged = onTextInputActiveChanged
+                )
                 AnimatedVisibility(visible = activeAccordion == AccordionPanel.SIZE_CURVE) {
                     BezierCurveGraph(
                         config = if (sizeInputSource == CurveInputSource.PRESSURE) sizeBezierConfig else sizeVelocityBezierConfig,
                         onConfigChange = if (sizeInputSource == CurveInputSource.PRESSURE) onSizeBezierConfigChange else onSizeVelocityBezierConfigChange,
                         inputSource = sizeInputSource,
                         onInputSourceChange = { sizeInputSource = it },
-                        curveColor = Color(0xFF64B5F6)
+                        curveColor = MiltonUiTokens.AccentPrimary
                     )
                 }
 
-                // 2. Opacity Slider with Curve Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ValueDragControl(
-                        label = "Opacity",
-                        value = brushOpacity * 100f,
-                        onValueChange = { onBrushOpacityChange(it / 100f) },
-                        valueRange = 1f..100f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = Color(0xFFFFB74D),
-                        modifier = Modifier.weight(1f)
-                    )
-                    CurveToggleButton(
-                        isActive = activeAccordion == AccordionPanel.OPACITY_CURVE,
-                        activeColor = Color(0xFFFFB74D),
-                        onClick = {
-                            activeAccordion = if (activeAccordion == AccordionPanel.OPACITY_CURVE) {
-                                AccordionPanel.NONE
-                            } else {
-                                AccordionPanel.OPACITY_CURVE
-                            }
-                        }
-                    )
-                }
-
+                // 2. Opacity + Curve
+                ScrubberWithCurveRow(
+                    label = "Opacity",
+                    value = brushOpacity * 100f,
+                    onValueChange = { onBrushOpacityChange(it / 100f) },
+                    valueRange = 1f..100f,
+                    unit = "%",
+                    displayDecimals = 0,
+                    isCurveOpen = activeAccordion == AccordionPanel.OPACITY_CURVE,
+                    onToggleCurve = {
+                        activeAccordion = if (activeAccordion == AccordionPanel.OPACITY_CURVE) AccordionPanel.NONE else AccordionPanel.OPACITY_CURVE
+                    },
+                    onTextInputActiveChanged = onTextInputActiveChanged
+                )
                 AnimatedVisibility(visible = activeAccordion == AccordionPanel.OPACITY_CURVE) {
                     BezierCurveGraph(
                         config = if (opacityInputSource == CurveInputSource.PRESSURE) opacityBezierConfig else opacityVelocityBezierConfig,
                         onConfigChange = if (opacityInputSource == CurveInputSource.PRESSURE) onOpacityBezierConfigChange else onOpacityVelocityBezierConfigChange,
                         inputSource = opacityInputSource,
                         onInputSourceChange = { opacityInputSource = it },
-                        curveColor = Color(0xFFFFB74D)
+                        curveColor = MiltonUiTokens.AccentPrimary
                     )
                 }
 
-                // 3. Hardness / Edge Sharpness Slider (5% .. 98%) with Curve Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ValueDragControl(
-                        label = "Hardness",
-                        value = brushHardness * 100f,
-                        onValueChange = { onBrushHardnessChange(it / 100f) },
-                        valueRange = 5f..98f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = Color(0xFFFF8A65),
-                        modifier = Modifier.weight(1f)
-                    )
-                    CurveToggleButton(
-                        isActive = activeAccordion == AccordionPanel.HARDNESS_CURVE,
-                        activeColor = Color(0xFFFF8A65),
-                        onClick = {
-                            activeAccordion = if (activeAccordion == AccordionPanel.HARDNESS_CURVE) {
-                                AccordionPanel.NONE
-                            } else {
-                                AccordionPanel.HARDNESS_CURVE
-                            }
-                        }
-                    )
-                }
-
+                // 3. Hardness + Curve (with subtle graphite grade readout for Pencil)
+                ScrubberWithCurveRow(
+                    label = "Hardness",
+                    value = brushHardness * 100f,
+                    onValueChange = { onBrushHardnessChange(it / 100f) },
+                    valueRange = 5f..98f,
+                    unit = "%",
+                    displayDecimals = 0,
+                    displaySuffix = if (brushType == BrushType.PENCIL) " (${LEAD_GRADES[hardnessToGradeIndex(brushHardness)]})" else null,
+                    isCurveOpen = activeAccordion == AccordionPanel.HARDNESS_CURVE,
+                    onToggleCurve = {
+                        activeAccordion = if (activeAccordion == AccordionPanel.HARDNESS_CURVE) AccordionPanel.NONE else AccordionPanel.HARDNESS_CURVE
+                    },
+                    onTextInputActiveChanged = onTextInputActiveChanged
+                )
                 AnimatedVisibility(visible = activeAccordion == AccordionPanel.HARDNESS_CURVE) {
                     BezierCurveGraph(
                         config = if (hardnessInputSource == CurveInputSource.PRESSURE) hardnessBezierConfig else hardnessVelocityBezierConfig,
                         onConfigChange = if (hardnessInputSource == CurveInputSource.PRESSURE) onHardnessBezierConfigChange else onHardnessVelocityBezierConfigChange,
                         inputSource = hardnessInputSource,
                         onInputSourceChange = { hardnessInputSource = it },
-                        curveColor = Color(0xFFFF8A65)
+                        curveColor = MiltonUiTokens.AccentPrimary
                     )
                 }
 
-                // Pencil Specific Controls: 3. Noise, 4. Tilt, 5. Paper Texture, 6. Deposition Flow
                 if (brushType == BrushType.PENCIL) {
-                    // Particle Noise / Stipple Slider (0% .. 100%)
                     ValueDragControl(
                         label = "Noise",
                         value = particleNoise * 100f,
@@ -1221,66 +1177,50 @@ fun ToolParametersFloatingWindow(
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,
-                        fillColor = Color(0xFFFFCC80)
+                        onTextInputActiveChanged = onTextInputActiveChanged
                     )
 
-                    // 4. Tilt Shading Control with Curve Button (0% .. 200%)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ValueDragControl(
-                            label = "Tilt",
-                            value = brushTilt * 100f,
-                            onValueChange = { onBrushTiltChange(it / 100f) },
-                            valueRange = 0f..200f,
-                            unit = "%",
-                            displayDecimals = 0,
-                            fillColor = Color(0xFF80DEEA),
-                            modifier = Modifier.weight(1f)
-                        )
-                        CurveToggleButton(
-                            isActive = activeAccordion == AccordionPanel.TILT_CURVE,
-                            activeColor = Color(0xFF80DEEA),
-                            onClick = {
-                                activeAccordion = if (activeAccordion == AccordionPanel.TILT_CURVE) {
-                                    AccordionPanel.NONE
-                                } else {
-                                    AccordionPanel.TILT_CURVE
-                                }
-                            }
-                        )
-                    }
-
+                    ScrubberWithCurveRow(
+                        label = "Tilt",
+                        value = brushTilt * 100f,
+                        onValueChange = { onBrushTiltChange(it / 100f) },
+                        valueRange = 0f..200f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        isCurveOpen = activeAccordion == AccordionPanel.TILT_CURVE,
+                        onToggleCurve = {
+                            activeAccordion = if (activeAccordion == AccordionPanel.TILT_CURVE) AccordionPanel.NONE else AccordionPanel.TILT_CURVE
+                        },
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
                     AnimatedVisibility(visible = activeAccordion == AccordionPanel.TILT_CURVE) {
                         BezierCurveGraph(
                             config = tiltBezierConfig,
                             onConfigChange = onTiltBezierConfigChange,
-                            curveColor = Color(0xFF80DEEA)
+                            curveColor = MiltonUiTokens.AccentPrimary
                         )
                     }
 
-                    // 5. Paper Texture Collapsible Card (Mutually exclusive with curves)
-                    val grainNames = app.goodboy13.milton.core.constants.BrushDefaults.GRAIN_NAMES
+                    // Paper Texture Collapsible Card
+                    val grainNames = BrushDefaults.GRAIN_NAMES
                     val currentGrainName = grainNames.getOrElse(grainType) { "Medium" }
                     val isTextureExpanded = activeAccordion == AccordionPanel.PAPER_TEXTURE
 
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF22262E))
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                            .background(MiltonUiTokens.SurfaceControl)
                             .border(
                                 1.dp,
-                                if (isTextureExpanded) Color(0xFFFFCC80).copy(alpha = 0.85f) else Color(0x35FFFFFF),
-                                RoundedCornerShape(10.dp)
+                                if (isTextureExpanded) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                                RoundedCornerShape(MiltonUiTokens.RadiusControl)
                             )
                             .clickable {
                                 activeAccordion = if (isTextureExpanded) AccordionPanel.NONE else AccordionPanel.PAPER_TEXTURE
                             }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -1290,9 +1230,9 @@ fun ToolParametersFloatingWindow(
                         ) {
                             Text(
                                 text = "Paper Texture",
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = MiltonUiTokens.TextSecondary
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1302,12 +1242,12 @@ fun ToolParametersFloatingWindow(
                                     text = currentGrainName,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFFFCC80)
+                                    color = MiltonUiTokens.AccentPrimarySoft
                                 )
                                 Icon(
                                     imageVector = if (isTextureExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = if (isTextureExpanded) "Collapse" else "Expand",
-                                    tint = Color(0xFFFFCC80),
+                                    tint = MiltonUiTokens.AccentPrimarySoft,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1318,84 +1258,31 @@ fun ToolParametersFloatingWindow(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF181B20))
-                                .border(1.dp, Color(0x25FFFFFF), RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
+                                .background(MiltonUiTokens.SurfaceInset)
+                                .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            // Preset buttons Row 1: Smooth, Medium, Rough
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                listOf(
-                                    0 to "Smooth",
-                                    1 to "Medium",
-                                    2 to "Rough"
-                                ).forEach { (id, name) ->
-                                    val isSelected = grainType == id
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(28.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isSelected) Color(0xFFFFCC80).copy(alpha = 0.25f) else Color(0xFF22262E))
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) Color(0xFFFFCC80) else Color(0x35FFFFFF),
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .clickable { onGrainTypeChange(id) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = name,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.75f),
-                                            maxLines = 1
+                            listOf(
+                                listOf(0 to "Smooth", 1 to "Medium", 2 to "Rough"),
+                                listOf(3 to "Canvas", 4 to "Laid")
+                            ).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    rowItems.forEach { (id, name) ->
+                                        PresetChip(
+                                            label = name,
+                                            isSelected = grainType == id,
+                                            onClick = { onGrainTypeChange(id) },
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
                             }
 
-                            // Preset buttons Row 2: Canvas, Laid
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                listOf(
-                                    3 to "Canvas",
-                                    4 to "Laid"
-                                ).forEach { (id, name) ->
-                                    val isSelected = grainType == id
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(28.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isSelected) Color(0xFFFFCC80).copy(alpha = 0.25f) else Color(0xFF22262E))
-                                            .border(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) Color(0xFFFFCC80) else Color(0x35FFFFFF),
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .clickable { onGrainTypeChange(id) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = name,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) Color(0xFFFFCC80) else Color.White.copy(alpha = 0.75f),
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Slider 1: Scale (25% .. 400%)
                             ValueDragControl(
                                 label = "Scale",
                                 value = grainScale * 100f,
@@ -1403,11 +1290,10 @@ fun ToolParametersFloatingWindow(
                                 valueRange = 25f..400f,
                                 unit = "%",
                                 displayDecimals = 0,
-                                fillColor = Color(0xFFFFCC80),
-                                height = 34.dp
+                                height = 34.dp,
+                                onTextInputActiveChanged = onTextInputActiveChanged
                             )
 
-                            // Slider 2: Depth / Roughness (0% .. 100%)
                             ValueDragControl(
                                 label = "Depth",
                                 value = grainDepth * 100f,
@@ -1415,53 +1301,38 @@ fun ToolParametersFloatingWindow(
                                 valueRange = 0f..100f,
                                 unit = "%",
                                 displayDecimals = 0,
-                                fillColor = Color(0xFFFFCC80),
-                                height = 34.dp
+                                height = 34.dp,
+                                onTextInputActiveChanged = onTextInputActiveChanged
                             )
                         }
                     }
 
-                    // 6. Deposition Flow Slider (1% .. 100%) with Pressure/Velocity Curve Button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ValueDragControl(
-                            label = "Flow",
-                            value = brushFlow * 100f,
-                            onValueChange = { onBrushFlowChange(it / 100f) },
-                            valueRange = 1f..100f,
-                            unit = "%",
-                            displayDecimals = 0,
-                            fillColor = Color(0xFF81C784),
-                            modifier = Modifier.weight(1f)
-                        )
-                        CurveToggleButton(
-                            isActive = activeAccordion == AccordionPanel.FLOW_CURVE,
-                            activeColor = Color(0xFF81C784),
-                            onClick = {
-                                activeAccordion = if (activeAccordion == AccordionPanel.FLOW_CURVE) {
-                                    AccordionPanel.NONE
-                                } else {
-                                    AccordionPanel.FLOW_CURVE
-                                }
-                            }
-                        )
-                    }
-
+                    // Flow + Curve
+                    ScrubberWithCurveRow(
+                        label = "Flow",
+                        value = brushFlow * 100f,
+                        onValueChange = { onBrushFlowChange(it / 100f) },
+                        valueRange = 1f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        isCurveOpen = activeAccordion == AccordionPanel.FLOW_CURVE,
+                        onToggleCurve = {
+                            activeAccordion = if (activeAccordion == AccordionPanel.FLOW_CURVE) AccordionPanel.NONE else AccordionPanel.FLOW_CURVE
+                        },
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
                     AnimatedVisibility(visible = activeAccordion == AccordionPanel.FLOW_CURVE) {
                         BezierCurveGraph(
                             config = if (flowInputSource == CurveInputSource.PRESSURE) flowBezierConfig else flowVelocityBezierConfig,
                             onConfigChange = if (flowInputSource == CurveInputSource.PRESSURE) onFlowBezierConfigChange else onFlowVelocityBezierConfigChange,
                             inputSource = flowInputSource,
                             onInputSourceChange = { flowInputSource = it },
-                            curveColor = Color(0xFF81C784)
+                            curveColor = MiltonUiTokens.AccentPrimary
                         )
                     }
                 }
 
-                // StreamLine Slider (0% .. 100%)
+                // StreamLine
                 ValueDragControl(
                     label = "StreamLine",
                     value = brushStabilizer * 100f,
@@ -1469,9 +1340,65 @@ fun ToolParametersFloatingWindow(
                     valueRange = 0f..100f,
                     unit = "%",
                     displayDecimals = 0,
-                    fillColor = Color(0xFF81C784)
+                    onTextInputActiveChanged = onTextInputActiveChanged
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun InfoHintCard(message: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .background(MiltonUiTokens.SurfaceControl)
+            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .padding(10.dp)
+    ) {
+        Text(
+            text = message,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+            color = MiltonUiTokens.TextSecondary
+        )
+    }
+}
+
+@Composable
+private fun ScrubberWithCurveRow(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    unit: String,
+    displayDecimals: Int,
+    displaySuffix: String? = null,
+    isCurveOpen: Boolean,
+    onToggleCurve: () -> Unit,
+    onTextInputActiveChanged: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ValueDragControl(
+            label = label,
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            unit = unit,
+            displayDecimals = displayDecimals,
+            displaySuffix = displaySuffix,
+            onTextInputActiveChanged = onTextInputActiveChanged,
+            modifier = Modifier.weight(1f)
+        )
+        CurveToggleButton(
+            isActive = isCurveOpen,
+            activeColor = MiltonUiTokens.AccentPrimary,
+            onClick = onToggleCurve
+        )
     }
 }

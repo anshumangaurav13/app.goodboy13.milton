@@ -76,6 +76,7 @@ data class LayerActions(
     val onAddLayer: () -> Unit = {},
     val onDeleteLayer: (Long) -> Unit = {},
     val onClearLayer: (Long) -> Unit = {},
+    val onRenameLayer: (Long, String) -> Unit = { _, _ -> },
     val onToggleLayerVisibility: (Long, Boolean) -> Unit = { _, _ -> },
     val onLayerOpacityChange: (Long, Float) -> Unit = { _, _ -> },
     val onMoveLayerUp: (Long) -> Unit = {},

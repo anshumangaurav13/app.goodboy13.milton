@@ -1,26 +1,28 @@
 package app.goodboy13.milton.ui.components
 
-import app.goodboy13.milton.core.constants.PaletteDefaults
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,63 +31,83 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.zIndex
+import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.layer.LayerManager
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
  * Compact draggable floating window for multi-layer management:
  * - Up to 16 layers maximum.
- * - Layer thumbnails showing visible portions.
- * - Active layer selection.
- * - Visibility toggle and opacity scrubber.
- * - Physical drag-and-drop reordering with glowing insertion line and auto-scrolling.
- * - Attached context menu for background color selection with HSV wheel and presets.
+ * - Full readable layer names with inline rename support.
+ * - Custom sleek opacity scrubber bar per layer.
+ * - Overflow actions menu (Rename, Move Up/Down, Clear, Delete) preserving touch target size.
+ * - Physical drag-and-drop reordering with glowing insertion line and proximity auto-scroll.
+ * - Density-independent background color selector popover.
  */
 @Composable
 fun LayersFloatingWindow(
@@ -98,6 +120,7 @@ fun LayersFloatingWindow(
     onAddLayer: () -> Unit,
     onDeleteLayer: (Long) -> Unit,
     onClearLayer: (Long) -> Unit = {},
+    onRenameLayer: (Long, String) -> Unit = { _, _ -> },
     onToggleVisibility: (Long, Boolean) -> Unit,
     onOpacityChange: (Long, Float) -> Unit,
     onMoveLayerUp: (Long) -> Unit,
@@ -106,36 +129,36 @@ fun LayersFloatingWindow(
     onReorderLayers: (List<Long>) -> Unit = {},
     backgroundColorRgb: Int = PaletteDefaults.CANVAS_BACKGROUND_DEFAULT,
     onChangeBackgroundColor: (Int) -> Unit = {},
+    onTextInputActiveChanged: (Boolean) -> Unit = {},
     onClose: () -> Unit,
     containerWidth: Int,
     containerHeight: Int,
-    state: FloatingWindowState
+    state: FloatingWindowState,
+    onBringToFront: () -> Unit = {},
+    onDragFinished: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val canAdd = layers.size < LayerManager.MAX_LAYERS
     val canDelete = layers.size > LayerManager.MIN_LAYERS
-
-    // Visual stacking order: Top layer shown first at the top of the UI list
     val reversedLayers = layers.reversed()
 
     val listState = rememberLazyListState()
     var listHeightPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val edgeThreshold = with(density) { 45.dp.toPx() }
-    val cardHeightPx = with(density) { 38.dp.toPx() }
+    val cardHeightPx = with(density) { 46.dp.toPx() }
 
-    // Physical drag-and-drop states
     var draggingLayerId by remember { mutableStateOf<Long?>(null) }
     var dragTouchYInList by remember { mutableFloatStateOf(0f) }
     var dragGrabOffsetInCard by remember { mutableFloatStateOf(0f) }
     var dropSlotIndex by remember { mutableIntStateOf(-1) }
     var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
 
-    // Proximity auto-scrolling effect
     LaunchedEffect(draggingLayerId, autoScrollSpeed) {
         if (draggingLayerId != null && autoScrollSpeed != 0f) {
             while (isActive) {
                 listState.scrollBy(autoScrollSpeed)
-                delay(16L) // ~60 FPS
+                delay(16L)
             }
         }
     }
@@ -148,12 +171,12 @@ fun LayersFloatingWindow(
         for (item in visible) {
             val topBoundary = item.offset.toFloat()
             val bottomBoundary = (item.offset + item.size).toFloat()
-            val dTop = kotlin.math.abs(touchY - topBoundary)
+            val dTop = abs(touchY - topBoundary)
             if (dTop < bestDist) {
                 bestDist = dTop
                 bestSlot = item.index
             }
-            val dBottom = kotlin.math.abs(touchY - bottomBoundary)
+            val dBottom = abs(touchY - bottomBoundary)
             if (dBottom < bestDist) {
                 bestDist = dBottom
                 bestSlot = item.index + 1
@@ -162,23 +185,33 @@ fun LayersFloatingWindow(
         return bestSlot.coerceIn(0, itemCount)
     }
 
+    val maxListHeightDp = remember(containerHeight, density) {
+        if (containerHeight > 0) {
+            with(density) { (containerHeight * 0.52f).toDp() }.coerceIn(180.dp, 380.dp)
+        } else {
+            340.dp
+        }
+    }
+
     DraggableFloatingWindow(
         title = "Layers (${layers.size}/${LayerManager.MAX_LAYERS})",
         onClose = onClose,
         containerWidth = containerWidth,
         containerHeight = containerHeight,
         state = state,
-        modifier = Modifier.width(220.dp),
+        onBringToFront = onBringToFront,
+        onDragFinished = onDragFinished,
+        modifier = modifier.width(252.dp),
         headerActions = {
             IconButton(
                 onClick = onAddLayer,
                 enabled = canAdd,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add Layer",
-                    tint = if (canAdd) Color(0xFF64B5F6) else Color(0x35FFFFFF),
+                    tint = if (canAdd) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextDisabled,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -190,11 +223,11 @@ fun LayersFloatingWindow(
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 340.dp)
+                        .heightIn(max = maxListHeightDp)
                         .onGloballyPositioned { coords ->
                             listHeightPx = coords.size.height.toFloat()
                         },
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     itemsIndexed(
                         items = reversedLayers,
@@ -218,10 +251,12 @@ fun LayersFloatingWindow(
                             onSelect = { onSelectLayer(layer.id) },
                             onToggleVisibility = { onToggleVisibility(layer.id, !layer.isVisible) },
                             onOpacityChange = { onOpacityChange(layer.id, it) },
+                            onRename = { newName -> onRenameLayer(layer.id, newName) },
                             onClear = { onClearLayer(layer.id) },
                             onDelete = { onDeleteLayer(layer.id) },
                             onMoveUp = { onMoveLayerUp(layer.id) },
                             onMoveDown = { onMoveLayerDown(layer.id) },
+                            onTextInputActiveChanged = onTextInputActiveChanged,
                             onDragStart = { startOffset ->
                                 draggingLayerId = layer.id
                                 val itemInfo = listState.layoutInfo.visibleItemsInfo.find { it.key == layer.id }
@@ -254,8 +289,7 @@ fun LayersFloatingWindow(
                                     val item = visualList.removeAt(fromReversedIdx)
                                     val insertIdx = if (targetSlot > fromReversedIdx) targetSlot - 1 else targetSlot
                                     visualList.add(insertIdx.coerceIn(0, visualList.size), item)
-                                    val newStorageOrder = visualList.reversed()
-                                    onReorderLayers(newStorageOrder)
+                                    onReorderLayers(visualList.reversed())
                                 }
                                 draggingLayerId = null
                                 dropSlotIndex = -1
@@ -269,31 +303,36 @@ fun LayersFloatingWindow(
                     }
                 }
 
-                // Glowing insertion indicator as an overlay on top of the list (no layout shifts)
-                if (draggingLayerId != null && dropSlotIndex in 0..reversedLayers.size) {
+                // Glowing Insertion Line Indicator
+                if (draggingLayerId != null && dropSlotIndex >= 0) {
                     val visible = listState.layoutInfo.visibleItemsInfo
-                    val lineY = if (dropSlotIndex < reversedLayers.size) {
-                        val item = visible.firstOrNull { it.index == dropSlotIndex }
-                        item?.offset?.toFloat() ?: if (visible.isNotEmpty() && dropSlotIndex < visible.first().index) 0f else listHeightPx
-                    } else {
-                        val lastItem = visible.lastOrNull()
-                        if (lastItem != null) (lastItem.offset + lastItem.size).toFloat() else listHeightPx
+                    val lineY = when {
+                        visible.isEmpty() -> null
+                        dropSlotIndex <= visible.first().index -> visible.first().offset.toFloat() - 2f
+                        dropSlotIndex > visible.last().index -> (visible.last().offset + visible.last().size).toFloat() + 2f
+                        else -> visible.find { it.index == dropSlotIndex }?.offset?.toFloat()?.minus(2f)
                     }
-                    GlowingInsertionLine(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                translationY = lineY - with(density) { 4.dp.toPx() }
-                            }
-                            .zIndex(20f)
-                    )
+                    if (lineY != null) {
+                        val clampedY = lineY.coerceIn(0f, (listHeightPx - 8f).coerceAtLeast(0f))
+                        GlowingInsertionLine(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .offset { IntOffset(0, clampedY.roundToInt()) }
+                                .zIndex(15f)
+                        )
+                    }
                 }
 
-                // Smooth floating card preview following touch position
-                if (draggingLayerId != null) {
-                    val draggingLayer = reversedLayers.find { it.id == draggingLayerId }
+                // Floating Card Tracking Finger/Stylus Directly
+                val draggingLayer = reversedLayers.find { it.id == draggingLayerId }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = draggingLayer != null,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
                     if (draggingLayer != null) {
-                        val cardY = (dragTouchYInList - dragGrabOffsetInCard).coerceIn(0f, (listHeightPx - cardHeightPx).coerceAtLeast(0f))
+                        val cardY = (dragTouchYInList - dragGrabOffsetInCard)
+                            .coerceIn(-8f, (listHeightPx - cardHeightPx).coerceAtLeast(0f))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -312,10 +351,9 @@ fun LayersFloatingWindow(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = Color(0x25FFFFFF), thickness = 1.dp)
-            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Canvas Background Color Button and Attached Popover
             CanvasBackgroundButton(
                 currentColorRgb = backgroundColorRgb,
                 onColorChange = onChangeBackgroundColor,
@@ -325,9 +363,6 @@ fun LayersFloatingWindow(
     }
 }
 
-/**
- * Neon glowing insertion indicator line showing target drop location.
- */
 @Composable
 private fun GlowingInsertionLine(modifier: Modifier = Modifier) {
     Box(
@@ -342,21 +377,17 @@ private fun GlowingInsertionLine(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .height(3.dp)
                 .clip(RoundedCornerShape(1.5.dp))
-                .background(Color(0xFF64B5F6))
+                .background(MiltonUiTokens.AccentPrimary)
                 .shadow(
                     elevation = 8.dp,
                     shape = RoundedCornerShape(1.5.dp),
-                    ambientColor = Color(0xFF64B5F6),
-                    spotColor = Color(0xFF64B5F6)
+                    ambientColor = MiltonUiTokens.AccentPrimary,
+                    spotColor = MiltonUiTokens.AccentPrimary
                 )
         )
     }
 }
 
-/**
- * Attached background color selector with a dedicated button and context popover
- * reusing the full HSV color wheel and convenient preset swatches.
- */
 @Composable
 private fun CanvasBackgroundButton(
     currentColorRgb: Int,
@@ -364,20 +395,21 @@ private fun CanvasBackgroundButton(
     windowState: FloatingWindowState
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
 
     Box(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
                 .clickable { showMenu = !showMenu }
-                .background(Color(0xFF22262E))
+                .background(MiltonUiTokens.SurfaceControl)
                 .border(
                     width = 1.dp,
-                    color = if (showMenu) Color(0xFF64B5F6) else Color(0x35FFFFFF),
-                    shape = RoundedCornerShape(8.dp)
+                    color = if (showMenu) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                    shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
                 )
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             color = Color.Transparent
         ) {
             Row(
@@ -387,44 +419,44 @@ private fun CanvasBackgroundButton(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(16.dp)
                             .clip(CircleShape)
                             .background(Color(currentColorRgb))
-                            .border(1.dp, Color(0x66FFFFFF), CircleShape)
+                            .border(1.dp, MiltonUiTokens.BorderStrong, CircleShape)
                     )
                     Text(
                         text = "Background",
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.85f)
+                        color = MiltonUiTokens.TextPrimary
                     )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = String.format("#%06X", 0xFFFFFF and currentColorRgb),
-                        fontSize = 10.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0x88FFFFFF)
+                        fontFamily = FontFamily.Monospace,
+                        color = MiltonUiTokens.TextMuted
                     )
                     Icon(
                         imageVector = if (showMenu) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = Color(0x88FFFFFF),
+                        tint = MiltonUiTokens.TextMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
 
-        // Attached Context Popover Menu
         if (showMenu) {
             val initialHsv = remember(currentColorRgb) {
                 val hsv = FloatArray(3)
@@ -438,26 +470,33 @@ private fun CanvasBackgroundButton(
             LaunchedEffect(currentColorRgb) {
                 val hsv = FloatArray(3)
                 android.graphics.Color.colorToHSV(currentColorRgb, hsv)
-                if (hsv[1] > 0.04f && hsv[2] > 0.04f) {
-                    hue = hsv[0]
-                }
-                if (hsv[2] > 0.04f && hsv[1] > 0.02f) {
-                    saturation = hsv[1]
-                }
+                if (hsv[1] > 0.04f && hsv[2] > 0.04f) hue = hsv[0]
+                if (hsv[2] > 0.04f && hsv[1] > 0.02f) saturation = hsv[1]
                 value = hsv[2]
             }
 
             val bgPresets = listOf(
-                0xFFFFFFFF.toInt(), // Pure White
-                0xFFF6F4ED.toInt(), // Warm Paper
-                0xFFDDD9CE.toInt(), // Kraft Cream
-                0xFF32353B.toInt(), // Charcoal Slate
-                0xFF181A1F.toInt()  // Deep Black
+                0xFFFFFFFF.toInt(),
+                0xFFF6F4ED.toInt(),
+                0xFFDDD9CE.toInt(),
+                0xFF32353B.toInt(),
+                0xFF181A1F.toInt()
             )
 
-            // Attach next to the layers floating window
-            val attachX = if (windowState.offsetX > 214f) -210 else 210
-            val attachY = (-60).coerceAtLeast(-windowState.offsetY.toInt())
+            // Density-independent popover placement beside the Layers window
+            val popoverWidthDp = 220.dp
+            val (attachX, attachY) = with(density) {
+                val popoverPx = popoverWidthDp.toPx()
+                val gapPx = 12.dp.toPx()
+                val windowW = if (windowState.windowSize.width > 0) windowState.windowSize.width.toFloat() else 252.dp.toPx()
+                val xPx = if (windowState.offsetX > popoverPx + gapPx) {
+                    -(popoverPx + gapPx).roundToInt()
+                } else {
+                    (windowW + gapPx).roundToInt()
+                }
+                val yPx = (-60.dp.toPx()).roundToInt().coerceAtLeast(-windowState.offsetY.roundToInt())
+                xPx to yPx
+            }
 
             Popup(
                 alignment = Alignment.TopStart,
@@ -466,11 +505,11 @@ private fun CanvasBackgroundButton(
             ) {
                 Surface(
                     modifier = Modifier
-                        .width(204.dp)
-                        .shadow(16.dp, RoundedCornerShape(12.dp))
-                        .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(12.dp)),
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xF2181A1F)
+                        .width(popoverWidthDp)
+                        .shadow(16.dp, RoundedCornerShape(MiltonUiTokens.RadiusWindow))
+                        .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusWindow)),
+                    shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
+                    color = MiltonUiTokens.SurfacePopover
                 ) {
                     Column(
                         modifier = Modifier
@@ -478,7 +517,6 @@ private fun CanvasBackgroundButton(
                             .padding(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Header
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -488,24 +526,23 @@ private fun CanvasBackgroundButton(
                                 text = "Background Color",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = MiltonUiTokens.TextPrimary
                             )
                             IconButton(
                                 onClick = { showMenu = false },
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Close",
-                                    tint = Color.White.copy(alpha = 0.7f),
+                                    tint = MiltonUiTokens.TextSecondary,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        // Full HSV Color Wheel
                         HsvColorWheel(
                             hue = hue,
                             onHueChange = { hue = it },
@@ -513,17 +550,14 @@ private fun CanvasBackgroundButton(
                             onSaturationChange = { saturation = it },
                             value = value,
                             onValueChange = { value = it },
-                            onColorChanged = { newCol ->
-                                onColorChange(newCol)
-                            },
-                            wheelSize = 145.dp
+                            onColorChanged = onColorChange,
+                            wheelSize = 156.dp
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = Color(0x25FFFFFF), thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(6.dp))
+                        HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        // Presets Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -533,12 +567,12 @@ private fun CanvasBackgroundButton(
                                 val isSelected = (colorInt == currentColorRgb)
                                 Box(
                                     modifier = Modifier
-                                        .size(22.dp)
+                                        .size(24.dp)
                                         .clip(CircleShape)
                                         .background(Color(colorInt))
                                         .border(
                                             width = if (isSelected) 2.dp else 1.dp,
-                                            color = if (isSelected) Color(0xFF64B5F6) else Color(0x35FFFFFF),
+                                            color = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
                                             shape = CircleShape
                                         )
                                         .clickable {
@@ -573,53 +607,71 @@ private fun LayerCard(
     onSelect: () -> Unit,
     onToggleVisibility: () -> Unit,
     onOpacityChange: (Float) -> Unit,
+    onRename: (String) -> Unit,
     onClear: () -> Unit = {},
     onDelete: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onDragStart: (androidx.compose.ui.geometry.Offset) -> Unit = {},
-    onDrag: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    onTextInputActiveChanged: (Boolean) -> Unit = {},
+    onDragStart: (Offset) -> Unit = {},
+    onDrag: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
     onDragCancel: () -> Unit = {}
 ) {
-    val cardBg = if (isActive) Color(0x283949AB) else Color(0xFF20232B)
-    val borderColor = if (isActive) Color(0xFF64B5F6) else Color(0x22FFFFFF)
+    val cardBg = if (isActive) MiltonUiTokens.SurfaceCardSelected else MiltonUiTokens.SurfaceCard
+    val borderColor = if (isActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle
+
+    var showActionsMenu by remember { mutableStateOf(false) }
+    var isRenaming by remember { mutableStateOf(false) }
+    var renameDraft by remember(layer.name) { mutableStateOf(layer.name) }
+    val focusRequester = remember { FocusRequester() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (isRenaming) onTextInputActiveChanged(false)
+        }
+    }
+
+    LaunchedEffect(isRenaming) {
+        onTextInputActiveChanged(isRenaming)
+        if (isRenaming) {
+            focusRequester.requestFocus()
+        }
+    }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                alpha = if (isDimmed) 0.35f else 1.0f
-            }
-            .clip(RoundedCornerShape(8.dp))
-            .border(
-                width = 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(8.dp)
-            )
+            .graphicsLayer { alpha = if (isDimmed) 0.35f else 1.0f }
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .clickable { onSelect() },
         color = cardBg,
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 5.dp)
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Main Row: Checkbox (if transform), Visibility, Thumbnail, Name, Drag Handle, Reorder Arrows, Delete
+            // Top Row: [Transform Checkbox], Eye, Thumbnail, Layer Name (or Rename), Drag Handle, Overflow Menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // Multi-Layer Transform Checkbox
                 if (isTransformMode) {
                     Box(
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(20.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (isTransformChecked) Color(0xFF1976D2) else Color(0x33FFFFFF))
-                            .border(1.dp, if (isTransformChecked) Color(0xFF64B5F6) else Color(0x55FFFFFF), RoundedCornerShape(4.dp))
+                            .background(if (isTransformChecked) MiltonUiTokens.AccentPrimaryContainer else Color(0x28FFFFFF))
+                            .border(
+                                1.dp,
+                                if (isTransformChecked) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                                RoundedCornerShape(4.dp)
+                            )
                             .clickable { onToggleTransformCheck() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -634,26 +686,25 @@ private fun LayerCard(
                     }
                 }
 
-                // Visibility Eye Toggle
                 IconButton(
                     onClick = onToggleVisibility,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(26.dp)
                 ) {
                     Icon(
                         imageVector = if (layer.isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                         contentDescription = if (layer.isVisible) "Hide Layer" else "Show Layer",
-                        tint = if (layer.isVisible) Color.White else Color(0x45FFFFFF),
-                        modifier = Modifier.size(14.dp)
+                        tint = if (layer.isVisible) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
-                // Square Thumbnail (28x28 dp)
+                // Thumbnail (30x30)
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFF14161C))
-                        .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(4.dp)),
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MiltonUiTokens.SurfaceInset)
+                        .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(5.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     val thumb = layer.thumbnailBitmap
@@ -661,32 +712,72 @@ private fun LayerCard(
                         Image(
                             bitmap = thumb.asImageBitmap(),
                             contentDescription = "Thumbnail for ${layer.name}",
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(30.dp),
                             contentScale = ContentScale.Fit
                         )
                     }
                 }
 
-                // Layer Name: concise number (e.g. "13" instead of "Layer 13")
-                val displayName = if (layer.name.startsWith("Layer ", ignoreCase = true)) {
-                    layer.name.substring(6).trim()
+                if (!isRenaming) {
+                    Text(
+                        text = layer.name,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isActive) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 } else {
-                    layer.name
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        BasicTextField(
+                            value = renameDraft,
+                            onValueChange = { renameDraft = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = MiltonUiTokens.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                val trimmed = renameDraft.trim()
+                                if (trimmed.isNotEmpty()) onRename(trimmed)
+                                isRenaming = false
+                            }),
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(MiltonUiTokens.SurfaceInset, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                .focusRequester(focusRequester)
+                        )
+                        IconButton(
+                            onClick = {
+                                val trimmed = renameDraft.trim()
+                                if (trimmed.isNotEmpty()) onRename(trimmed)
+                                isRenaming = false
+                            },
+                            modifier = Modifier.size(22.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Confirm Rename",
+                                tint = MiltonUiTokens.AccentSuccess,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = displayName,
-                    fontSize = 12.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isActive) Color(0xFF90CAF9) else Color(0xDDFFFFFF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
 
-                // Drag handle with smooth, unstealable drag gestures
+                // Reorder Drag Handle
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(28.dp)
                         .pointerInput(layer.id) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -711,116 +802,247 @@ private fun LayerCard(
                     Icon(
                         imageVector = Icons.Default.DragHandle,
                         contentDescription = "Drag to reorder",
-                        tint = if (isDimmed) Color(0xFF64B5F6) else Color(0x75FFFFFF),
-                        modifier = Modifier.size(16.dp)
+                        tint = if (isDimmed) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
-                // Up / Down Buttons for instant precision reordering
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy((-6).dp)
-                ) {
+                // Consolidated Layer Actions Overflow Menu
+                Box {
                     IconButton(
-                        onClick = onMoveUp,
-                        enabled = canMoveUp,
-                        modifier = Modifier.size(18.dp)
+                        onClick = { showActionsMenu = true },
+                        modifier = Modifier.size(26.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ArrowDropUp,
-                            contentDescription = "Move Up",
-                            tint = if (canMoveUp) Color(0xBBFFFFFF) else Color(0x22FFFFFF),
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Layer options",
+                            tint = MiltonUiTokens.TextSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onMoveDown,
-                        enabled = canMoveDown,
-                        modifier = Modifier.size(18.dp)
+
+                    DropdownMenu(
+                        expanded = showActionsMenu,
+                        onDismissRequest = { showActionsMenu = false },
+                        containerColor = MiltonUiTokens.SurfacePopover,
+                        border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
+                        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = "Move Down",
-                            tint = if (canMoveDown) Color(0xBBFFFFFF) else Color(0x22FFFFFF),
-                            modifier = Modifier.size(16.dp)
+                        DropdownMenuItem(
+                            text = { Text("Rename", color = MiltonUiTokens.TextPrimary, fontSize = 12.5.sp) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = MiltonUiTokens.TextSecondary, modifier = Modifier.size(16.dp))
+                            },
+                            onClick = {
+                                showActionsMenu = false
+                                renameDraft = layer.name
+                                isRenaming = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Move Up",
+                                    color = if (canMoveUp) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                                    fontSize = 12.5.sp
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.ArrowUpward,
+                                    contentDescription = null,
+                                    tint = if (canMoveUp) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            enabled = canMoveUp,
+                            onClick = {
+                                showActionsMenu = false
+                                onMoveUp()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Move Down",
+                                    color = if (canMoveDown) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                                    fontSize = 12.5.sp
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.ArrowDownward,
+                                    contentDescription = null,
+                                    tint = if (canMoveDown) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            enabled = canMoveDown,
+                            onClick = {
+                                showActionsMenu = false
+                                onMoveDown()
+                            }
+                        )
+                        HorizontalDivider(color = MiltonUiTokens.DividerSubtle)
+                        DropdownMenuItem(
+                            text = { Text("Clear Layer", color = MiltonUiTokens.AccentCaution, fontSize = 12.5.sp) },
+                            leadingIcon = {
+                                ClearLayerIcon(tint = MiltonUiTokens.AccentCaution, modifier = Modifier.size(16.dp))
+                            },
+                            onClick = {
+                                showActionsMenu = false
+                                onClear()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Delete Layer",
+                                    color = if (canDelete) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextDisabled,
+                                    fontSize = 12.5.sp
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = if (canDelete) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextDisabled,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            enabled = canDelete,
+                            onClick = {
+                                showActionsMenu = false
+                                onDelete()
+                            }
                         )
                     }
-                }
-
-                // Clear Layer Button
-                IconButton(
-                    onClick = onClear,
-                    modifier = Modifier.size(20.dp)
-                ) {
-                    ClearLayerIcon(
-                        tint = Color(0xFFFFCA28),
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-
-                // Delete Trash Button
-                IconButton(
-                    onClick = onDelete,
-                    enabled = canDelete,
-                    modifier = Modifier.size(20.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete Layer",
-                        tint = if (canDelete) Color(0xFFEF5350) else Color(0x22FFFFFF),
-                        modifier = Modifier.size(14.dp)
-                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            // Sub-row: Opacity Scrubber
-            Row(
+            // Sleek Compact Opacity Bar (matches ValueDragControl visual language)
+            LayerOpacityBar(
+                opacity = layer.opacity,
+                onOpacityChange = onOpacityChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val pct = (layer.opacity * 100).roundToInt()
-                Text(
-                    text = "$pct%",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0x88FFFFFF),
-                    modifier = Modifier.width(28.dp)
-                )
-                Slider(
-                    value = layer.opacity,
-                    onValueChange = onOpacityChange,
-                    valueRange = 0f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFF64B5F6),
-                        activeTrackColor = Color(0xFF64B5F6),
-                        inactiveTrackColor = Color(0x25FFFFFF)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(18.dp)
-                )
-            }
+                    .padding(start = 31.dp, end = 2.dp)
+            )
         }
     }
 }
 
-/**
- * Lightweight floating card preview rendered in overlay directly tracking stylus/finger.
- */
+@Composable
+private fun LayerOpacityBar(
+    opacity: Float,
+    onOpacityChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    val currentOpacity = rememberUpdatedState(opacity)
+    val onChangeState = rememberUpdatedState(onOpacityChange)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .height(22.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+            .background(MiltonUiTokens.SurfaceInset)
+            .border(
+                width = 1.dp,
+                color = if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
+            )
+            .pointerInput(Unit) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    val wPx = size.width.toFloat().coerceAtLeast(1f)
+                    var lockedHorizontal = false
+
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                        if (change != null && change.pressed) {
+                            val totalDx = change.position.x - startX
+                            val totalDy = change.position.y - startY
+                            if (!lockedHorizontal) {
+                                if (hypot(totalDx, totalDy) > touchSlop) {
+                                    if (abs(totalDy) > abs(totalDx) * 1.25f) {
+                                        return@awaitEachGesture
+                                    }
+                                    lockedHorizontal = true
+                                    isDragging = true
+                                }
+                            }
+                            if (lockedHorizontal) {
+                                val next = (change.position.x / wPx).coerceIn(0f, 1f)
+                                onChangeState.value(next)
+                                change.consume()
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+
+                    if (!lockedHorizontal) {
+                        val tapped = (startX / wPx).coerceIn(0f, 1f)
+                        if (abs(tapped - currentOpacity.value) > 0.01f) {
+                            onChangeState.value(tapped)
+                        }
+                    }
+                    isDragging = false
+                }
+            }
+    ) {
+        val frac = opacity.coerceIn(0f, 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(frac)
+                .background(MiltonUiTokens.AccentPrimary.copy(alpha = if (isDragging) 0.34f else 0.22f))
+        )
+
+        val tickX = ((maxWidth * frac) - 2.dp).coerceIn(0.dp, (maxWidth - 2.dp).coerceAtLeast(0.dp))
+        Box(
+            modifier = Modifier
+                .offset(x = tickX)
+                .fillMaxHeight()
+                .width(2.dp)
+                .background(MiltonUiTokens.AccentPrimary.copy(alpha = if (isDragging) 0.95f else 0.65f))
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Opacity",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiltonUiTokens.TextMuted
+            )
+            Text(
+                text = "${(frac * 100).roundToInt()}%",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary
+            )
+        }
+    }
+}
+
 @Composable
 private fun FloatingLayerCardPreview(layer: Layer) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.5.dp, Color(0xFF64B5F6), RoundedCornerShape(8.dp)),
-        color = Color(0xFF262C38),
-        shape = RoundedCornerShape(8.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .border(1.5.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusControl)),
+        color = MiltonUiTokens.SurfaceCard,
+        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
     ) {
         Row(
             modifier = Modifier
@@ -832,9 +1054,9 @@ private fun FloatingLayerCardPreview(layer: Layer) {
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF14161C))
-                    .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(4.dp)),
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(MiltonUiTokens.SurfaceInset)
+                    .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 val thumb = layer.thumbnailBitmap
@@ -848,23 +1070,18 @@ private fun FloatingLayerCardPreview(layer: Layer) {
                 }
             }
 
-            val displayName = if (layer.name.startsWith("Layer ", ignoreCase = true)) {
-                layer.name.substring(6).trim()
-            } else {
-                layer.name
-            }
             Text(
-                text = displayName,
-                fontSize = 13.sp,
+                text = layer.name,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF90CAF9),
+                color = MiltonUiTokens.AccentPrimarySoft,
                 modifier = Modifier.weight(1f)
             )
 
             Icon(
                 imageVector = Icons.Default.DragHandle,
                 contentDescription = null,
-                tint = Color(0xFF64B5F6),
+                tint = MiltonUiTokens.AccentPrimary,
                 modifier = Modifier.size(18.dp)
             )
         }

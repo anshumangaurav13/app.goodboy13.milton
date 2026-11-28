@@ -403,6 +403,56 @@ fun FlipCanvasIcon(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
+ * Custom vector icon for Flip Selection Horizontally:
+ * Features mirrored triangles enclosed within a dashed selection frame.
+ */
+@Composable
+fun FlipSelectionIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(24.dp)) {
+        val w = size.width
+        val scale = w / 24f
+        val dashEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.5f * scale, 2f * scale), 0f)
+
+        // Dashed selection frame
+        val framePath = Path().apply {
+            moveTo(2.5f * scale, 3.5f * scale)
+            lineTo(21.5f * scale, 3.5f * scale)
+            lineTo(21.5f * scale, 20.5f * scale)
+            lineTo(2.5f * scale, 20.5f * scale)
+            close()
+        }
+        drawPath(
+            framePath,
+            color = tint.copy(alpha = 0.45f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1f * scale, pathEffect = dashEffect)
+        )
+
+        // Left triangle (solid)
+        val leftPath = Path().apply {
+            moveTo(10.5f * scale, 7f * scale)
+            lineTo(5.5f * scale, 12f * scale)
+            lineTo(10.5f * scale, 17f * scale)
+            close()
+        }
+        drawPath(leftPath, color = tint)
+
+        // Right triangle (mirrored outline)
+        val rightPath = Path().apply {
+            moveTo(13.5f * scale, 7f * scale)
+            lineTo(18.5f * scale, 12f * scale)
+            lineTo(13.5f * scale, 17f * scale)
+            close()
+        }
+        drawPath(rightPath, color = tint.copy(alpha = 0.35f))
+        drawPath(
+            rightPath,
+            color = tint,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.3f * scale)
+        )
+    }
+}
+
+/**
  * Custom vector icon for Clear Layer:
  * Features a layer/canvas sheet with a chiseled eraser sweeping across it.
  */

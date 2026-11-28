@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.liquify.LiquifyMode
 import app.goodboy13.milton.core.liquify.LiquifySession
 import app.goodboy13.milton.core.viewport.Viewport
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlin.math.roundToInt
 
 /**
@@ -150,9 +151,9 @@ fun LiquifyOverlay(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 24.dp)
                 .shadow(16.dp, RoundedCornerShape(24.dp))
-                .border(1.dp, Color(0x35FFFFFF), RoundedCornerShape(24.dp)),
+                .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(24.dp)),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xF2181A1F),
+            color = MiltonUiTokens.SurfaceDock,
             tonalElevation = 8.dp
         ) {
             Row(
@@ -228,7 +229,7 @@ fun LiquifyOverlay(
                     modifier = Modifier.size(36.dp)
                 ) {
                     MeshGridIcon(
-                        tint = if (session.showMeshGrid) Color(0xFF00E5FF) else Color(0x77FFFFFF),
+                        tint = if (session.showMeshGrid) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -241,7 +242,7 @@ fun LiquifyOverlay(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Reset Mesh",
-                        tint = Color(0xAAFFFFFF),
+                        tint = MiltonUiTokens.TextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -252,13 +253,13 @@ fun LiquifyOverlay(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0x33EF5350))
-                        .border(1.dp, Color(0x66EF5350), CircleShape)
+                        .background(MiltonUiTokens.AccentDestructiveContainer)
+                        .border(1.dp, MiltonUiTokens.AccentDestructive.copy(alpha = 0.6f), CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Cancel Liquify",
-                        tint = Color(0xFFFF8A80),
+                        tint = MiltonUiTokens.AccentDestructive,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -269,8 +270,8 @@ fun LiquifyOverlay(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF2E7D32))
-                        .border(1.dp, Color(0xFF81C784), CircleShape)
+                        .background(MiltonUiTokens.AccentSuccessContainer)
+                        .border(1.dp, MiltonUiTokens.AccentSuccess, CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
@@ -293,14 +294,14 @@ private fun LiquifyModeButton(
     Surface(
         modifier = Modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .clickable { onClick() },
-        color = if (isSelected) Color(0xFF3949AB) else Color.Transparent,
-        shape = RoundedCornerShape(8.dp),
-        border = if (isSelected) androidx.compose.foundation.BorderStroke(1.2.dp, Color(0xFF90CAF9)) else null
+        color = if (isSelected) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent,
+        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
+        border = if (isSelected) androidx.compose.foundation.BorderStroke(1.2.dp, MiltonUiTokens.AccentPrimary) else null
     ) {
         Box(contentAlignment = Alignment.Center) {
-            val tint = if (isSelected) Color.White else Color(0x88FFFFFF)
+            val tint = if (isSelected) Color.White else MiltonUiTokens.TextMuted
             when (mode) {
                 LiquifyMode.PUSH -> PushIcon(tint = tint, modifier = Modifier.size(20.dp))
                 LiquifyMode.BLOAT -> BloatIcon(tint = tint, modifier = Modifier.size(20.dp))
@@ -329,12 +330,12 @@ private fun LiquifyValueScrubber(
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF22262E))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .background(MiltonUiTokens.SurfaceControl)
             .border(
                 1.dp,
-                if (isDragging) Color(0xFF64B5F6) else Color(0x35FFFFFF),
-                RoundedCornerShape(8.dp)
+                if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
             .pointerInput(Unit) {
                 awaitEachGesture {

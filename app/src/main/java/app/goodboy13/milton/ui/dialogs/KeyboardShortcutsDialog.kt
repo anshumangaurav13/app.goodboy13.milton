@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 
 data class ShortcutItem(
     val keys: List<String>,
@@ -51,7 +52,7 @@ fun KeyboardShortcutsDialog(
     val categories = listOf(
         ShortcutCategory(
             title = "1. Spring-Loaded Modifiers (Held Key + Stylus Drag)",
-            color = Color(0xFF81D4FA),
+            color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
                 ShortcutItem(listOf("Space", "+", "Stylus Drag"), "Pan / Hand tool"),
                 ShortcutItem(listOf("Ctrl", "+", "Space", "+", "Stylus Drag"), "Scrubby Zoom (Drag Right/Up in, Left/Down out)"),
@@ -62,7 +63,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "2. Viewport Resets & Quick Toggles",
-            color = Color(0xFFA5D6A7),
+            color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
                 ShortcutItem(listOf("M"), "Horizontal Canvas Flip toggle"),
                 ShortcutItem(listOf("Ctrl", "+", "0"), "Reset Canvas View (Toggle 50% / 100% Zoom, center view)"),
@@ -72,7 +73,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "3. Tool Switching & Cycling",
-            color = Color(0xFFFFCC80),
+            color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
                 ShortcutItem(listOf("B"), "Paintbrush tool"),
                 ShortcutItem(listOf("P"), "Cycle between Pen and Pencil"),
@@ -83,7 +84,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "4. Brush Parameters & Color",
-            color = Color(0xFFCE93D8),
+            color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
                 ShortcutItem(listOf("[", "]"), "Decrease / Increase brush size in stepped increments"),
                 ShortcutItem(listOf("1", "–", "0"), "Set brush opacity in 10% steps (1 = 10%, 5 = 50%, 0 = 100%)"),
@@ -93,7 +94,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "5. Document & History",
-            color = Color(0xFF90CAF9),
+            color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
                 ShortcutItem(listOf("Ctrl", "+", "Z"), "Undo last stroke or action"),
                 ShortcutItem(listOf("Ctrl", "+", "Shift", "+", "Z"), "Redo stroke or action (or Ctrl + Y)"),
@@ -102,7 +103,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "6. Layer Controls",
-            color = Color(0xFFFFAB91),
+            color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
                 ShortcutItem(listOf("Ctrl", "+", "Shift", "+", "N"), "Add new layer above active"),
                 ShortcutItem(listOf("Delete", "or", "Ctrl", "+", "Delete"), "Clear active layer content"),
@@ -112,7 +113,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "7. Interface",
-            color = Color(0xFF80CBC4),
+            color = MiltonUiTokens.AccentPrimarySoft,
             items = listOf(
                 ShortcutItem(listOf("Tab"), "Toggle Zen / Fullscreen mode (hide/show rails and bars)")
             )
@@ -128,9 +129,9 @@ fun KeyboardShortcutsDialog(
                 .widthIn(min = 400.dp, max = 680.dp)
                 .heightIn(max = 620.dp)
                 .padding(16.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = Color(0xF216181D),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x35FFFFFF)),
+            shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog),
+            color = MiltonUiTokens.SurfaceDialog,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
             shadowElevation = 24.dp
         ) {
             Column(
@@ -150,12 +151,12 @@ fun KeyboardShortcutsDialog(
                         Icon(
                             imageVector = Icons.Default.Keyboard,
                             contentDescription = null,
-                            tint = Color(0xFF80CBC4),
+                            tint = MiltonUiTokens.AccentPrimary,
                             modifier = Modifier.size(24.dp)
                         )
                         Text(
                             text = "Keyboard Shortcuts",
-                            color = Color.White,
+                            color = MiltonUiTokens.TextPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -168,14 +169,14 @@ fun KeyboardShortcutsDialog(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = Color(0xAAFFFFFF),
+                            tint = MiltonUiTokens.TextSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
                 HorizontalDivider(
-                    color = Color(0x22FFFFFF),
+                    color = MiltonUiTokens.DividerSubtle,
                     thickness = 1.dp,
                     modifier = Modifier.padding(vertical = 12.dp)
                 )

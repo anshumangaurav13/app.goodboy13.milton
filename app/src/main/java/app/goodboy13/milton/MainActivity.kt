@@ -351,6 +351,11 @@ class MainActivity : ComponentActivity() {
                             canvasView.clearLayer(id)
                             viewModel.markUnsavedChanges()
                         },
+                        onRenameLayer = { id, newName ->
+                            layerManager.renameLayer(id, newName)
+                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            viewModel.markUnsavedChanges()
+                        },
                         onToggleLayerVisibility = { id, isVis ->
                             layerManager.setLayerVisibility(id, isVis)
                             viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
@@ -415,12 +420,12 @@ class MainActivity : ComponentActivity() {
                         AlertDialog(
                             onDismissRequest = { viewModel.setShowNewProjectDialog(false) },
                             title = {
-                                Text("Start New Project?", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Start New Project?", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
                             },
                             text = {
                                 Text(
                                     "Do you want to save the current artwork before starting a new project, or discard changes?",
-                                    color = Color(0xDDFFFFFF)
+                                    color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextSecondary
                                 )
                             },
                             confirmButton = {
@@ -434,7 +439,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ) {
-                                    Text("Save & New", color = Color(0xFF64B5F6), fontWeight = FontWeight.Bold)
+                                    Text("Save & New", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentPrimary, fontWeight = FontWeight.Bold)
                                 }
                             },
                             dismissButton = {
@@ -442,7 +447,7 @@ class MainActivity : ComponentActivity() {
                                     TextButton(
                                         onClick = { viewModel.setShowNewProjectDialog(false) }
                                     ) {
-                                        Text("Cancel", color = Color(0x99FFFFFF))
+                                        Text("Cancel", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextMuted)
                                     }
                                     TextButton(
                                         onClick = {
@@ -452,12 +457,12 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     ) {
-                                        Text("Discard & New", color = Color(0xFFFF5252))
+                                        Text("Discard & New", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentDestructive)
                                     }
                                 }
                             },
-                            containerColor = Color(0xFF22262E),
-                            shape = RoundedCornerShape(16.dp)
+                            containerColor = app.goodboy13.milton.ui.theme.MiltonUiTokens.SurfaceDialog,
+                            shape = RoundedCornerShape(app.goodboy13.milton.ui.theme.MiltonUiTokens.RadiusDialog)
                         )
                     }
 
@@ -466,12 +471,12 @@ class MainActivity : ComponentActivity() {
                         AlertDialog(
                             onDismissRequest = { viewModel.setShowLoadProjectConfirmationDialog(false) },
                             title = {
-                                Text("Open Project?", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Open Project?", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
                             },
                             text = {
                                 Text(
                                     "Do you want to save the current artwork before opening '$pendingTitle', or discard changes?",
-                                    color = Color(0xDDFFFFFF)
+                                    color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextSecondary
                                 )
                             },
                             confirmButton = {
@@ -488,7 +493,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ) {
-                                    Text("Save & Open", color = Color(0xFF64B5F6), fontWeight = FontWeight.Bold)
+                                    Text("Save & Open", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentPrimary, fontWeight = FontWeight.Bold)
                                 }
                             },
                             dismissButton = {
@@ -496,7 +501,7 @@ class MainActivity : ComponentActivity() {
                                     TextButton(
                                         onClick = { viewModel.setShowLoadProjectConfirmationDialog(false) }
                                     ) {
-                                        Text("Cancel", color = Color(0x99FFFFFF))
+                                        Text("Cancel", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextMuted)
                                     }
                                     TextButton(
                                         onClick = {
@@ -509,12 +514,12 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     ) {
-                                        Text("Discard & Open", color = Color(0xFFFF5252))
+                                        Text("Discard & Open", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentDestructive)
                                     }
                                 }
                             },
-                            containerColor = Color(0xFF22262E),
-                            shape = RoundedCornerShape(16.dp)
+                            containerColor = app.goodboy13.milton.ui.theme.MiltonUiTokens.SurfaceDialog,
+                            shape = RoundedCornerShape(app.goodboy13.milton.ui.theme.MiltonUiTokens.RadiusDialog)
                         )
                     }
                 }

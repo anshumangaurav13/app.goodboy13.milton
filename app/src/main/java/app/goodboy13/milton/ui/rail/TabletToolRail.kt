@@ -1,5 +1,6 @@
 package app.goodboy13.milton.ui.rail
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,11 +30,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -43,14 +43,16 @@ import app.goodboy13.milton.ui.components.EraserIcon
 import app.goodboy13.milton.ui.components.LassoIcon
 import app.goodboy13.milton.ui.components.LiquifyIcon
 import app.goodboy13.milton.ui.components.PaintbrushIcon
-import app.goodboy13.milton.ui.components.SmudgeIcon
 import app.goodboy13.milton.ui.components.PenIcon
 import app.goodboy13.milton.ui.components.PencilIcon
+import app.goodboy13.milton.ui.theme.DockedCorner
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
+import app.goodboy13.milton.ui.theme.dockedEdgeBorder
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Left-docked vertical rail: Attached directly to left edge, flat on left and rounded on right.
+ * Left-docked vertical rail: attached directly to left edge, flat on left and rounded on right.
  */
 @Composable
 fun TabletToolRail(
@@ -64,102 +66,54 @@ fun TabletToolRail(
     colorRgb: Int,
     onOpenColorPicker: () -> Unit
 ) {
-    val railShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+    val railShape = RoundedCornerShape(
+        topStart = 0.dp,
+        bottomStart = 0.dp,
+        topEnd = 16.dp,
+        bottomEnd = 16.dp
+    )
     Surface(
         modifier = Modifier
             .width(56.dp)
             .shadow(elevation = 12.dp, shape = railShape)
             .clip(railShape)
-            .drawBehind {
-                val sw = 1.dp.toPx()
-                val r = 16.dp.toPx()
-                val w = this.size.width
-                val h = this.size.height
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(0f, sw / 2f)
-                    lineTo(w - r, sw / 2f)
-                    arcTo(
-                        rect = androidx.compose.ui.geometry.Rect(
-                            w - 2f * r + sw / 2f,
-                            sw / 2f,
-                            w - sw / 2f,
-                            2f * r - sw / 2f
-                        ),
-                        startAngleDegrees = 270f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false
-                    )
-                    lineTo(w - sw / 2f, h - r)
-                    arcTo(
-                        rect = androidx.compose.ui.geometry.Rect(
-                            w - 2f * r + sw / 2f,
-                            h - 2f * r + sw / 2f,
-                            w - sw / 2f,
-                            h - sw / 2f
-                        ),
-                        startAngleDegrees = 0f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false
-                    )
-                    lineTo(0f, h - sw / 2f)
-                }
-                drawPath(
-                    path = path,
-                    color = Color(0x35FFFFFF),
-                    style = Stroke(width = sw)
-                )
-            },
-        color = Color(0xF2181A1F),
+            .dockedEdgeBorder(DockedCorner.LEFT_CENTER, radius = 16.dp),
+        color = MiltonUiTokens.SurfaceDock,
         shape = railShape,
         tonalElevation = 6.dp
     ) {
         Column(
-            modifier = Modifier
-                .padding(vertical = 10.dp, horizontal = 5.dp),
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            // Core Tools: Unified Graphite Drawing Engine, Eraser, Lasso, Liquify
-            ToolButton(
-                brushType = BrushType.PENCIL,
-                isSelected = activeBrush == BrushType.PENCIL,
-                onSelect = { onSelectBrush(BrushType.PENCIL) },
-                onOpenMenu = onOpenToolParameters
-            )
-
-            ToolButton(
-                brushType = BrushType.ERASER,
-                isSelected = activeBrush == BrushType.ERASER,
-                onSelect = { onSelectBrush(BrushType.ERASER) },
-                onOpenMenu = onOpenToolParameters
-            )
-            ToolButton(
-                brushType = BrushType.LASSO,
-                isSelected = activeBrush == BrushType.LASSO,
-                onSelect = { onSelectBrush(BrushType.LASSO) },
-                onOpenMenu = onOpenToolParameters
-            )
-            ToolButton(
-                brushType = BrushType.LIQUIFY,
-                isSelected = activeBrush == BrushType.LIQUIFY,
-                onSelect = { onSelectBrush(BrushType.LIQUIFY) },
-                onOpenMenu = onOpenToolParameters
-            )
+            // Core Tools exposed on the rail
+            listOf(
+                BrushType.PENCIL,
+                BrushType.ERASER,
+                BrushType.LASSO,
+                BrushType.LIQUIFY
+            ).forEach { tool ->
+                ToolButton(
+                    brushType = tool,
+                    isSelected = activeBrush == tool,
+                    onSelect = { onSelectBrush(tool) },
+                    onOpenMenu = onOpenToolParameters
+                )
+            }
 
             HorizontalDivider(
-                color = Color(0x28FFFFFF),
+                color = MiltonUiTokens.DividerSubtle,
                 thickness = 1.dp,
                 modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
             )
 
-            // Quick Rail Size Drag Scrubber (1px..500px)
             QuickRailSizeScrubber(
                 size = size,
                 onSizeChange = onSizeChange,
                 onOpenMenu = onOpenToolParameters
             )
 
-            // Quick Rail Opacity Drag Scrubber (1%..100%)
             QuickRailOpacityScrubber(
                 opacity = opacity,
                 onOpacityChange = onOpacityChange,
@@ -167,7 +121,7 @@ fun TabletToolRail(
             )
 
             HorizontalDivider(
-                color = Color(0x28FFFFFF),
+                color = MiltonUiTokens.DividerSubtle,
                 thickness = 1.dp,
                 modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
             )
@@ -195,7 +149,7 @@ private fun ToolButton(
     Surface(
         modifier = Modifier
             .size(42.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
             .pointerInput(brushType, isSelected) {
                 detectTapGestures(
                     onTap = {
@@ -211,12 +165,12 @@ private fun ToolButton(
                     }
                 )
             },
-        color = if (isSelected) Color(0xFF3949AB) else Color.Transparent,
-        shape = RoundedCornerShape(10.dp),
-        border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF90CAF9)) else null
+        color = if (isSelected) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent,
+        shape = RoundedCornerShape(MiltonUiTokens.RadiusCard),
+        border = if (isSelected) BorderStroke(1.25.dp, MiltonUiTokens.AccentPrimary) else null
     ) {
         Box(contentAlignment = Alignment.Center) {
-            val tint = if (isSelected) Color.White else Color(0x88FFFFFF)
+            val tint = if (isSelected) Color.White else MiltonUiTokens.TextMuted
             when (brushType) {
                 BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(22.dp))
                 BrushType.PENCIL -> PencilIcon(tint = tint, modifier = Modifier.size(22.dp))
@@ -225,14 +179,24 @@ private fun ToolButton(
                 BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(22.dp))
                 BrushType.LIQUIFY -> LiquifyIcon(tint = tint, modifier = Modifier.size(22.dp))
             }
+
+            // Subtle corner dot signaling "tap again to open tool parameters"
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp)
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(MiltonUiTokens.AccentPrimarySoft)
+                )
+            }
         }
     }
 }
 
 /**
- * Compact Size Scrubber on the Rail:
- * Dragging up / right increases size up to 500px, dragging down / left decreases.
- * Tapping opens the tool parameters menu.
+ * Compact Size Scrubber on the Rail with density-independent live readout badge.
  */
 @Composable
 private fun QuickRailSizeScrubber(
@@ -243,17 +207,19 @@ private fun QuickRailSizeScrubber(
     var isDragging by remember { mutableStateOf(false) }
     val currentSizeState = rememberUpdatedState(size)
     val onSizeChangeState = rememberUpdatedState(onSizeChange)
+    val density = LocalDensity.current
+    val badgeOffsetXPx = with(density) { 64.dp.roundToPx() }
 
     Box(
         modifier = Modifier
             .width(46.dp)
             .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF22262E))
+            .clip(RoundedCornerShape(10.dp))
+            .background(MiltonUiTokens.SurfaceControl)
             .border(
                 1.dp,
-                if (isDragging) Color(0xFF64B5F6) else Color(0x35FFFFFF),
-                RoundedCornerShape(12.dp)
+                if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                RoundedCornerShape(10.dp)
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -272,13 +238,12 @@ private fun QuickRailSizeScrubber(
                             val curX = change.position.x
                             val curY = change.position.y
                             val dx = curX - lastX
-                            val dy = -(curY - lastY) // up is positive
+                            val dy = -(curY - lastY)
                             lastX = curX
                             lastY = curY
                             val delta = dx + dy
                             totalMoved += kotlin.math.abs(dx) + kotlin.math.abs(dy)
 
-                            // Non-linear proportional sensitivity: sensitive & precise at small sizes, accelerating at large sizes
                             val factor = (0.02f + 0.007f * accumulatedSize).coerceIn(0.02f, 7.0f)
                             accumulatedSize = (accumulatedSize + delta * factor).coerceIn(1f, 1000f)
                             onSizeChangeState.value(accumulatedSize)
@@ -303,42 +268,28 @@ private fun QuickRailSizeScrubber(
                 modifier = Modifier
                     .size(indicatorRadius * 2f)
                     .clip(CircleShape)
-                    .background(Color(0xFF64B5F6))
+                    .background(MiltonUiTokens.AccentPrimary)
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "${size.roundToInt()}",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = MiltonUiTokens.TextPrimary
             )
         }
 
         if (isDragging) {
-            Surface(
-                modifier = Modifier
-                    .offset { IntOffset(x = 110, y = 0) }
-                    .shadow(12.dp, RoundedCornerShape(8.dp)),
-                color = Color(0xF5181A1F),
-                shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF64B5F6))
-            ) {
-                Text(
-                    text = String.format(Locale.US, "Size: %.1f px", size),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
+            RailScrubberBadge(
+                text = String.format(Locale.US, "Size: %.1f px", size),
+                offsetXPx = badgeOffsetXPx
+            )
         }
     }
 }
 
 /**
- * Compact Opacity Scrubber on the Rail:
- * Dragging up / right increases opacity up to 100%, dragging down / left decreases.
- * Tapping opens the tool parameters menu.
+ * Compact Opacity Scrubber on the Rail with density-independent live readout badge.
  */
 @Composable
 private fun QuickRailOpacityScrubber(
@@ -349,17 +300,19 @@ private fun QuickRailOpacityScrubber(
     var isDragging by remember { mutableStateOf(false) }
     val currentOpacityState = rememberUpdatedState(opacity)
     val onOpacityChangeState = rememberUpdatedState(onOpacityChange)
+    val density = LocalDensity.current
+    val badgeOffsetXPx = with(density) { 64.dp.roundToPx() }
 
     Box(
         modifier = Modifier
             .width(46.dp)
             .height(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF22262E))
+            .clip(RoundedCornerShape(10.dp))
+            .background(MiltonUiTokens.SurfaceControl)
             .border(
                 1.dp,
-                if (isDragging) Color(0xFFFFB74D) else Color(0x35FFFFFF),
-                RoundedCornerShape(12.dp)
+                if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                RoundedCornerShape(10.dp)
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -378,13 +331,12 @@ private fun QuickRailOpacityScrubber(
                             val curX = change.position.x
                             val curY = change.position.y
                             val dx = curX - lastX
-                            val dy = -(curY - lastY) // up is positive
+                            val dy = -(curY - lastY)
                             lastX = curX
                             lastY = curY
                             val delta = dx + dy
                             totalMoved += kotlin.math.abs(dx) + kotlin.math.abs(dy)
 
-                            // ~300px drag sweeps 0% to 100%
                             val factor = 0.0035f
                             accumulatedOpacity = (accumulatedOpacity + delta * factor).coerceIn(0.01f, 1.0f)
                             onOpacityChangeState.value(accumulatedOpacity)
@@ -405,26 +357,37 @@ private fun QuickRailOpacityScrubber(
             text = "$pct%",
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFFFFB74D)
+            color = if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary
         )
 
         if (isDragging) {
-            Surface(
-                modifier = Modifier
-                    .offset { IntOffset(x = 110, y = 0) }
-                    .shadow(12.dp, RoundedCornerShape(8.dp)),
-                color = Color(0xF5181A1F),
-                shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB74D))
-            ) {
-                Text(
-                    text = "Opacity: $pct%",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
+            RailScrubberBadge(
+                text = "Opacity: $pct%",
+                offsetXPx = badgeOffsetXPx
+            )
         }
+    }
+}
+
+@Composable
+private fun RailScrubberBadge(
+    text: String,
+    offsetXPx: Int
+) {
+    Surface(
+        modifier = Modifier
+            .offset { IntOffset(x = offsetXPx, y = 0) }
+            .shadow(12.dp, RoundedCornerShape(MiltonUiTokens.RadiusControl)),
+        color = MiltonUiTokens.SurfacePopover,
+        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
+        border = BorderStroke(1.dp, MiltonUiTokens.AccentPrimary)
+    ) {
+        Text(
+            text = text,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = MiltonUiTokens.TextPrimary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 }

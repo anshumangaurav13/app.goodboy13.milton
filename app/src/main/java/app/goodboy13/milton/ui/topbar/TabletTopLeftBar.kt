@@ -1,5 +1,6 @@
 package app.goodboy13.milton.ui.topbar
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,15 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -69,6 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import app.goodboy13.milton.core.storage.SavedProjectSummary
+import app.goodboy13.milton.ui.theme.DockedCorner
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
+import app.goodboy13.milton.ui.theme.dockedEdgeBorder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -80,10 +83,7 @@ internal enum class LeftBarSubmenu {
 }
 
 /**
- * Top left header bar: Docked to top-left edge, flush with corner.
- * Contains:
- * 1. Compact sandwich menu with flyout submenus: New Project, Save Project, Saved Projects >, Export >, Import .milton, and RAM/Disk footer.
- * 2. In-place titlebar editable by holding (long press), but NOT merely tapping.
+ * Top-left docked header bar containing document menu and discoverable in-place title editor.
  */
 @Composable
 fun TabletTopLeftBar(
@@ -106,15 +106,21 @@ fun TabletTopLeftBar(
     onAddReferenceImage: () -> Unit = {},
     onClearReferenceImages: () -> Unit = {},
     onShowKeyboardShortcuts: () -> Unit = {},
-    onOpenTelemetry: () -> Unit = {},
     onIsEditingTitleChange: (Boolean) -> Unit = {}
 ) {
-    val barShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 0.dp, bottomEnd = 14.dp)
+    val barShape = RoundedCornerShape(
+        topStart = 0.dp,
+        topEnd = 0.dp,
+        bottomStart = 0.dp,
+        bottomEnd = MiltonUiTokens.RadiusDock
+    )
     var isMenuExpanded by remember { mutableStateOf(false) }
     var activeSubmenu by remember { mutableStateOf(LeftBarSubmenu.NONE) }
     var isEditingTitle by remember { mutableStateOf(false) }
     var tempTitle by remember(documentTitle) { mutableStateOf(documentTitle) }
     val focusRequester = remember { FocusRequester() }
+    val density = LocalDensity.current
+    val popupOffsetYPx = with(density) { 46.dp.roundToPx() }
 
     LaunchedEffect(isEditingTitle) {
         onIsEditingTitleChange(isEditingTitle)
@@ -124,35 +130,9 @@ fun TabletTopLeftBar(
         modifier = Modifier
             .shadow(elevation = 10.dp, shape = barShape)
             .clip(barShape)
-            .drawBehind {
-                val sw = 1.dp.toPx()
-                val r = 14.dp.toPx()
-                val w = size.width
-                val h = size.height
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w - sw / 2f, 0f)
-                    lineTo(w - sw / 2f, h - r)
-                    arcTo(
-                        rect = androidx.compose.ui.geometry.Rect(
-                            w - 2f * r + sw / 2f,
-                            h - 2f * r + sw / 2f,
-                            w - sw / 2f,
-                            h - sw / 2f
-                        ),
-                        startAngleDegrees = 0f,
-                        sweepAngleDegrees = 90f,
-                        forceMoveTo = false
-                    )
-                    lineTo(0f, h - sw / 2f)
-                }
-                drawPath(
-                    path = path,
-                    color = Color(0x35FFFFFF),
-                    style = Stroke(width = sw)
-                )
-            },
+            .dockedEdgeBorder(DockedCorner.TOP_LEFT),
         shape = barShape,
-        color = Color(0xF0181A1F),
+        color = MiltonUiTokens.SurfaceDock,
         tonalElevation = 6.dp
     ) {
         Row(
@@ -160,7 +140,7 @@ fun TabletTopLeftBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Sandwich menu button
+            // Document Menu Trigger
             Box {
                 IconButton(
                     onClick = {
@@ -170,12 +150,12 @@ fun TabletTopLeftBar(
                             onMenuOpened()
                         }
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Menu,
-                        contentDescription = "Menu",
-                        tint = Color.White,
+                        contentDescription = "Document Menu",
+                        tint = MiltonUiTokens.TextPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -183,7 +163,7 @@ fun TabletTopLeftBar(
                 if (isMenuExpanded) {
                     Popup(
                         alignment = Alignment.TopStart,
-                        offset = IntOffset(x = 0, y = 110),
+                        offset = IntOffset(x = 0, y = popupOffsetYPx),
                         onDismissRequest = {
                             isMenuExpanded = false
                             activeSubmenu = LeftBarSubmenu.NONE
@@ -193,22 +173,18 @@ fun TabletTopLeftBar(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            // Primary Compact Menu
                             Surface(
                                 modifier = Modifier
-                                    .width(185.dp)
-                                    .shadow(elevation = 16.dp, shape = RoundedCornerShape(12.dp)),
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xF7181A1F),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x35FFFFFF))
+                                    .width(204.dp)
+                                    .shadow(elevation = 16.dp, shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)),
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
+                                color = MiltonUiTokens.SurfacePopover,
+                                border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 4.dp)
-                                ) {
-                                    // 1. New Project
+                                Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                     CompactMenuItem(
                                         icon = Icons.Default.Add,
-                                        iconTint = Color(0xFF81C784),
+                                        iconTint = MiltonUiTokens.TextSecondary,
                                         text = "New Project",
                                         onClick = {
                                             isMenuExpanded = false
@@ -217,10 +193,9 @@ fun TabletTopLeftBar(
                                         }
                                     )
 
-                                    // 2. Save Project
                                     CompactMenuItem(
                                         icon = Icons.Default.Save,
-                                        iconTint = Color(0xFF64B5F6),
+                                        iconTint = MiltonUiTokens.TextSecondary,
                                         text = "Save Project",
                                         onClick = {
                                             isMenuExpanded = false
@@ -229,10 +204,9 @@ fun TabletTopLeftBar(
                                         }
                                     )
 
-                                    // 3. Saved Projects flyout
                                     CompactMenuItem(
                                         icon = Icons.Default.Folder,
-                                        iconTint = Color(0xFFFFCA28),
+                                        iconTint = if (activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
                                         text = "Saved Projects",
                                         hasSubmenu = true,
                                         isSubmenuOpen = activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS,
@@ -247,15 +221,14 @@ fun TabletTopLeftBar(
                                     )
 
                                     HorizontalDivider(
-                                        color = Color(0x22FFFFFF),
+                                        color = MiltonUiTokens.DividerSubtle,
                                         thickness = 1.dp,
-                                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 6.dp)
+                                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 8.dp)
                                     )
 
-                                    // 4. Export flyout
                                     CompactMenuItem(
                                         icon = Icons.Default.Share,
-                                        iconTint = Color(0xFFFFB74D),
+                                        iconTint = if (activeSubmenu == LeftBarSubmenu.EXPORT) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
                                         text = "Export",
                                         hasSubmenu = true,
                                         isSubmenuOpen = activeSubmenu == LeftBarSubmenu.EXPORT,
@@ -268,10 +241,9 @@ fun TabletTopLeftBar(
                                         }
                                     )
 
-                                    // 5. Import .milton
                                     CompactMenuItem(
                                         icon = Icons.Default.FolderOpen,
-                                        iconTint = Color(0xFF4FC3F7),
+                                        iconTint = MiltonUiTokens.TextSecondary,
                                         text = "Import .milton",
                                         onClick = {
                                             isMenuExpanded = false
@@ -281,15 +253,14 @@ fun TabletTopLeftBar(
                                     )
 
                                     HorizontalDivider(
-                                        color = Color(0x22FFFFFF),
+                                        color = MiltonUiTokens.DividerSubtle,
                                         thickness = 1.dp,
-                                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 6.dp)
+                                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 8.dp)
                                     )
 
-                                    // 6. Add Reference Image
                                     CompactMenuItem(
                                         icon = Icons.Default.AddPhotoAlternate,
-                                        iconTint = Color(0xFF64B5F6),
+                                        iconTint = MiltonUiTokens.TextSecondary,
                                         text = "Add Reference",
                                         onClick = {
                                             isMenuExpanded = false
@@ -299,10 +270,9 @@ fun TabletTopLeftBar(
                                     )
 
                                     if (hasReferenceImages) {
-                                        // 7. Clear Reference Images
                                         CompactMenuItem(
                                             icon = Icons.Default.DeleteOutline,
-                                            iconTint = Color(0xFFFF8A80),
+                                            iconTint = MiltonUiTokens.AccentDestructive,
                                             text = "Clear References",
                                             onClick = {
                                                 isMenuExpanded = false
@@ -312,10 +282,9 @@ fun TabletTopLeftBar(
                                         )
                                     }
 
-                                    // 8. Keyboard Shortcuts
                                     CompactMenuItem(
                                         icon = Icons.Default.Keyboard,
-                                        iconTint = Color(0xFF80CBC4),
+                                        iconTint = MiltonUiTokens.TextSecondary,
                                         text = "Keyboard Shortcuts",
                                         onClick = {
                                             isMenuExpanded = false
@@ -324,15 +293,12 @@ fun TabletTopLeftBar(
                                         }
                                     )
 
-
-
                                     HorizontalDivider(
-                                        color = Color(0x22FFFFFF),
+                                        color = MiltonUiTokens.DividerSubtle,
                                         thickness = 1.dp,
-                                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 6.dp)
+                                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 8.dp)
                                     )
 
-                                    // 9. Metrics Footer (RAM & Disk)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -343,34 +309,33 @@ fun TabletTopLeftBar(
                                         Text(
                                             text = "RAM: ${appRamUsageMb} MB",
                                             fontSize = 10.sp,
-                                            color = Color(0x99FFFFFF),
+                                            color = MiltonUiTokens.TextMuted,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Text(
                                             text = "Disk: $currentProjectDiskSize",
                                             fontSize = 10.sp,
-                                            color = Color(0x99FFFFFF),
+                                            color = MiltonUiTokens.TextMuted,
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
                             }
 
-                            // Secondary Flyout Submenus
                             when (activeSubmenu) {
                                 LeftBarSubmenu.EXPORT -> {
                                     Surface(
                                         modifier = Modifier
-                                            .width(160.dp)
-                                            .shadow(elevation = 16.dp, shape = RoundedCornerShape(12.dp)),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xF7181A1F),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x35FFFFFF))
+                                            .width(168.dp)
+                                            .shadow(elevation = 16.dp, shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)),
+                                        shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
+                                        color = MiltonUiTokens.SurfacePopover,
+                                        border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault)
                                     ) {
                                         Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                             CompactMenuItem(
                                                 icon = Icons.Default.Image,
-                                                iconTint = Color(0xFF81C784),
+                                                iconTint = MiltonUiTokens.TextSecondary,
                                                 text = "PNG Image",
                                                 onClick = {
                                                     isMenuExpanded = false
@@ -380,7 +345,7 @@ fun TabletTopLeftBar(
                                             )
                                             CompactMenuItem(
                                                 icon = Icons.Default.Photo,
-                                                iconTint = Color(0xFFFFB74D),
+                                                iconTint = MiltonUiTokens.TextSecondary,
                                                 text = "JPG Image",
                                                 onClick = {
                                                     isMenuExpanded = false
@@ -390,7 +355,7 @@ fun TabletTopLeftBar(
                                             )
                                             CompactMenuItem(
                                                 icon = Icons.Default.UploadFile,
-                                                iconTint = Color(0xFFBA68C8),
+                                                iconTint = MiltonUiTokens.TextSecondary,
                                                 text = ".milton Project",
                                                 onClick = {
                                                     isMenuExpanded = false
@@ -404,14 +369,13 @@ fun TabletTopLeftBar(
                                 LeftBarSubmenu.SAVED_PROJECTS -> {
                                     Surface(
                                         modifier = Modifier
-                                            .width(260.dp)
-                                            .shadow(elevation = 16.dp, shape = RoundedCornerShape(12.dp)),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xF7181A1F),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x35FFFFFF))
+                                            .width(268.dp)
+                                            .shadow(elevation = 16.dp, shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)),
+                                        shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
+                                        color = MiltonUiTokens.SurfacePopover,
+                                        border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault)
                                     ) {
                                         Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                                            // Header with Total Size on Disk
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -423,34 +387,34 @@ fun TabletTopLeftBar(
                                                     text = "Saved Projects",
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color.White
+                                                    color = MiltonUiTokens.TextPrimary
                                                 )
                                                 Surface(
                                                     shape = RoundedCornerShape(4.dp),
-                                                    color = Color(0x2864B5F6),
-                                                    border = androidx.compose.foundation.BorderStroke(0.5.dp, Color(0x5564B5F6))
+                                                    color = MiltonUiTokens.AccentPrimary.copy(alpha = 0.16f),
+                                                    border = BorderStroke(0.5.dp, MiltonUiTokens.AccentPrimary.copy(alpha = 0.45f))
                                                 ) {
                                                     Text(
                                                         text = "Total: $totalSavedProjectsSize",
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = Color(0xFF90CAF9),
+                                                        color = MiltonUiTokens.AccentPrimarySoft,
                                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                     )
                                                 }
                                             }
 
                                             HorizontalDivider(
-                                                color = Color(0x22FFFFFF),
+                                                color = MiltonUiTokens.DividerSubtle,
                                                 thickness = 1.dp,
-                                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 6.dp)
+                                                modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp)
                                             )
 
                                             if (savedProjects.isEmpty()) {
                                                 Text(
                                                     text = "No saved projects found",
                                                     fontSize = 11.sp,
-                                                    color = Color(0x77FFFFFF),
+                                                    color = MiltonUiTokens.TextMuted,
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                                 )
                                             } else {
@@ -484,21 +448,24 @@ fun TabletTopLeftBar(
                 }
             }
 
-            // Divider between sandwich menu and title
             Box(
                 modifier = Modifier
                     .width(1.dp)
                     .height(20.dp)
-                    .background(Color(0x35FFFFFF))
+                    .background(MiltonUiTokens.DividerSubtle)
             )
 
-            // Titlebar: in-place editable by HOLDING (long press), NOT merely tapping
+            // Discoverable inline-editable title (tap or long-press)
             if (!isEditingTitle) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                         .pointerInput(documentTitle) {
                             detectTapGestures(
+                                onTap = {
+                                    tempTitle = documentTitle
+                                    isEditingTitle = true
+                                },
                                 onLongPress = {
                                     tempTitle = documentTitle
                                     isEditingTitle = true
@@ -506,16 +473,23 @@ fun TabletTopLeftBar(
                             )
                         }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.CenterStart
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = documentTitle,
-                        color = Color.White,
+                        color = MiltonUiTokens.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 240.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Rename artwork",
+                        tint = MiltonUiTokens.TextMuted,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             } else {
@@ -527,11 +501,11 @@ fun TabletTopLeftBar(
                         value = tempTitle,
                         onValueChange = { tempTitle = it },
                         textStyle = TextStyle(
-                            color = Color.White,
+                            color = MiltonUiTokens.TextPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        cursorBrush = SolidColor(Color(0xFF64B5F6)),
+                        cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = {
@@ -543,7 +517,7 @@ fun TabletTopLeftBar(
                         }),
                         modifier = Modifier
                             .widthIn(min = 100.dp, max = 220.dp)
-                            .background(Color(0x33FFFFFF), RoundedCornerShape(4.dp))
+                            .background(MiltonUiTokens.SurfaceControl, RoundedCornerShape(4.dp))
                             .padding(horizontal = 8.dp, vertical = 5.dp)
                             .focusRequester(focusRequester)
                     )
@@ -552,7 +526,6 @@ fun TabletTopLeftBar(
                         focusRequester.requestFocus()
                     }
 
-                    // Confirm edit button
                     IconButton(
                         onClick = {
                             val trimmed = tempTitle.trim()
@@ -566,12 +539,11 @@ fun TabletTopLeftBar(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Confirm Title",
-                            tint = Color(0xFF81C784),
+                            tint = MiltonUiTokens.AccentSuccess,
                             modifier = Modifier.size(18.dp)
                         )
                     }
 
-                    // Cancel edit button
                     IconButton(
                         onClick = {
                             tempTitle = documentTitle
@@ -582,7 +554,7 @@ fun TabletTopLeftBar(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Cancel Edit",
-                            tint = Color(0xFFE57373),
+                            tint = MiltonUiTokens.AccentDestructive,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -605,13 +577,12 @@ internal fun CompactMenuItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        color = if (isSubmenuOpen) Color(0x2564B5F6) else Color.Transparent
+        color = if (isSubmenuOpen) MiltonUiTokens.AccentPrimary.copy(alpha = 0.20f) else Color.Transparent
     ) {
         Row(
-            modifier = Modifier
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -621,7 +592,7 @@ internal fun CompactMenuItem(
             )
             Text(
                 text = text,
-                color = Color.White,
+                color = MiltonUiTokens.TextPrimary,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
@@ -630,7 +601,7 @@ internal fun CompactMenuItem(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = if (isSubmenuOpen) Color(0xFF64B5F6) else Color(0x77FFFFFF),
+                    tint = if (isSubmenuOpen) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -660,7 +631,7 @@ internal fun SavedProjectItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onLoad() }
-            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -671,7 +642,7 @@ internal fun SavedProjectItemRow(
                 text = project.title,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = MiltonUiTokens.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -682,30 +653,30 @@ internal fun SavedProjectItemRow(
                 Text(
                     text = dateStr,
                     fontSize = 10.sp,
-                    color = Color(0x88FFFFFF)
+                    color = MiltonUiTokens.TextMuted
                 )
                 Text(
                     text = "•",
                     fontSize = 10.sp,
-                    color = Color(0x55FFFFFF)
+                    color = MiltonUiTokens.TextDisabled
                 )
                 Text(
                     text = sizeStr,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFFFB74D)
+                    color = MiltonUiTokens.AccentPrimarySoft
                 )
             }
         }
 
         IconButton(
             onClick = onDelete,
-            modifier = Modifier.size(28.dp)
+            modifier = Modifier.size(30.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.DeleteOutline,
                 contentDescription = "Delete",
-                tint = Color(0x99FF5252),
+                tint = MiltonUiTokens.AccentDestructive.copy(alpha = 0.85f),
                 modifier = Modifier.size(16.dp)
             )
         }

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.model.PressureCurveDefaults
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.round
@@ -74,9 +75,9 @@ fun CurveInputSlidingSwitch(
         modifier = modifier
             .fillMaxWidth()
             .height(28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF101216))
-            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .background(MiltonUiTokens.SurfaceInset)
+            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .padding(2.dp)
     ) {
         val halfWidth = maxWidth / 2f
@@ -157,9 +158,9 @@ fun BezierCurveGraph(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF161920))
-            .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
+            .background(MiltonUiTokens.SurfaceInset)
+            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
             .padding(8.dp)
     ) {
         Column(
