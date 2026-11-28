@@ -2,6 +2,7 @@ package app.goodboy13.milton.ui.topbar
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -105,6 +107,8 @@ fun TabletTopLeftBar(
     hasReferenceImages: Boolean = false,
     onAddReferenceImage: () -> Unit = {},
     onClearReferenceImages: () -> Unit = {},
+    isStrokePredictionEnabled: Boolean = false,
+    onToggleStrokePrediction: () -> Unit = {},
     onShowKeyboardShortcuts: () -> Unit = {},
     onIsEditingTitleChange: (Boolean) -> Unit = {}
 ) {
@@ -281,6 +285,14 @@ fun TabletTopLeftBar(
                                             }
                                         )
                                     }
+
+                                    CompactMenuItem(
+                                        icon = Icons.Default.Timeline,
+                                        iconTint = if (isStrokePredictionEnabled) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                                        text = "Stroke Prediction",
+                                        toggleValue = isStrokePredictionEnabled,
+                                        onClick = onToggleStrokePrediction
+                                    )
 
                                     CompactMenuItem(
                                         icon = Icons.Default.Keyboard,
@@ -571,6 +583,7 @@ internal fun CompactMenuItem(
     text: String,
     hasSubmenu: Boolean = false,
     isSubmenuOpen: Boolean = false,
+    toggleValue: Boolean? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -597,7 +610,30 @@ internal fun CompactMenuItem(
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
-            if (hasSubmenu) {
+            if (toggleValue != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(
+                            if (toggleValue) MiltonUiTokens.AccentPrimaryContainer
+                            else MiltonUiTokens.SurfaceControl
+                        )
+                        .border(
+                            1.dp,
+                            if (toggleValue) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                            RoundedCornerShape(4.dp)
+                        )
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (toggleValue) "ON" else "OFF",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (toggleValue) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextMuted
+                    )
+                }
+            } else if (hasSubmenu) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,

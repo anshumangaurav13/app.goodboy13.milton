@@ -177,6 +177,15 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
         }
     }
 
+    /**
+     * Reads current StreamLine trailing point, raw stylus nib position, tangent, velocity,
+     * and live tip properties into [outState] (length >= 12) for real-time stroke prediction.
+     */
+    fun getPredictionState(outState: FloatArray): Boolean {
+        if (nativeEnginePtr == 0L || outState.size < 12) return false
+        return MiltonNative.brushGetPredictionState(nativeEnginePtr, outState)
+    }
+
     // ========================================================================
     // Legacy List-based API overloads for tests and compatibility
     // ========================================================================

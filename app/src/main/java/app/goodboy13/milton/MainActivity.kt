@@ -253,7 +253,8 @@ class MainActivity : ComponentActivity() {
                         onSelectGraphitePreset = { viewModel.selectGraphitePreset(it, canvasView) },
                         onSaveCustomPreset = { viewModel.saveCurrentAsPreset(it, canvasView) },
                         onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) },
-                        onToggleEyedropper = { viewModel.toggleEyedropper(canvasView) }
+                        onToggleEyedropper = { viewModel.toggleEyedropper(canvasView) },
+                        onToggleStrokePrediction = { viewModel.toggleStrokePrediction(canvasView) }
                     ),
                     viewport = ViewportActions(
                         onUndo = { canvasView.undo() },

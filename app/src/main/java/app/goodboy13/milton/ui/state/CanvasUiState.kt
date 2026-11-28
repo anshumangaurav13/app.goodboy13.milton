@@ -42,6 +42,7 @@ data class ToolUiState(
     val customPresets: List<app.goodboy13.milton.core.constants.GraphitePreset> = emptyList(),
     val isEraserMode: Boolean = BrushDefaults.getDefaultIsEraser(BrushType.PENCIL),
     val isEyedropperActive: Boolean = false,
+    val isStrokePredictionEnabled: Boolean = false,
     val recentColors: List<Int> = PaletteDefaults.DEFAULT_RECENT_COLORS,
     val eyedropperReticleState: EyedropperReticleState = EyedropperReticleState()
 ) {

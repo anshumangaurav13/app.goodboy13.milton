@@ -1587,6 +1587,29 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushE
 }
 
 #[no_mangle]
+pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushGetPredictionState<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    engine_ptr: jlong,
+    out_state: jni::objects::JFloatArray<'local>,
+) -> jni::sys::jboolean {
+    if engine_ptr == 0 {
+        return jni::sys::JNI_FALSE;
+    }
+    let engine = unsafe { &*(engine_ptr as *const brush::BrushEngine) };
+    let mut state = [0.0f32; 12];
+    if !engine.fill_prediction_state(&mut state) {
+        return jni::sys::JNI_FALSE;
+    }
+    let len = env.get_array_length(&out_state).unwrap_or(0) as usize;
+    if len < 12 {
+        return jni::sys::JNI_FALSE;
+    }
+    let _ = env.set_float_array_region(&out_state, 0, &state);
+    jni::sys::JNI_TRUE
+}
+
+#[no_mangle]
 pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushBinRingDabs<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,

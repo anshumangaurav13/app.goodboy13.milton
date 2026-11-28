@@ -171,6 +171,8 @@ pub struct BrushEngine {
     last_tilt_scale: f32,
     distance_from_last_dab: f32,
     total_arc_length: f32,
+    raw_vel_x: f32,
+    raw_vel_y: f32,
     is_stroke_active: bool,
     current_stroke_id: i64,
     tan_x: f32,
@@ -198,6 +200,8 @@ impl BrushEngine {
             last_tilt_scale: 1.0,
             distance_from_last_dab: 0.0,
             total_arc_length: 0.0,
+            raw_vel_x: 0.0,
+            raw_vel_y: 0.0,
             is_stroke_active: false,
             current_stroke_id: 0,
             tan_x: 0.0,
@@ -312,6 +316,8 @@ impl BrushEngine {
         self.last_flow = eff_flow;
         self.distance_from_last_dab = 0.0;
         self.total_arc_length = 0.0;
+        self.raw_vel_x = 0.0;
+        self.raw_vel_y = 0.0;
 
         let clamped_tilt = tilt.clamp(0.0, 1.0);
         self.last_tilt = clamped_tilt;
@@ -443,6 +449,12 @@ impl BrushEngine {
             let clamped_p = if pressure <= 0.001 { self.last_raw_p } else { pressure.clamp(0.01, 1.0) };
             (world_x, world_y, clamped_p, tilt.clamp(0.0, 1.0))
         };
+
+        let inst_vx = (world_x - self.raw_last_x) / (dt_seconds as f32).max(0.001);
+        let inst_vy = (world_y - self.raw_last_y) / (dt_seconds as f32).max(0.001);
+        let rv_w = (1.0 - (-dt_seconds / 0.025).exp()).clamp(0.15, 1.0) as f32;
+        self.raw_vel_x = self.raw_vel_x + (inst_vx - self.raw_vel_x) * rv_w;
+        self.raw_vel_y = self.raw_vel_y + (inst_vy - self.raw_vel_y) * rv_w;
 
         self.raw_last_x = world_x;
         self.raw_last_y = world_y;
@@ -801,10 +813,33 @@ impl BrushEngine {
 
         self.distance_from_last_dab = 0.0;
         self.total_arc_length = 0.0;
+        self.raw_vel_x = 0.0;
+        self.raw_vel_y = 0.0;
         self.last_event_time_millis = 0;
         self.has_prev_tangent = false;
         self.last_velocity_norm = 0.0;
         dabs_written
+    }
+
+    /// Snapshots current smoothed tail, raw nib position, tangent, velocity, and tip properties
+    /// for real-time stroke prediction. Returns `false` if no stroke is currently active.
+    pub fn fill_prediction_state(&self, out: &mut [f32; 12]) -> bool {
+        if !self.is_stroke_active {
+            return false;
+        }
+        out[0] = self.last_x;
+        out[1] = self.last_y;
+        out[2] = self.raw_last_x;
+        out[3] = self.raw_last_y;
+        out[4] = if self.has_prev_tangent { self.tan_x } else { self.raw_last_x - self.last_x };
+        out[5] = if self.has_prev_tangent { self.tan_y } else { self.raw_last_y - self.last_y };
+        out[6] = self.raw_vel_x;
+        out[7] = self.raw_vel_y;
+        out[8] = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
+        out[9] = self.last_alpha;
+        out[10] = self.last_hardness;
+        out[11] = self.last_flow;
+        true
     }
 
     /// Flushes lazy brush trailing distance when stylus lifts into a linear slice.
@@ -962,6 +997,13 @@ mod tests {
         // Cumulative arc length in slot 11 increases monotonically from first dab to last dab
         assert!(out[11] > 0.0);
         assert!(out[(c2 - 1) * STRIDE_FLOATS + 11] > out[11]);
+
+        // Prediction state reports active smoothed & raw coordinates and positive velocity
+        let mut pred = [0.0f32; 12];
+        assert!(engine.fill_prediction_state(&mut pred));
+        assert!(pred[2] >= pred[0]); // raw_x >= smoothed_x
+        assert!(pred[6] > 0.0);      // positive vx along +X
+        assert!(pred[8] > 0.0);      // positive radius
     }
 
     #[test]

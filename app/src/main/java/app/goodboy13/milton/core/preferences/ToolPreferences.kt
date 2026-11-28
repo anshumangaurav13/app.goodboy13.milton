@@ -19,6 +19,7 @@ object ToolPreferences {
     private const val KEY_ACTIVE_BRUSH_TYPE = "active_brush_type"
     private const val KEY_BRUSH_COLOR = "brush_color"
     private const val KEY_RECENT_COLORS = "recent_colors"
+    private const val KEY_STROKE_PREDICTION = "stroke_prediction_enabled"
 
     // Default values from single source of truth
     val DEFAULT_RECENT_COLORS = PaletteDefaults.DEFAULT_RECENT_COLORS
@@ -369,6 +370,15 @@ object ToolPreferences {
 
     fun loadBrushColor(context: Context, defaultColor: Int = PaletteDefaults.DEFAULT_BRUSH_COLOR): Int {
         return getPrefs(context).getInt(KEY_BRUSH_COLOR, defaultColor)
+    }
+
+    // --- Stroke Prediction ---
+    fun saveStrokePredictionEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_STROKE_PREDICTION, enabled).apply()
+    }
+
+    fun loadStrokePredictionEnabled(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_STROKE_PREDICTION, false)
     }
 
     // --- Recent Colors ---

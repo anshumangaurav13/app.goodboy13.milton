@@ -57,6 +57,8 @@ class GlSceneRenderer {
     private var liveStrokeTexId: Int = 0
     private var liveBaseTexId: Int = 0
     private var liveStateTexId: Int = 0
+    private var predStrokeFboId: Int = 0
+    private var predStrokeTexId: Int = 0
     private var preBelowFboId: Int = 0
     private var preBelowTexId: Int = 0
     private var preActiveFboId: Int = 0
@@ -65,6 +67,11 @@ class GlSceneRenderer {
     private var preAboveTexId: Int = 0
     private var activeLiveStrokeId: Long = Long.MIN_VALUE
     private var liveHasAboveLayers: Boolean = false
+    private var hasPrevPredBounds: Boolean = false
+    private val prevPredBounds = floatArrayOf(0f, 0f, -1f, -1f)
+    private val dirtyUnionBounds = FloatArray(4)
+    private val newPredBounds = FloatArray(4)
+    private val clearPredBounds = FloatArray(4)
     private val tmpWorldVec = FloatArray(4)
     private val tmpClipVec = FloatArray(4)
     private val drawBuffers1 = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
@@ -323,23 +330,28 @@ class GlSceneRenderer {
     }
 
     private fun releaseLiveWetBuffers() {
-        val fbos = intArrayOf(liveStrokeFboId, preBelowFboId, preActiveFboId, preAboveFboId).filter { it != 0 }.toIntArray()
+        val fbos = intArrayOf(liveStrokeFboId, predStrokeFboId, preBelowFboId, preActiveFboId, preAboveFboId).filter { it != 0 }.toIntArray()
         if (fbos.isNotEmpty()) GLES30.glDeleteFramebuffers(fbos.size, fbos, 0)
-        val texs = intArrayOf(liveStrokeTexId, liveBaseTexId, liveStateTexId, preBelowTexId, preActiveTexId, preAboveTexId).filter { it != 0 }.toIntArray()
+        val texs = intArrayOf(liveStrokeTexId, liveBaseTexId, liveStateTexId, predStrokeTexId, preBelowTexId, preActiveTexId, preAboveTexId).filter { it != 0 }.toIntArray()
         if (texs.isNotEmpty()) GLES30.glDeleteTextures(texs.size, texs, 0)
         liveStrokeFboId = 0; liveStrokeTexId = 0; liveBaseTexId = 0; liveStateTexId = 0
+        predStrokeFboId = 0; predStrokeTexId = 0
         preBelowFboId = 0; preBelowTexId = 0
         preActiveFboId = 0; preActiveTexId = 0
         preAboveFboId = 0; preAboveTexId = 0
         liveSurfaceW = 0; liveSurfaceH = 0
+        hasPrevPredBounds = false
     }
 
+    fun hasPendingPredictionClear(): Boolean = hasPrevPredBounds
+
     private fun ensureLiveWetBuffers(width: Int, height: Int) {
-        if (liveSurfaceW == width && liveSurfaceH == height && liveStrokeFboId != 0) return
+        if (liveSurfaceW == width && liveSurfaceH == height && liveStrokeFboId != 0 && predStrokeFboId != 0) return
         releaseLiveWetBuffers()
         liveSurfaceW = width
         liveSurfaceH = height
         createScreenTarget(width, height).also { (f, t) -> liveStrokeFboId = f; liveStrokeTexId = t }
+        createScreenTarget(width, height).also { (f, t) -> predStrokeFboId = f; predStrokeTexId = t }
         val extraTexs = IntArray(2)
         GLES30.glGenTextures(2, extraTexs, 0)
         liveBaseTexId = extraTexs[0]
@@ -431,11 +443,47 @@ class GlSceneRenderer {
         }
     }
 
+    private fun expandScreenBounds(
+        worldX: Float,
+        worldY: Float,
+        worldRadius: Float,
+        mvp: FloatArray,
+        wF: Float,
+        hF: Float,
+        bounds: FloatArray
+    ) {
+        val r = worldRadius + 2f
+        for (c in 0 until 4) {
+            tmpWorldVec[0] = if ((c and 1) == 0) worldX - r else worldX + r
+            tmpWorldVec[1] = if ((c and 2) == 0) worldY - r else worldY + r
+            tmpWorldVec[2] = 0f
+            tmpWorldVec[3] = 1f
+            Matrix.multiplyMV(tmpClipVec, 0, mvp, 0, tmpWorldVec, 0)
+            val invW = if (tmpClipVec[3] != 0f) 1f / tmpClipVec[3] else 1f
+            val px = (tmpClipVec[0] * invW * 0.5f + 0.5f) * wF
+            val py = (tmpClipVec[1] * invW * 0.5f + 0.5f) * hF
+            if (px < bounds[0]) bounds[0] = px
+            if (py < bounds[1]) bounds[1] = py
+            if (px > bounds[2]) bounds[2] = px
+            if (py > bounds[3]) bounds[3] = py
+        }
+    }
+
+    private fun applyScissorForBounds(bounds: FloatArray, padPx: Int, bufW: Int, bufH: Int) {
+        val sx = (floor(bounds[0]).toInt() - padPx).coerceIn(0, bufW)
+        val sy = (floor(bounds[1]).toInt() - padPx).coerceIn(0, bufH)
+        val ex = (kotlin.math.ceil(bounds[2]).toInt() + padPx).coerceIn(0, bufW)
+        val ey = (kotlin.math.ceil(bounds[3]).toInt() + padPx).coerceIn(0, bufH)
+        val sw = (ex - sx).coerceAtLeast(1)
+        val sh = (ey - sy).coerceAtLeast(1)
+        GLES30.glScissor(sx, sy, sw, sh)
+    }
+
     /**
-     * Zero-latency scissored live wet ink front-buffer pipeline.
-     * Snapshots below/active/above layers once at stroke start, accumulates ring-free max-envelope
-     * dabs into [liveStrokeFboId], and composites the optical glaze + drying contour edge into a
-     * tight dirty scissor rect around the stylus tip directly onto the front buffer.
+     * Scissored real-time wet-ink, multiply, and stroke-prediction front-buffer renderer.
+     * Accumulates real dabs into [liveStrokeFboId], renders any provisional [prediction] into
+     * [predStrokeFboId] with automatic previous-frame dirt clearing, and composites everything
+     * cleanly onto the front buffer.
      */
     fun renderLiveWetFrontBuffer(
         layers: List<Layer>,
@@ -448,16 +496,18 @@ class GlSceneRenderer {
         bufferInfo: BufferInfo,
         transform: FloatArray,
         viewport: Viewport,
-        selectionState: app.goodboy13.milton.core.selection.SelectionState?
+        selectionState: app.goodboy13.milton.core.selection.SelectionState?,
+        prediction: StrokePrediction? = null
     ) {
-        if (count <= 0 || bufferInfo.width <= 0 || bufferInfo.height <= 0) return
+        if ((count <= 0 && prediction == null && !hasPrevPredBounds) || bufferInfo.width <= 0 || bufferInfo.height <= 0) return
 
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
         ensureLiveWetBuffers(bufferInfo.width, bufferInfo.height)
 
-        // Once per stroke: snapshot layer separation & reset live stroke accumulator
+        // Once per stroke: snapshot layer separation & reset live/prediction stroke accumulators
         if (strokeId != activeLiveStrokeId || strokeId == 0L) {
             activeLiveStrokeId = strokeId
+            hasPrevPredBounds = false
 
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
             GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
@@ -466,6 +516,9 @@ class GlSceneRenderer {
             GLES30.glClearColor(0f, 0f, 0f, 0f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
             GLES30.glDrawBuffers(1, drawBuffers1, 0)
+
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, predStrokeFboId)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
             val visibleBounds = viewport.getVisibleWorldBounds()
             val activeIdx = layers.indexOfFirst { it.id == activeLayer.id }.coerceAtLeast(0)
@@ -516,91 +569,198 @@ class GlSceneRenderer {
             }
         }
 
-        // Compute tight dirty scissor box in buffer pixels covering ONLY this packet's new dabs + rim margin
-        var minPx = Float.MAX_VALUE
-        var minPy = Float.MAX_VALUE
-        var maxPx = -Float.MAX_VALUE
-        var maxPy = -Float.MAX_VALUE
         val wF = bufferInfo.width.toFloat()
         val hF = bufferInfo.height.toFloat()
+        val padPx = kotlin.math.ceil(12f + 4f * viewport.zoom).toInt().coerceIn(12, 48)
 
-        ringBuffer.forEachDab(startHead, count) { _, x, y, radius, _, _, _, brushMode, _, _, isEraser ->
-            if (!isEraser && brushMode != 3) {
-                val r = radius + 2f
-                for (c in 0 until 4) {
-                    tmpWorldVec[0] = if ((c and 1) == 0) x - r else x + r
-                    tmpWorldVec[1] = if ((c and 2) == 0) y - r else y + r
-                    tmpWorldVec[2] = 0f
-                    tmpWorldVec[3] = 1f
-                    Matrix.multiplyMV(tmpClipVec, 0, mvp, 0, tmpWorldVec, 0)
-                    val invW = if (tmpClipVec[3] != 0f) 1f / tmpClipVec[3] else 1f
-                    val px = (tmpClipVec[0] * invW * 0.5f + 0.5f) * wF
-                    val py = (tmpClipVec[1] * invW * 0.5f + 0.5f) * hF
-                    if (px < minPx) minPx = px
-                    if (px > maxPx) maxPx = px
-                    if (py < minPy) minPy = py
-                    if (py > maxPy) maxPy = py
+        dirtyUnionBounds[0] = Float.MAX_VALUE
+        dirtyUnionBounds[1] = Float.MAX_VALUE
+        dirtyUnionBounds[2] = -Float.MAX_VALUE
+        dirtyUnionBounds[3] = -Float.MAX_VALUE
+
+        if (count > 0) {
+            ringBuffer.forEachDab(startHead, count) { _, x, y, radius, _, _, _, brushMode, _, _, isEraser ->
+                if (!isEraser && brushMode != 3) {
+                    expandScreenBounds(x, y, radius, mvp, wF, hF, dirtyUnionBounds)
                 }
             }
         }
 
-        if (minPx > maxPx) return
-
-        val padPx = kotlin.math.ceil(12f + 4f * viewport.zoom).toInt().coerceIn(12, 48)
-        val sx = (floor(minPx).toInt() - padPx).coerceIn(0, bufferInfo.width)
-        val sy = (floor(minPy).toInt() - padPx).coerceIn(0, bufferInfo.height)
-        val ex = (kotlin.math.ceil(maxPx).toInt() + padPx).coerceIn(0, bufferInfo.width)
-        val ey = (kotlin.math.ceil(maxPy).toInt() + padPx).coerceIn(0, bufferInfo.height)
-        val sw = (ex - sx).coerceAtLeast(1)
-        val sh = (ey - sy).coerceAtLeast(1)
-
-        GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
-        GLES30.glScissor(sx, sy, sw, sh)
-
-        // Pass 1: Accumulate dabs into liveStrokeFbo (MRT 3-attachment when self-multiply active)
-        val useSelfMultiplyMrt = dabShader.multiply > 0.005f && dabShader.usesMrtFetch
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
-        GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
-        if (useSelfMultiplyMrt) {
-            GLES30.glDrawBuffers(3, drawBuffers3, 0)
-        } else {
-            GLES30.glDrawBuffers(1, drawBuffers1, 0)
-        }
-        if (dabShader.usesFramebufferFetch) {
-            GLES30.glDisable(GLES30.GL_BLEND)
-        } else {
-            GLES30.glEnable(GLES30.GL_BLEND)
-            GLES30.glBlendEquation(GLES30.GL_MAX)
-            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        if (hasPrevPredBounds) {
+            if (prevPredBounds[0] < dirtyUnionBounds[0]) dirtyUnionBounds[0] = prevPredBounds[0]
+            if (prevPredBounds[1] < dirtyUnionBounds[1]) dirtyUnionBounds[1] = prevPredBounds[1]
+            if (prevPredBounds[2] > dirtyUnionBounds[2]) dirtyUnionBounds[2] = prevPredBounds[2]
+            if (prevPredBounds[3] > dirtyUnionBounds[3]) dirtyUnionBounds[3] = prevPredBounds[3]
         }
 
-        dabShader.beginBatch(mvp, useMaxEnvelope = true, useSelfMultiplyMrt = useSelfMultiplyMrt)
-        ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
-            if (!isEraser && brushMode != 3) {
-                dabShader.renderDabFast(
-                    centerX = x,
-                    centerY = y,
-                    radius = radius,
-                    colorRgb = colorRgb,
-                    alpha = alpha,
-                    hardness = hardness,
-                    brushMode = brushMode,
-                    pressure = pressure,
-                    isEraser = false,
-                    flow = ringBuffer.getFlowBySlot(slot),
-                    arcLength = ringBuffer.getArcLengthBySlot(slot)
-                )
+        var hasNewPred = false
+        var predStepCount = 0
+        var predAx = 0f; var predAy = 0f; var predBx = 0f; var predBy = 0f
+        var predCx = 0f; var predCy = 0f; var predDx = 0f; var predDy = 0f
+        if (prediction != null) {
+            val pdx = prediction.p2x - prediction.p1x
+            val pdy = prediction.p2y - prediction.p1y
+            predAx = 2f * prediction.p1x - 2f * prediction.p2x + prediction.t1x + prediction.t2x
+            predAy = 2f * prediction.p1y - 2f * prediction.p2y + prediction.t1y + prediction.t2y
+            predBx = -3f * prediction.p1x + 3f * prediction.p2x - 2f * prediction.t1x - prediction.t2x
+            predBy = -3f * prediction.p1y + 3f * prediction.p2y - 2f * prediction.t1y - prediction.t2y
+            predCx = prediction.t1x
+            predCy = prediction.t1y
+            predDx = prediction.p1x
+            predDy = prediction.p1y
+
+            val midX = ((predAx * 0.5f + predBx) * 0.5f + predCx) * 0.5f + predDx
+            val midY = ((predAy * 0.5f + predBy) * 0.5f + predCy) * 0.5f + predDy
+            val chord = kotlin.math.hypot(pdx, pdy)
+            val arcLen = kotlin.math.hypot(midX - prediction.p1x, midY - prediction.p1y) +
+                kotlin.math.hypot(prediction.p2x - midX, prediction.p2y - midY)
+            val segLen = kotlin.math.max(chord, arcLen)
+            val stepWorld = kotlin.math.max(2.0f, prediction.radius * 0.35f)
+            predStepCount = (kotlin.math.ceil(segLen / stepWorld).toInt()).coerceIn(3, 32)
+
+            newPredBounds[0] = Float.MAX_VALUE
+            newPredBounds[1] = Float.MAX_VALUE
+            newPredBounds[2] = -Float.MAX_VALUE
+            newPredBounds[3] = -Float.MAX_VALUE
+            for (s in 0..predStepCount step kotlin.math.max(1, predStepCount / 4)) {
+                val u = s / predStepCount.toFloat()
+                val sx = ((predAx * u + predBx) * u + predCx) * u + predDx
+                val sy = ((predAy * u + predBy) * u + predCy) * u + predDy
+                expandScreenBounds(sx, sy, prediction.radius, mvp, wF, hF, newPredBounds)
+            }
+            expandScreenBounds(prediction.p2x, prediction.p2y, prediction.radius, mvp, wF, hF, newPredBounds)
+
+            if (newPredBounds[0] <= newPredBounds[2]) {
+                hasNewPred = true
+                if (newPredBounds[0] < dirtyUnionBounds[0]) dirtyUnionBounds[0] = newPredBounds[0]
+                if (newPredBounds[1] < dirtyUnionBounds[1]) dirtyUnionBounds[1] = newPredBounds[1]
+                if (newPredBounds[2] > dirtyUnionBounds[2]) dirtyUnionBounds[2] = newPredBounds[2]
+                if (newPredBounds[3] > dirtyUnionBounds[3]) dirtyUnionBounds[3] = newPredBounds[3]
             }
         }
-        dabShader.endBatch()
-        if (useSelfMultiplyMrt) {
-            GLES30.glDrawBuffers(1, drawBuffers1, 0)
-        }
-        if (!dabShader.usesFramebufferFetch) {
-            GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
+
+        if (dirtyUnionBounds[0] > dirtyUnionBounds[2]) return
+
+        GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+        applyScissorForBounds(dirtyUnionBounds, padPx, bufferInfo.width, bufferInfo.height)
+
+        // Pass 1: Accumulate new real dabs into liveStrokeFbo
+        val isWetOrMultiply = dabShader.wetness > 0.005f || dabShader.multiply > 0.005f
+        val useSelfMultiplyMrt = dabShader.multiply > 0.005f && dabShader.usesMrtFetch
+        if (count > 0) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
+            GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
+            if (useSelfMultiplyMrt) {
+                GLES30.glDrawBuffers(3, drawBuffers3, 0)
+            } else {
+                GLES30.glDrawBuffers(1, drawBuffers1, 0)
+            }
+            if (dabShader.usesFramebufferFetch) {
+                GLES30.glDisable(GLES30.GL_BLEND)
+            } else if (isWetOrMultiply) {
+                GLES30.glEnable(GLES30.GL_BLEND)
+                GLES30.glBlendEquation(GLES30.GL_MAX)
+                GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+            } else {
+                GLES30.glEnable(GLES30.GL_BLEND)
+                GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
+                GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            }
+
+            dabShader.beginBatch(mvp, useMaxEnvelope = isWetOrMultiply, useSelfMultiplyMrt = useSelfMultiplyMrt)
+            ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
+                if (!isEraser && brushMode != 3) {
+                    dabShader.renderDabFast(
+                        centerX = x,
+                        centerY = y,
+                        radius = radius,
+                        colorRgb = colorRgb,
+                        alpha = alpha,
+                        hardness = hardness,
+                        brushMode = brushMode,
+                        pressure = pressure,
+                        isEraser = false,
+                        flow = ringBuffer.getFlowBySlot(slot),
+                        arcLength = ringBuffer.getArcLengthBySlot(slot)
+                    )
+                }
+            }
+            dabShader.endBatch()
+            if (useSelfMultiplyMrt) {
+                GLES30.glDrawBuffers(1, drawBuffers1, 0)
+            }
+            if (!dabShader.usesFramebufferFetch) {
+                GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
+            }
         }
 
-        // Pass 2: Composite contour rim & current-layer pigment interaction/multiply onto front buffer
+        // Pass 1b: Clear stale prediction area and stamp transient Hermite prediction into predStrokeFboId
+        if (hasPrevPredBounds || hasNewPred) {
+            clearPredBounds[0] = Float.MAX_VALUE
+            clearPredBounds[1] = Float.MAX_VALUE
+            clearPredBounds[2] = -Float.MAX_VALUE
+            clearPredBounds[3] = -Float.MAX_VALUE
+            if (hasPrevPredBounds) {
+                clearPredBounds[0] = prevPredBounds[0]; clearPredBounds[1] = prevPredBounds[1]
+                clearPredBounds[2] = prevPredBounds[2]; clearPredBounds[3] = prevPredBounds[3]
+            }
+            if (hasNewPred) {
+                if (newPredBounds[0] < clearPredBounds[0]) clearPredBounds[0] = newPredBounds[0]
+                if (newPredBounds[1] < clearPredBounds[1]) clearPredBounds[1] = newPredBounds[1]
+                if (newPredBounds[2] > clearPredBounds[2]) clearPredBounds[2] = newPredBounds[2]
+                if (newPredBounds[3] > clearPredBounds[3]) clearPredBounds[3] = newPredBounds[3]
+            }
+            applyScissorForBounds(clearPredBounds, padPx, bufferInfo.width, bufferInfo.height)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, predStrokeFboId)
+            GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
+            GLES30.glClearColor(0f, 0f, 0f, 0f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+
+            if (hasNewPred && prediction != null) {
+                if (dabShader.usesFramebufferFetch) {
+                    GLES30.glDisable(GLES30.GL_BLEND)
+                } else {
+                    GLES30.glEnable(GLES30.GL_BLEND)
+                    GLES30.glBlendEquation(GLES30.GL_MAX)
+                    GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+                }
+                dabShader.beginBatch(mvp, useMaxEnvelope = true, useSelfMultiplyMrt = false)
+                for (i in 1..predStepCount) {
+                    val u = i / predStepCount.toFloat()
+                    val ix = ((predAx * u + predBx) * u + predCx) * u + predDx
+                    val iy = ((predAy * u + predBy) * u + predCy) * u + predDy
+                    val alphaFade = prediction.alpha * (0.68f - 0.44f * u)
+                    val tipRadius = prediction.radius * (1.0f - 0.20f * u * u)
+                    dabShader.renderDabFast(
+                        centerX = ix,
+                        centerY = iy,
+                        radius = tipRadius,
+                        colorRgb = prediction.colorRgb,
+                        alpha = alphaFade,
+                        hardness = prediction.hardness,
+                        brushMode = prediction.brushMode,
+                        pressure = prediction.pressure,
+                        isEraser = false,
+                        flow = prediction.flow
+                    )
+                }
+                dabShader.endBatch()
+                if (!dabShader.usesFramebufferFetch) {
+                    GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
+                }
+
+                prevPredBounds[0] = newPredBounds[0]
+                prevPredBounds[1] = newPredBounds[1]
+                prevPredBounds[2] = newPredBounds[2]
+                prevPredBounds[3] = newPredBounds[3]
+                hasPrevPredBounds = true
+            } else {
+                hasPrevPredBounds = false
+            }
+            applyScissorForBounds(dirtyUnionBounds, padPx, bufferInfo.width, bufferInfo.height)
+        }
+
+        // Pass 2: Composite contour rim, current-layer multiply, and live prediction onto front buffer
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bufferInfo.frameBufferId)
         GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
         val stepPx = (2.0f * viewport.zoom).coerceIn(1.0f, 8.0f)
@@ -609,7 +769,9 @@ class GlSceneRenderer {
             activeLayerTexId = preActiveTexId,
             liveStrokeTexId = liveStrokeTexId,
             aboveTexId = preAboveTexId,
+            predStrokeTexId = predStrokeTexId,
             hasAboveLayers = liveHasAboveLayers,
+            hasPrediction = hasNewPred,
             activeLayerOpacity = activeLayer.opacity,
             wetness = dabShader.wetness,
             multiply = dabShader.multiply,

@@ -423,6 +423,12 @@ object MiltonNative {
     ): Int
 
     @JvmStatic
+    external fun brushGetPredictionState(
+        enginePtr: Long,
+        outState: FloatArray
+    ): Boolean
+
+    @JvmStatic
     external fun brushBinRingDabs(
         ringBuf: java.nio.ByteBuffer,
         capacity: Int,

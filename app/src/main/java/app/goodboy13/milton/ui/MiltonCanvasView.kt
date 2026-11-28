@@ -359,6 +359,45 @@ class MiltonCanvasView @JvmOverloads constructor(
             renderer.setMultiply(clamped)
         }
 
+    private fun dispatchFrontBufferUpdate(startHead: Long, isEraser: Boolean, pressure: Float) {
+        val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
+        val canPredict = isStrokePredictionEnabled && !isEraser && brushEngine.properties.brushMode != 3
+        val prediction = if (canPredict && brushEngine.getPredictionState(predictionStateBuffer)) {
+            app.goodboy13.milton.core.brush.StrokePredictor.buildPrediction(
+                state = predictionStateBuffer,
+                stabilizer = brushEngine.properties.stabilizer,
+                zoom = renderer.viewport.zoom,
+                colorRgb = brushEngine.properties.colorRgb,
+                brushMode = brushEngine.properties.brushMode,
+                pressure = pressure
+            )
+        } else {
+            null
+        }
+
+        if (addedCount > 0) {
+            renderer.queueRingDabs(strokeRingBuffer, startHead, addedCount)
+        }
+        if (isEraser) {
+            if (addedCount > 0) {
+                frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
+            }
+        } else if (addedCount > 0 || prediction != null || isStrokePredictionEnabled) {
+            frontBufferedRenderer?.renderFrontBufferedLayer(
+                DabPacket(
+                    ringBuffer = strokeRingBuffer,
+                    ringStartHead = startHead,
+                    ringCount = addedCount,
+                    strokeId = activeLiveStrokeId,
+                    prediction = prediction
+                )
+            )
+        }
+    }
+
+    var isStrokePredictionEnabled: Boolean = false
+    private val predictionStateBuffer = FloatArray(12)
+
     var activePreset: String
         get() = brushEngine.properties.activePreset
         set(value) {
@@ -1112,22 +1151,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                 activeLiveStrokeId++
                 val startHead = strokeRingBuffer.headIndex
                 brushEngine.startStroke(worldPos.x, worldPos.y, pressure, event.eventTime, downTilt, strokeRingBuffer)
-                val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
-                if (addedCount > 0) {
-                    renderer.queueRingDabs(strokeRingBuffer, startHead, addedCount)
-                    if (isEraser) {
-                        frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
-                    } else {
-                        frontBufferedRenderer?.renderFrontBufferedLayer(
-                            DabPacket(
-                                ringBuffer = strokeRingBuffer,
-                                ringStartHead = startHead,
-                                ringCount = addedCount,
-                                strokeId = activeLiveStrokeId
-                            )
-                        )
-                    }
-                }
+                dispatchFrontBufferUpdate(startHead, isEraser, pressure)
             }
 
             MotionEvent.ACTION_MOVE -> {
@@ -1179,22 +1203,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                 }
                 brushEngine.addPoint(worldPos.x, worldPos.y, pressure, event.eventTime, effectiveTilt, strokeRingBuffer)
 
-                val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
-                if (addedCount > 0) {
-                    renderer.queueRingDabs(strokeRingBuffer, startHead, addedCount)
-                    if (isEraser) {
-                        frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
-                    } else {
-                        frontBufferedRenderer?.renderFrontBufferedLayer(
-                            DabPacket(
-                                ringBuffer = strokeRingBuffer,
-                                ringStartHead = startHead,
-                                ringCount = addedCount,
-                                strokeId = activeLiveStrokeId
-                            )
-                        )
-                    }
-                }
+                dispatchFrontBufferUpdate(startHead, isEraser, pressure)
             }
 
             MotionEvent.ACTION_UP -> {

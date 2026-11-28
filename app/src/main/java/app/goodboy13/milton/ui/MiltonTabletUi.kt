@@ -265,6 +265,8 @@ fun MiltonTabletUi(
                 hasReferenceImages = referenceImages.isNotEmpty(),
                 onAddReferenceImage = { imagePickerLauncher.launch("image/*") },
                 onClearReferenceImages = { referenceImages = emptyList() },
+                isStrokePredictionEnabled = state.tool.isStrokePredictionEnabled,
+                onToggleStrokePrediction = actions.tool.onToggleStrokePrediction,
                 onShowKeyboardShortcuts = { showKeyboardShortcutsDialog = true },
                 onIsEditingTitleChange = actions.document.onTextInputActiveChanged
             )

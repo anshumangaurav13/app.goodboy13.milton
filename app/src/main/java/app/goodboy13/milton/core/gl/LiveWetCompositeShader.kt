@@ -19,7 +19,9 @@ class LiveWetCompositeShader {
     private var uActiveLayerTexLoc: Int = -1
     private var uLiveStrokeTexLoc: Int = -1
     private var uAboveTexLoc: Int = -1
+    private var uPredStrokeTexLoc: Int = -1
     private var uHasAboveLayersLoc: Int = -1
+    private var uHasPredictionLoc: Int = -1
     private var uActiveLayerOpacityLoc: Int = -1
     private var uWetnessLoc: Int = -1
     private var uMultiplyLoc: Int = -1
@@ -45,7 +47,9 @@ class LiveWetCompositeShader {
             uniform sampler2D uActiveLayerTex;
             uniform sampler2D uLiveStrokeTex;
             uniform sampler2D uAboveTex;
+            uniform sampler2D uPredStrokeTex;
             uniform int uHasAboveLayers;
+            uniform int uHasPrediction;
             uniform float uActiveLayerOpacity;
             uniform float uWetness;
             uniform float uMultiply;
@@ -64,9 +68,21 @@ class LiveWetCompositeShader {
                     ? applyWetContourEdge(uLiveStrokeTex, vTexCoord, uRimStepUv, uWetness, rawStroke)
                     : vec4(0.0);
 
+                vec4 mergedStroke = wetStroke;
+                if (uHasPrediction == 1) {
+                    vec4 pred = texture(uPredStrokeTex, vTexCoord);
+                    if (pred.a > 0.001) {
+                        float remain = 1.0 - mergedStroke.a;
+                        mergedStroke = vec4(
+                            mergedStroke.rgb + pred.rgb * remain,
+                            mergedStroke.a + pred.a * remain
+                        );
+                    }
+                }
+
                 // Blend optically / multiply ONLY with existing pigment on the active layer
-                vec4 activeAfter = (wetStroke.a > 0.001)
-                    ? compositeWetAndMultiplyInk(activePre, wetStroke, uWetness, uMultiply)
+                vec4 activeAfter = (mergedStroke.a > 0.001)
+                    ? compositeWetAndMultiplyInk(activePre, mergedStroke, uWetness, uMultiply)
                     : activePre;
 
                 vec4 weightedActive = activeAfter * uActiveLayerOpacity;
@@ -88,7 +104,9 @@ class LiveWetCompositeShader {
         uActiveLayerTexLoc = GLES30.glGetUniformLocation(programId, "uActiveLayerTex")
         uLiveStrokeTexLoc = GLES30.glGetUniformLocation(programId, "uLiveStrokeTex")
         uAboveTexLoc = GLES30.glGetUniformLocation(programId, "uAboveTex")
+        uPredStrokeTexLoc = GLES30.glGetUniformLocation(programId, "uPredStrokeTex")
         uHasAboveLayersLoc = GLES30.glGetUniformLocation(programId, "uHasAboveLayers")
+        uHasPredictionLoc = GLES30.glGetUniformLocation(programId, "uHasPrediction")
         uActiveLayerOpacityLoc = GLES30.glGetUniformLocation(programId, "uActiveLayerOpacity")
         uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
         uMultiplyLoc = GLES30.glGetUniformLocation(programId, "uMultiply")
@@ -131,7 +149,9 @@ class LiveWetCompositeShader {
         activeLayerTexId: Int,
         liveStrokeTexId: Int,
         aboveTexId: Int,
+        predStrokeTexId: Int = 0,
         hasAboveLayers: Boolean,
+        hasPrediction: Boolean = false,
         activeLayerOpacity: Float,
         wetness: Float,
         multiply: Float,
@@ -158,7 +178,16 @@ class LiveWetCompositeShader {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasAboveLayers) aboveTexId else 0)
         GLES30.glUniform1i(uAboveTexLoc, 3)
 
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasPrediction) predStrokeTexId else 0)
+        if (uPredStrokeTexLoc != -1) {
+            GLES30.glUniform1i(uPredStrokeTexLoc, 4)
+        }
+
         GLES30.glUniform1i(uHasAboveLayersLoc, if (hasAboveLayers) 1 else 0)
+        if (uHasPredictionLoc != -1) {
+            GLES30.glUniform1i(uHasPredictionLoc, if (hasPrediction) 1 else 0)
+        }
         GLES30.glUniform1f(uActiveLayerOpacityLoc, activeLayerOpacity.coerceIn(0f, 1f))
         GLES30.glUniform1f(uWetnessLoc, wetness.coerceIn(0f, 1f))
         if (uMultiplyLoc != -1) {
@@ -172,6 +201,8 @@ class LiveWetCompositeShader {
         GLES30.glBindVertexArray(0)
         GLES30.glEnable(GLES30.GL_BLEND)
 
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)

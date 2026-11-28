@@ -191,6 +191,8 @@ class CanvasViewModel : ViewModel() {
         val color = app.goodboy13.milton.core.preferences.ToolPreferences.loadBrushColor(context, canvasView.brushColorRgb)
         val recents = app.goodboy13.milton.core.preferences.ToolPreferences.loadRecentColors(context)
         val customPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPresets(context)
+        val strokePrediction = app.goodboy13.milton.core.preferences.ToolPreferences.loadStrokePredictionEnabled(context)
+        canvasView.isStrokePredictionEnabled = strokePrediction
         _uiState.update { state ->
             state.copy(
                 tool = state.tool.copy(
@@ -219,6 +221,7 @@ class CanvasViewModel : ViewModel() {
                     maxDensity = canvasView.maxDensity,
                     brushWetness = canvasView.brushWetness,
                     brushMultiply = canvasView.brushMultiply,
+                    isStrokePredictionEnabled = canvasView.isStrokePredictionEnabled,
                     activePreset = canvasView.activePreset,
                     customPresets = customPresets,
                     recentColors = recents
@@ -857,6 +860,15 @@ class CanvasViewModel : ViewModel() {
 
     fun resetDefaultColor(canvasView: MiltonCanvasView) {
         setBrushColor(0xFF333333.toInt(), canvasView)
+    }
+
+    fun toggleStrokePrediction(canvasView: MiltonCanvasView) {
+        val next = !canvasView.isStrokePredictionEnabled
+        canvasView.isStrokePredictionEnabled = next
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveStrokePredictionEnabled(ctx, next)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(isStrokePredictionEnabled = next)) }
     }
 
     fun selectLayer(id: Long, canvasView: MiltonCanvasView) {

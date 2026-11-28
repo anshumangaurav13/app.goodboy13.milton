@@ -35,7 +35,8 @@ data class ToolActions(
     val onSelectGraphitePreset: (app.goodboy13.milton.core.constants.GraphitePreset) -> Unit = {},
     val onSaveCustomPreset: (String) -> Unit = {},
     val onDeleteCustomPreset: (String) -> Unit = {},
-    val onToggleEyedropper: () -> Unit = {}
+    val onToggleEyedropper: () -> Unit = {},
+    val onToggleStrokePrediction: () -> Unit = {}
 )
 
 /**

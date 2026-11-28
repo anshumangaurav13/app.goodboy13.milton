@@ -19,19 +19,38 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
+data class StrokePrediction(
+    val p1x: Float,
+    val p1y: Float,
+    val p2x: Float,
+    val p2y: Float,
+    val t1x: Float,
+    val t1y: Float,
+    val t2x: Float,
+    val t2y: Float,
+    val radius: Float,
+    val alpha: Float,
+    val hardness: Float,
+    val flow: Float,
+    val colorRgb: Int,
+    val brushMode: Int,
+    val pressure: Float
+)
+
 data class DabPacket(
     val dabs: List<BrushDab> = emptyList(),
     val ringBuffer: NativeDabRingBuffer? = null,
     val ringStartHead: Long = 0L,
     val ringCount: Int = 0,
-    val strokeId: Long = 0L
+    val strokeId: Long = 0L,
+    val prediction: StrokePrediction? = null
 ) {
     constructor(
         dabs: List<BrushDab> = emptyList(),
         ringBuffer: NativeDabRingBuffer? = null,
         ringStartIndex: Int,
         ringCount: Int
-    ) : this(dabs, ringBuffer, ringStartIndex.toLong(), ringCount, 0L)
+    ) : this(dabs, ringBuffer, ringStartIndex.toLong(), ringCount, 0L, null)
 
     val ringStartIndex: Int get() = ringStartHead.toInt()
 }
@@ -180,7 +199,7 @@ class MiltonCanvasRenderer(
         param: DabPacket
     ) {
         val t0 = System.nanoTime()
-        if (param.ringBuffer != null && param.ringCount > 0) {
+        if (param.ringBuffer != null && (param.ringCount > 0 || param.prediction != null || sceneRenderer.hasPendingPredictionClear())) {
             engine.renderFrontBuffer(
                 ringBuffer = param.ringBuffer,
                 startHead = param.ringStartHead,
@@ -188,7 +207,8 @@ class MiltonCanvasRenderer(
                 bufferInfo = bufferInfo,
                 transform = transform,
                 backgroundColorRgb = backgroundColorRgb,
-                strokeId = param.strokeId
+                strokeId = param.strokeId,
+                prediction = param.prediction
             )
         } else {
             engine.renderFrontBuffer(param.dabs, bufferInfo, transform)

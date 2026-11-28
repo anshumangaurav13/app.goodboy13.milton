@@ -138,18 +138,27 @@ class CanvasEngine(
         bufferInfo: BufferInfo,
         transform: FloatArray,
         backgroundColorRgb: Int = 0xFFFFFFFF.toInt(),
-        strokeId: Long = 0L
+        strokeId: Long = 0L,
+        prediction: StrokePrediction? = null
     ) {
         sceneRenderer.ensureGlInitialized()
-        if (count <= 0) return
+        if (count <= 0 && prediction == null && !sceneRenderer.hasPendingPredictionClear()) return
 
         val activeLayer = layerManager.activeLayer
         if (!activeLayer.isVisible || activeLayer.opacity <= 0.001f) return
 
         commitPhase = StrokeCommitPhase.FrontBufferStreaming
-        val isEraserOrSmudge = ringBuffer.isEraser(startHead) || ringBuffer.getBrushMode(startHead) == 3
-        val useLiveComposite = !isEraserOrSmudge &&
-            (sceneRenderer.dabShader.wetness > 0.005f || sceneRenderer.dabShader.multiply > 0.005f)
+        val isEraserOrSmudge = if (count > 0) {
+            ringBuffer.isEraser(startHead) || ringBuffer.getBrushMode(startHead) == 3
+        } else {
+            false
+        }
+        val useLiveComposite = !isEraserOrSmudge && (
+            sceneRenderer.dabShader.wetness > 0.005f ||
+                sceneRenderer.dabShader.multiply > 0.005f ||
+                prediction != null ||
+                sceneRenderer.hasPendingPredictionClear()
+            )
         if (useLiveComposite) {
             sceneRenderer.renderLiveWetFrontBuffer(
                 layers = layerManager.layers,
@@ -162,9 +171,10 @@ class CanvasEngine(
                 bufferInfo = bufferInfo,
                 transform = transform,
                 viewport = viewport,
-                selectionState = selectionManager?.state?.value
+                selectionState = selectionManager?.state?.value,
+                prediction = prediction
             )
-        } else {
+        } else if (count > 0) {
             sceneRenderer.renderFrontBufferRingDabs(
                 ringBuffer = ringBuffer,
                 startHead = startHead,
