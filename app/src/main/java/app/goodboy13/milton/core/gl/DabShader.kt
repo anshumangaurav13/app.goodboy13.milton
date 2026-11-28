@@ -33,6 +33,7 @@ class DabShader {
     private var uMinDensityLoc: Int = -1
     private var uMaxDensityLoc: Int = -1
     private var uFlowLoc: Int = -1
+    private var uWetnessLoc: Int = -1
 
     var grainType: Int = 1
     var grainScale: Float = 1.0f
@@ -40,6 +41,8 @@ class DabShader {
     var particleNoise: Float = 0.35f
     var minDensity: Float = 0.24f
     var maxDensity: Float = 0.60f
+    var wetness: Float = 0.0f
+        private set
 
     var usesFramebufferFetch: Boolean = false
         private set
@@ -54,6 +57,10 @@ class DabShader {
         this.particleNoise = particleNoise
         this.minDensity = minDensity
         this.maxDensity = maxDensity
+    }
+
+    fun setWetness(wetness: Float) {
+        this.wetness = wetness.coerceIn(0.0f, 1.0f)
     }
 
     fun initGl() {
@@ -104,6 +111,7 @@ class DabShader {
             uniform float uMinDensity;
             uniform float uMaxDensity;
             uniform float uFlow;
+            uniform float uWetness;
 
             layout(location = 0) inout vec4 fragColor;
 
@@ -227,6 +235,7 @@ $GRAPHITE_PHYSICS_GLSL
             uniform float uMinDensity;
             uniform float uMaxDensity;
             uniform float uFlow;
+            uniform float uWetness;
 
             out vec4 fragColor;
 
@@ -297,6 +306,7 @@ $GRAPHITE_PHYSICS_GLSL
         uMinDensityLoc = GLES30.glGetUniformLocation(programId, "uMinDensity")
         uMaxDensityLoc = GLES30.glGetUniformLocation(programId, "uMaxDensity")
         uFlowLoc = GLES30.glGetUniformLocation(programId, "uFlow")
+        uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
 
         // Setup static Unit Quad in VBO + VAO
         val vaos = IntArray(1)
@@ -346,6 +356,7 @@ $GRAPHITE_PHYSICS_GLSL
         if (uParticleNoiseLoc != -1) GLES30.glUniform1f(uParticleNoiseLoc, particleNoise)
         if (uMinDensityLoc != -1) GLES30.glUniform1f(uMinDensityLoc, minDensity)
         if (uMaxDensityLoc != -1) GLES30.glUniform1f(uMaxDensityLoc, maxDensity)
+        if (uWetnessLoc != -1) GLES30.glUniform1f(uWetnessLoc, wetness)
         GLES30.glBindVertexArray(vaoId)
     }
 
@@ -516,24 +527,29 @@ $GRAPHITE_PHYSICS_GLSL
         """
 
         private const val GRAPHITE_PHYSICS_GLSL = """
-                    // 1. Lead contact edge falloff modulated by uHardness (sharp technical pen vs soft lead vs wash)
-                    float leadEdge = smoothstep(1.0, uHardness, dist);
-
-                    // 2. Multi-octave procedural paper tooth (fixed to world coordinates)
+                    // 1. Multi-octave procedural paper tooth (fixed to world coordinates)
                     float rawTooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale);
                     float pRand = particleHash(pixelCoord, vDabCenter);
 
-                    // 3. Stylus pressure modulates fiber penetration & burnishing:
-                    // Low pressure: pigment catches mostly on peaks (strong tooth)
-                    // High pressure: pigment burnishes and compresses into valleys (solid shading)
+                    // 2. Lead / ink contact edge falloff + capillary fiber bleed when wet
+                    float wetBleed = (rawTooth - 0.5) * 0.22 * uWetness * (0.40 + 0.60 * uGrainDepth);
+                    float effectiveDist = mix(dist, clamp(dist + wetBleed, 0.0, 1.4), smoothstep(0.35, 0.95, dist));
+                    float wetHardness = mix(uHardness, min(uHardness, 0.68), uWetness * 0.55);
+                    float leadEdge = smoothstep(1.0, wetHardness, effectiveDist);
+
+                    // 3. Dry graphite catches paper peaks; wet ink pools into paper valleys
                     float pressureNorm = clamp(uPressure, 0.0, 1.0);
-                    float toothMod = (rawTooth - 0.5) * 2.0;
-                    float contrast = mix(0.65, 0.20, pressureNorm) * uGrainDepth;
-                    float toothCenter = mix(1.0, 0.70, uGrainDepth);
+                    float effectiveTooth = mix(rawTooth, 1.0 - rawTooth * 0.85, uWetness);
+                    float toothMod = (effectiveTooth - 0.5) * 2.0;
+                    float dryContrast = mix(0.65, 0.20, pressureNorm);
+                    float wetContrast = mix(0.32, 0.14, pressureNorm);
+                    float contrast = mix(dryContrast, wetContrast, uWetness) * uGrainDepth;
+                    float toothCenter = mix(1.0, mix(0.70, 0.86, uWetness), uGrainDepth);
                     float toothCoverage = clamp(toothCenter + toothMod * contrast, 0.0, 1.0);
 
-                    // 4. Particle grain noise stipple variance (0.0 = razor smooth, 1.0 = rough charcoal stipple)
-                    float microGrain = mix(1.0, 0.76 + 0.48 * pRand, uParticleNoise);
+                    // 4. Dry particle stipple dissolves smoothly into liquid wash as wetness rises
+                    float effectiveNoise = uParticleNoise * (1.0 - uWetness * 0.80);
+                    float microGrain = mix(1.0, 0.76 + 0.48 * pRand, effectiveNoise);
 
                     // 5. Continuous deposition (driven per-dab by Flow pressure & velocity curves)
                     float density = uFlow;

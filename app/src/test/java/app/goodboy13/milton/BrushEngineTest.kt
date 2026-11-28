@@ -292,6 +292,14 @@ class BrushEngineTest {
         assertEquals(0.10f, props.minDensity, 0.001f)
         assertEquals(0.40f, props.maxDensity, 0.001f)
         assertEquals(1.50f, props.grainScale, 0.001f)
+        assertEquals(0.35f, props.wetness, 0.001f)
+
+        // 6. Wet Ink (Capillary bleed, valley pooling, contour drying rim)
+        val wetInk = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Wet Ink" }
+        props.applyGraphitePreset(wetInk)
+        assertEquals("Wet Ink", props.activePreset)
+        assertEquals(0.75f, props.wetness, 0.001f)
+        assertEquals(0.78f, props.hardness, 0.001f)
     }
 
     @Test
@@ -310,6 +318,7 @@ class BrushEngineTest {
             tilt = 0.65f,
             flow = 0.75f,
             stabilizer = 0.08f,
+            wetness = 0.62f,
             sizeBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.FIRM,
             sizeVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.SOFT.copy(minPercent = 1.0f, maxPercent = 0.30f),
             opacityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR,
@@ -340,6 +349,7 @@ class BrushEngineTest {
         assertEquals(0.65f, loaded.tilt, 0.001f)
         assertEquals(0.75f, loaded.flow, 0.001f)
         assertEquals(0.08f, loaded.stabilizer, 0.001f)
+        assertEquals(0.62f, loaded.wetness, 0.001f)
         assertTrue(loaded.isCustom)
         assertEquals(custom.sizeBezier.cp1x, loaded.sizeBezier.cp1x, 0.001f)
         assertEquals(custom.sizeBezier.cp2y, loaded.sizeBezier.cp2y, 0.001f)
@@ -401,5 +411,9 @@ class BrushEngineTest {
         assertEquals(0.85f, shader.particleNoise, 0.001f)
         assertEquals(0.10f, shader.minDensity, 0.001f)
         assertEquals(0.90f, shader.maxDensity, 0.001f)
+
+        assertEquals(0.0f, shader.wetness, 0.001f)
+        shader.setWetness(0.72f)
+        assertEquals(0.72f, shader.wetness, 0.001f)
     }
 }

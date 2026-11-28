@@ -220,6 +220,14 @@ object ToolPreferences {
         return getPrefs(context).getFloat("max_density_${type.name}", defaultDensity)
     }
 
+    fun saveToolWetness(context: Context, type: BrushType, wetness: Float) {
+        getPrefs(context).edit().putFloat("wetness_${type.name}", wetness).apply()
+    }
+
+    fun loadToolWetness(context: Context, type: BrushType, defaultWetness: Float = BrushDefaults.getDefaultWetness(type)): Float {
+        return getPrefs(context).getFloat("wetness_${type.name}", defaultWetness)
+    }
+
     fun saveToolActivePreset(context: Context, preset: String) {
         getPrefs(context).edit().putString("active_graphite_preset", preset).apply()
     }
@@ -270,6 +278,7 @@ object ToolPreferences {
                 put("tilt", p.tilt.toDouble())
                 put("flow", p.flow.toDouble())
                 put("stabilizer", p.stabilizer.toDouble())
+                put("wetness", p.wetness.toDouble())
                 put("isCustom", true)
 
                 put("sizeBezier", bezierToJson(p.sizeBezier))
@@ -322,6 +331,7 @@ object ToolPreferences {
                         flowBezier = jsonToBezier(obj.optJSONObject("flowBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.linearRange(minD, maxD)),
                         flowVelocityBezier = jsonToBezier(obj.optJSONObject("flowVelocityBezier"), neutral),
                         tiltBezier = jsonToBezier(obj.optJSONObject("tiltBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)),
+                        wetness = obj.optDouble("wetness", 0.0).toFloat(),
                         isCustom = true
                     )
                 )

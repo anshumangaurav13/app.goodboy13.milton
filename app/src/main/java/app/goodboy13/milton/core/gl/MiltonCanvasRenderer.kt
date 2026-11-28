@@ -139,6 +139,10 @@ class MiltonCanvasRenderer(
         engine.setPhysicalParams(particleNoise, minDensity, maxDensity)
     }
 
+    fun setWetness(wetness: Float) {
+        engine.setWetness(wetness)
+    }
+
     fun deleteLayer(canvasView: MiltonCanvasView, layerId: Long) {
         if (!layerManager.canDeleteLayer()) return
         engine.enqueueCommand(

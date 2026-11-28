@@ -28,7 +28,8 @@ data class ToolPreset(
     val tiltBezier: BezierControlPoints = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
     val grainType: Int = 1,
     val grainScale: Float = 1.0f,
-    val grainDepth: Float = 0.60f
+    val grainDepth: Float = 0.60f,
+    val wetness: Float = 0.0f
 )
 
 /**
@@ -150,6 +151,7 @@ object BrushDefaults {
     fun getDefaultGrainType(type: BrushType): Int = getPreset(type).grainType
     fun getDefaultGrainScale(type: BrushType): Float = getPreset(type).grainScale
     fun getDefaultGrainDepth(type: BrushType): Float = getPreset(type).grainDepth
+    fun getDefaultWetness(type: BrushType): Float = getPreset(type).wetness
 
     const val GRAIN_SMOOTH = 0
     const val GRAIN_MEDIUM = 1
@@ -162,6 +164,7 @@ object BrushDefaults {
     const val DEFAULT_PARTICLE_NOISE = 0.35f
     const val DEFAULT_MIN_DENSITY = 0.24f
     const val DEFAULT_MAX_DENSITY = 0.60f
+    const val DEFAULT_WETNESS = 0.0f
     const val DEFAULT_GRAPHITE_PRESET = "2B Lead"
 
     val GRAPHITE_PRESETS: List<GraphitePreset> = listOf(
@@ -258,7 +261,28 @@ object BrushDefaults {
             sizeBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.50f),
             opacityBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.10f, maxPercent = 0.60f),
             flowBezier = PressureCurveDefaults.linearRange(0.10f, 0.40f),
-            tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f)
+            tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f),
+            wetness = 0.35f
+        ),
+        GraphitePreset(
+            name = "Wet Ink",
+            size = 32.0f,
+            opacity = 0.60f,
+            hardness = 0.78f,
+            particleNoise = 0.12f,
+            grainDepth = 0.55f,
+            grainType = GRAIN_MEDIUM,
+            grainScale = 1.1f,
+            minDensity = 0.32f,
+            maxDensity = 0.88f,
+            tilt = 0.35f,
+            flow = 0.85f,
+            stabilizer = 0.12f,
+            sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.30f),
+            opacityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.35f, maxPercent = 0.95f),
+            flowBezier = PressureCurveDefaults.linearRange(0.32f, 0.88f),
+            tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
+            wetness = 0.75f
         )
     )
 }
@@ -290,5 +314,6 @@ data class GraphitePreset(
     val flowBezier: BezierControlPoints = PressureCurveDefaults.linearRange(minDensity, maxDensity),
     val flowVelocityBezier: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     val tiltBezier: BezierControlPoints = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
+    val wetness: Float = 0.0f,
     val isCustom: Boolean = false
 )

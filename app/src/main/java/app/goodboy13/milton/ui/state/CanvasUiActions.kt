@@ -30,6 +30,7 @@ data class ToolActions(
     val onParticleNoiseChange: (Float) -> Unit = {},
     val onMinDensityChange: (Float) -> Unit = {},
     val onMaxDensityChange: (Float) -> Unit = {},
+    val onBrushWetnessChange: (Float) -> Unit = {},
     val onSelectGraphitePreset: (app.goodboy13.milton.core.constants.GraphitePreset) -> Unit = {},
     val onSaveCustomPreset: (String) -> Unit = {},
     val onDeleteCustomPreset: (String) -> Unit = {},

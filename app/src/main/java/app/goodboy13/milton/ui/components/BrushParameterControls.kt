@@ -452,7 +452,8 @@ private fun renderStrokePreviewBitmap(
     grainType: Int,
     grainScale: Float,
     grainDepth: Float,
-    particleNoise: Float
+    particleNoise: Float,
+    wetness: Float
 ): Bitmap {
     val pixels = IntArray(width * height) { bgColorInt }
     val alphaAccum = FloatArray(width * height)
@@ -522,14 +523,20 @@ private fun renderStrokePreviewBitmap(
                 val dist = hypot(dx, dy) / radius
                 if (dist >= 1.0f) continue
 
-                val leadEdge = previewSmoothstep(1.0f, effHardness, dist)
+                val tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale)
+                val wetBleed = (tooth - 0.5f) * 0.22f * wetness * (0.40f + 0.60f * grainDepth)
+                val wSmooth = previewSmoothstep(0.35f, 0.95f, dist)
+                val effDist = dist + (previewClamp01(dist + wetBleed) - dist) * wSmooth
+                val wetHardness = effHardness + (effHardness.coerceAtMost(0.68f) - effHardness) * (wetness * 0.55f)
+                val leadEdge = previewSmoothstep(1.0f, wetHardness, effDist)
                 var coverage = leadEdge * dabAlpha * 0.42f
 
                 if (brushType == BrushType.PENCIL) {
-                    val tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale)
-                    val toothMask = previewClamp01(1.0f - grainDepth * (1.0f - tooth) * (1.15f - rawP * 0.55f))
+                    val effectiveTooth = tooth * (1f - wetness) + (1f - tooth * 0.85f) * wetness
+                    val toothMask = previewClamp01(1.0f - grainDepth * (1.0f - effectiveTooth) * (1.15f - rawP * 0.55f))
                     val pRand = previewHash12(px + i * 7.13f, py - i * 3.71f)
-                    val noiseMask = 1.0f - particleNoise * 0.72f * (if (pRand < 0.5f) 1.0f else pRand * 0.35f)
+                    val effNoise = particleNoise * (1f - wetness * 0.80f)
+                    val noiseMask = 1.0f - effNoise * 0.72f * (if (pRand < 0.5f) 1.0f else pRand * 0.35f)
                     coverage *= toothMask * noiseMask
                 }
 
@@ -545,14 +552,42 @@ private fun renderStrokePreviewBitmap(
         }
     }
 
-    for (idx in pixels.indices) {
-        val a = alphaAccum[idx].coerceIn(0f, 1f)
-        if (a > 0.002f) {
-            val inv = 1f - a
-            val r = (sr * a + br * inv).roundToInt().coerceIn(0, 255)
-            val g = (sg * a + bg * inv).roundToInt().coerceIn(0, 255)
-            val b = (sb * a + bb * inv).roundToInt().coerceIn(0, 255)
-            pixels[idx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    // Apply contour capillary drying rim ("coffee ring" edge) when wetness > 0
+    for (py in 0 until height) {
+        val rowIdx = py * width
+        val yL = (py - 2).coerceIn(0, height - 1)
+        val yD = (py + 2).coerceIn(0, height - 1)
+        for (px in 0 until width) {
+            val idx = rowIdx + px
+            val rawA = alphaAccum[idx].coerceIn(0f, 1f)
+            if (rawA > 0.002f) {
+                var effectiveA = rawA
+                var effectiveR = sr
+                var effectiveG = sg
+                var effectiveB = sb
+                if (wetness > 0.005f) {
+                    val xL = (px - 2).coerceIn(0, width - 1)
+                    val xR = (px + 2).coerceIn(0, width - 1)
+                    val aL = alphaAccum[rowIdx + xL]
+                    val aR = alphaAccum[rowIdx + xR]
+                    val aU = alphaAccum[yL * width + px]
+                    val aD = alphaAccum[yD * width + px]
+                    val minNeighborA = minOf(minOf(aL, aR), minOf(aU, aD))
+                    val rim = ((rawA - minNeighborA) * 2.4f).coerceIn(0f, 1f)
+                    val interiorDilution = 1f - 0.16f * wetness
+                    val edgeAccum = interiorDilution + 0.62f * wetness * rim
+                    effectiveA = (rawA * edgeAccum).coerceIn(0f, 1f)
+                    val darkScale = 1f - 0.22f * wetness * rim
+                    effectiveR = (sr * darkScale).roundToInt().coerceIn(0, 255)
+                    effectiveG = (sg * darkScale).roundToInt().coerceIn(0, 255)
+                    effectiveB = (sb * darkScale).roundToInt().coerceIn(0, 255)
+                }
+                val inv = 1f - effectiveA
+                val r = (effectiveR * effectiveA + br * inv).roundToInt().coerceIn(0, 255)
+                val g = (effectiveG * effectiveA + bg * inv).roundToInt().coerceIn(0, 255)
+                val b = (effectiveB * effectiveA + bb * inv).roundToInt().coerceIn(0, 255)
+                pixels[idx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
         }
     }
 
@@ -585,6 +620,7 @@ fun StrokePreviewBox(
     grainScale: Float = 1.0f,
     grainDepth: Float = 0.60f,
     particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
+    wetness: Float = 0.0f,
     modifier: Modifier = Modifier
 ) {
     val effectiveStrokeRgb = if (brushType == BrushType.ERASER) 0xFF9AA7B2.toInt() else brushColorRgb
@@ -615,7 +651,8 @@ fun StrokePreviewBox(
         grainType,
         grainScale,
         grainDepth,
-        particleNoise
+        particleNoise,
+        wetness
     ) {
         renderStrokePreviewBitmap(
             width = 224,
@@ -640,7 +677,8 @@ fun StrokePreviewBox(
             grainType = grainType,
             grainScale = grainScale,
             grainDepth = grainDepth,
-            particleNoise = particleNoise
+            particleNoise = particleNoise,
+            wetness = wetness
         ).asImageBitmap()
     }
 
@@ -811,6 +849,8 @@ fun ToolParametersFloatingWindow(
     onMinDensityChange: (Float) -> Unit = {},
     maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,
     onMaxDensityChange: (Float) -> Unit = {},
+    brushWetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
+    onBrushWetnessChange: (Float) -> Unit = {},
     activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     onSelectGraphitePreset: (GraphitePreset) -> Unit = {},
     customPresets: List<GraphitePreset> = emptyList(),
@@ -1093,7 +1133,8 @@ fun ToolParametersFloatingWindow(
                     grainType = grainType,
                     grainScale = grainScale,
                     grainDepth = grainDepth,
-                    particleNoise = particleNoise
+                    particleNoise = particleNoise,
+                    wetness = brushWetness
                 )
 
                 // 1. Size + Curve
@@ -1330,6 +1371,17 @@ fun ToolParametersFloatingWindow(
                             curveColor = MiltonUiTokens.AccentPrimary
                         )
                     }
+
+                    // Wetness (capillary valley pooling, fiber bleed, and contour drying edge)
+                    ValueDragControl(
+                        label = "Wetness",
+                        value = brushWetness * 100f,
+                        onValueChange = { onBrushWetnessChange(it / 100f) },
+                        valueRange = 0f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
                 }
 
                 // StreamLine

@@ -385,6 +385,8 @@ fun MiltonTabletUi(
                 onMinDensityChange = actions.tool.onMinDensityChange,
                 maxDensity = state.tool.maxDensity,
                 onMaxDensityChange = actions.tool.onMaxDensityChange,
+                brushWetness = state.tool.brushWetness,
+                onBrushWetnessChange = actions.tool.onBrushWetnessChange,
                 activePreset = state.tool.activePreset,
                 onSelectGraphitePreset = actions.tool.onSelectGraphitePreset,
                 customPresets = state.tool.customPresets,

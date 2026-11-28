@@ -217,6 +217,7 @@ class CanvasViewModel : ViewModel() {
                     particleNoise = canvasView.particleNoise,
                     minDensity = canvasView.minDensity,
                     maxDensity = canvasView.maxDensity,
+                    brushWetness = canvasView.brushWetness,
                     activePreset = canvasView.activePreset,
                     customPresets = customPresets,
                     recentColors = recents
@@ -250,6 +251,7 @@ class CanvasViewModel : ViewModel() {
                     particleNoise = canvasView.particleNoise,
                     minDensity = canvasView.minDensity,
                     maxDensity = canvasView.maxDensity,
+                    brushWetness = canvasView.brushWetness,
                     activePreset = canvasView.activePreset
                 ),
                 viewport = state.viewport.copy(
@@ -353,6 +355,7 @@ class CanvasViewModel : ViewModel() {
                     particleNoise = canvasView.particleNoise,
                     minDensity = canvasView.minDensity,
                     maxDensity = canvasView.maxDensity,
+                    brushWetness = canvasView.brushWetness,
                     activePreset = canvasView.activePreset
                 )
             )
@@ -635,6 +638,15 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(maxDensity = clamped)) }
     }
 
+    fun setBrushWetness(wetness: Float, canvasView: MiltonCanvasView) {
+        val clamped = wetness.coerceIn(0f, 1f)
+        canvasView.brushWetness = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolWetness(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushWetness = clamped)) }
+    }
+
     fun selectGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset, canvasView: MiltonCanvasView) {
         canvasView.brushEngine.properties.applyGraphitePreset(preset)
         canvasView.brushSize = preset.size
@@ -646,6 +658,7 @@ class CanvasViewModel : ViewModel() {
         canvasView.grainScale = preset.grainScale
         canvasView.minDensity = preset.minDensity
         canvasView.maxDensity = preset.maxDensity
+        canvasView.brushWetness = preset.wetness
         canvasView.brushTilt = preset.tilt
         canvasView.brushFlow = preset.flow
         canvasView.brushStabilizer = preset.stabilizer
@@ -677,6 +690,7 @@ class CanvasViewModel : ViewModel() {
                     grainScale = preset.grainScale,
                     minDensity = preset.minDensity,
                     maxDensity = preset.maxDensity,
+                    brushWetness = preset.wetness,
                     brushTilt = preset.tilt,
                     brushFlow = preset.flow,
                     brushStabilizer = preset.stabilizer,
@@ -708,6 +722,7 @@ class CanvasViewModel : ViewModel() {
             grainScale = canvasView.grainScale,
             minDensity = canvasView.minDensity,
             maxDensity = canvasView.maxDensity,
+            wetness = canvasView.brushWetness,
             tilt = canvasView.brushTilt,
             flow = canvasView.brushFlow,
             stabilizer = canvasView.brushStabilizer,

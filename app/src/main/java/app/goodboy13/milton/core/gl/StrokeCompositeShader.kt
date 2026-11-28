@@ -2,6 +2,7 @@ package app.goodboy13.milton.core.gl
 
 import android.opengl.GLES30
 import android.util.Log
+import app.goodboy13.milton.core.tile.TileCoord
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -9,9 +10,9 @@ import java.nio.ByteOrder
  * High-performance GPU shader that composites an accumulated stroke ribbon from a 512x512
  * scratch FBO onto a destination tile FBO in a single pass.
  *
- * This guarantees:
- * 1. ZERO scallop rings across the stroke (the stroke ribbon is fully assembled before compositing).
- * 2. Clean, single-pass Porter-Duff Over digital blending onto the destination tile.
+ * When [wetness] > 0, evaluates contour-level capillary drying edges (perimeter darkening and
+ * pigment migration) across the assembled stroke mask plus translucent Beer-Lambert optical glazing
+ * against existing pigment on the layer.
  */
 class StrokeCompositeShader {
 
@@ -20,6 +21,8 @@ class StrokeCompositeShader {
     private var vboId: Int = 0
 
     private var uStrokeTextureLoc: Int = -1
+    private var uWetnessLoc: Int = -1
+    private var uTexelSizeLoc: Int = -1
 
     var usesFramebufferFetch: Boolean = false
         private set
@@ -35,6 +38,29 @@ class StrokeCompositeShader {
             }
         """.trimIndent()
 
+        val wetEdgeFunctionGlsl = """
+            vec4 applyWetContourEdge(sampler2D strokeTex, vec2 uv, vec2 texelSize, float wetness, vec4 rawStroke) {
+                if (wetness <= 0.005) {
+                    return rawStroke;
+                }
+                vec2 stepUv = texelSize * 2.0;
+                float aL = texture(strokeTex, uv - vec2(stepUv.x, 0.0)).a;
+                float aR = texture(strokeTex, uv + vec2(stepUv.x, 0.0)).a;
+                float aU = texture(strokeTex, uv - vec2(0.0, stepUv.y)).a;
+                float aD = texture(strokeTex, uv + vec2(0.0, stepUv.y)).a;
+                float minNeighborA = min(min(aL, aR), min(aU, aD));
+
+                // Capillary "coffee-ring" ridge along the assembled outer stroke boundary
+                float rim = clamp((rawStroke.a - minNeighborA) * 2.4, 0.0, 1.0);
+                vec3 unpremul = rawStroke.rgb / max(rawStroke.a, 0.001);
+                float interiorDilution = 1.0 - 0.16 * wetness;
+                float edgeAccum = interiorDilution + 0.62 * wetness * rim;
+                float wetAlpha = clamp(rawStroke.a * edgeAccum, 0.0, 1.0);
+                vec3 rimDarkened = clamp(unpremul * (1.0 - 0.22 * wetness * rim), 0.0, 1.0);
+                return vec4(rimDarkened * wetAlpha, wetAlpha);
+            }
+        """.trimIndent()
+
         val fragmentShaderCodeFetch = """
             #version 300 es
             #extension GL_EXT_shader_framebuffer_fetch : require
@@ -42,13 +68,18 @@ class StrokeCompositeShader {
             in vec2 vTexCoord;
 
             uniform sampler2D uStrokeTexture;
+            uniform float uWetness;
+            uniform vec2 uTexelSize;
 
             layout(location = 0) inout vec4 fragColor;
 
-            void main() {
-                vec4 stroke = texture(uStrokeTexture, vTexCoord);
-                if (stroke.a <= 0.001) discard;
+            $wetEdgeFunctionGlsl
 
+            void main() {
+                vec4 rawStroke = texture(uStrokeTexture, vTexCoord);
+                if (rawStroke.a <= 0.001) discard;
+
+                vec4 stroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize, uWetness, rawStroke);
                 vec4 dst = fragColor;
 
                 // If destination tile pixel is transparent, directly stamp the stroke
@@ -61,8 +92,13 @@ class StrokeCompositeShader {
                 float dstAlpha = dst.a;
                 float outAlpha = dstAlpha + strokeAlpha * (1.0 - dstAlpha);
 
-                // Single-pass Porter-Duff Over optical blending evaluated once across the stroke ribbon
-                vec3 outPremul = stroke.rgb + dst.rgb * (1.0 - strokeAlpha);
+                // Alpha-weighted translucent optical absorption (glazing) when wetness > 0
+                vec3 srcUnpremul = stroke.rgb / max(strokeAlpha, 0.001);
+                vec3 dstUnpremul = dst.rgb / max(dstAlpha, 0.001);
+                vec3 glazedSrc = srcUnpremul * mix(vec3(1.0), dstUnpremul, 0.70 * dstAlpha);
+                vec3 effectiveSrc = mix(srcUnpremul, glazedSrc, uWetness) * strokeAlpha;
+
+                vec3 outPremul = effectiveSrc + dst.rgb * (1.0 - strokeAlpha);
                 fragColor = vec4(clamp(outPremul, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
             }
         """.trimIndent()
@@ -72,11 +108,16 @@ class StrokeCompositeShader {
             precision highp float;
             in vec2 vTexCoord;
             uniform sampler2D uStrokeTexture;
+            uniform float uWetness;
+            uniform vec2 uTexelSize;
             out vec4 fragColor;
+
+            $wetEdgeFunctionGlsl
+
             void main() {
-                vec4 stroke = texture(uStrokeTexture, vTexCoord);
-                if (stroke.a <= 0.001) discard;
-                fragColor = stroke;
+                vec4 rawStroke = texture(uStrokeTexture, vTexCoord);
+                if (rawStroke.a <= 0.001) discard;
+                fragColor = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize, uWetness, rawStroke);
             }
         """.trimIndent()
 
@@ -91,8 +132,9 @@ class StrokeCompositeShader {
         }
 
         uStrokeTextureLoc = GLES30.glGetUniformLocation(programId, "uStrokeTexture")
+        uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
+        uTexelSizeLoc = GLES30.glGetUniformLocation(programId, "uTexelSize")
 
-        // Setup static Unit Quad covering NDC [-1..1, -1..1]
         val vaos = IntArray(1)
         GLES30.glGenVertexArrays(1, vaos, 0)
         vaoId = vaos[0]
@@ -125,7 +167,7 @@ class StrokeCompositeShader {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
-    fun render(strokeTextureId: Int) {
+    fun render(strokeTextureId: Int, wetness: Float = 0f, tileSize: Int = TileCoord.TILE_SIZE) {
         if (programId == 0) return
 
         GLES30.glUseProgram(programId)
@@ -133,6 +175,13 @@ class StrokeCompositeShader {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, strokeTextureId)
         GLES30.glUniform1i(uStrokeTextureLoc, 0)
+        if (uWetnessLoc != -1) {
+            GLES30.glUniform1f(uWetnessLoc, wetness.coerceIn(0f, 1f))
+        }
+        if (uTexelSizeLoc != -1) {
+            val inv = 1f / tileSize.coerceAtLeast(1).toFloat()
+            GLES30.glUniform2f(uTexelSizeLoc, inv, inv)
+        }
 
         if (usesFramebufferFetch) {
             GLES30.glDisable(GLES30.GL_BLEND)

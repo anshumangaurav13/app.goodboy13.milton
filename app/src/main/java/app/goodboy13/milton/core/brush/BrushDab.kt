@@ -60,6 +60,7 @@ data class BrushProperties(
     var particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     var minDensity: Float = BrushDefaults.DEFAULT_MIN_DENSITY,
     var maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,
+    var wetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
     var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET
 ) {
     // Legacy alias
@@ -88,6 +89,7 @@ data class BrushProperties(
     private val savedParticleNoises = BrushType.values().associateWith { BrushDefaults.DEFAULT_PARTICLE_NOISE }.toMutableMap()
     private val savedMinDensities = BrushType.values().associateWith { BrushDefaults.DEFAULT_MIN_DENSITY }.toMutableMap()
     private val savedMaxDensities = BrushType.values().associateWith { BrushDefaults.DEFAULT_MAX_DENSITY }.toMutableMap()
+    private val savedWetnesses = BrushType.values().associateWith { BrushDefaults.getDefaultWetness(it) }.toMutableMap()
 
     fun applyGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset) {
         activePreset = preset.name
@@ -100,6 +102,7 @@ data class BrushProperties(
         grainScale = preset.grainScale
         minDensity = preset.minDensity
         maxDensity = preset.maxDensity
+        wetness = preset.wetness
         tilt = preset.tilt
         flow = preset.flow
         stabilizer = preset.stabilizer
@@ -138,6 +141,7 @@ data class BrushProperties(
             savedParticleNoises[brushType] = particleNoise
             savedMinDensities[brushType] = minDensity
             savedMaxDensities[brushType] = maxDensity
+            savedWetnesses[brushType] = wetness
         }
 
         brushType = type
@@ -162,6 +166,7 @@ data class BrushProperties(
         particleNoise = savedParticleNoises[type] ?: BrushDefaults.DEFAULT_PARTICLE_NOISE
         minDensity = savedMinDensities[type] ?: BrushDefaults.DEFAULT_MIN_DENSITY
         maxDensity = savedMaxDensities[type] ?: BrushDefaults.DEFAULT_MAX_DENSITY
+        wetness = savedWetnesses[type] ?: BrushDefaults.getDefaultWetness(type)
         minRadius = (size * 0.12f).coerceAtLeast(1.2f)
 
         val preset = BrushDefaults.getPreset(type)
@@ -203,6 +208,7 @@ data class BrushProperties(
             savedGrainScales[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainScale(context, t, savedGrainScales[t] ?: BrushDefaults.getDefaultGrainScale(t))
             savedGrainDepths[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainDepth(context, t, savedGrainDepths[t] ?: BrushDefaults.getDefaultGrainDepth(t))
             savedParticleNoises[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolParticleNoise(context, t, savedParticleNoises[t] ?: BrushDefaults.DEFAULT_PARTICLE_NOISE)
+            savedWetnesses[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolWetness(context, t, savedWetnesses[t] ?: BrushDefaults.getDefaultWetness(t))
         }
         activePreset = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolActivePreset(context, BrushDefaults.DEFAULT_GRAPHITE_PRESET)
         val active = app.goodboy13.milton.core.preferences.ToolPreferences.loadActiveBrushType(context)
@@ -231,6 +237,7 @@ data class BrushProperties(
         savedParticleNoises[brushType] = particleNoise
         savedMinDensities[brushType] = minDensity
         savedMaxDensities[brushType] = maxDensity
+        savedWetnesses[brushType] = wetness
         app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
         app.goodboy13.milton.core.preferences.ToolPreferences.saveActiveBrushType(context, brushType)
         for (t in BrushType.values()) {
@@ -255,6 +262,7 @@ data class BrushProperties(
             savedParticleNoises[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolParticleNoise(context, t, it) }
             savedMinDensities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMinDensity(context, t, it) }
             savedMaxDensities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMaxDensity(context, t, it) }
+            savedWetnesses[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolWetness(context, t, it) }
         }
     }
 }

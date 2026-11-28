@@ -88,6 +88,10 @@ class CanvasEngine(
         sceneRenderer.setPhysicalParams(particleNoise, minDensity, maxDensity)
     }
 
+    fun setWetness(wetness: Float) {
+        sceneRenderer.setWetness(wetness)
+    }
+
     fun clear() {
         commandQueue.clear()
         dabsToCommit.clear()

@@ -131,6 +131,10 @@ class GlSceneRenderer {
         dabShader.setPhysicalParams(particleNoise, minDensity, maxDensity)
     }
 
+    fun setWetness(wetness: Float) {
+        dabShader.setWetness(wetness)
+    }
+
     fun computeFinalMvpMatrix(viewport: Viewport, bufferInfo: BufferInfo, transform: FloatArray): FloatArray {
         if (viewport.nativePtr != 0L) {
             MiltonNative.viewportComputeFinalMvp(
@@ -648,7 +652,10 @@ class GlSceneRenderer {
                         }
 
                         tile.bindFboDirect()
-                        strokeCompositeShader.render(strokeTextureId = scratchTextureId)
+                        strokeCompositeShader.render(
+                            strokeTextureId = scratchTextureId,
+                            wetness = dabShader.wetness
+                        )
                     }
                 }
             }
