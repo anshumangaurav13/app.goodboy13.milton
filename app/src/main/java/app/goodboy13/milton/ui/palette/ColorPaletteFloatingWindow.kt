@@ -1,5 +1,6 @@
 package app.goodboy13.milton.ui.palette
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,23 +39,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.goodboy13.milton.core.constants.ColorWheelMode
 import app.goodboy13.milton.core.constants.PaletteDefaults
+import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.ui.components.DraggableFloatingWindow
 import app.goodboy13.milton.ui.components.FloatingWindowState
 import app.goodboy13.milton.ui.components.HsvColorWheel
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Floating, draggable color palette containing:
- * - Full HSV Circular Color Wheel with inner Saturation/Value square.
+ * - Multi-mode Color Wheel switcher (Square, Triangle, Circle, Diamond, Hexagon, Classic).
  * - Quick studio swatches and recent colors.
  * - Direct editable Hex code chip (#RRGGBB).
  * - Eyedropper sampling toggle.
@@ -75,6 +86,9 @@ fun ColorPaletteFloatingWindow(
     onDragFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var wheelMode by remember { mutableStateOf(ToolPreferences.loadColorWheelMode(context)) }
+
     val initialHsv = remember(currentColorRgb) {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(currentColorRgb, hsv)
@@ -140,19 +154,29 @@ fun ColorPaletteFloatingWindow(
     }
 
     DraggableFloatingWindow(
-        title = "Color Palette",
+        title = "Color • ${wheelMode.label}",
         onClose = onClose,
         containerWidth = containerWidth,
         containerHeight = containerHeight,
         state = state,
         onBringToFront = onBringToFront,
         onDragFinished = onDragFinished,
-        modifier = modifier.width(244.dp)
+        modifier = modifier.width(216.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            ColorWheelModeSwitcher(
+                selectedMode = wheelMode,
+                onSelectMode = { next ->
+                    wheelMode = next
+                    ToolPreferences.saveColorWheelMode(context, next)
+                }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
             HsvColorWheel(
                 hue = hue,
                 onHueChange = { hue = it },
@@ -161,10 +185,11 @@ fun ColorPaletteFloatingWindow(
                 value = value,
                 onValueChange = { value = it },
                 onColorChanged = onColorSelected,
-                wheelSize = 180.dp
+                wheelSize = 158.dp,
+                mode = wheelMode
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
             // Quick Studio Swatches Row
             SwatchRow(
@@ -175,7 +200,7 @@ fun ColorPaletteFloatingWindow(
 
             // Recent Colors Row
             if (recentColors.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 SwatchRow(
                     colors = recentColors.take(8),
                     activeColorInt = activeColorInt,
@@ -183,9 +208,9 @@ fun ColorPaletteFloatingWindow(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Active Preview + Editable Hex + Eyedropper Row
             Row(
@@ -195,11 +220,11 @@ fun ColorPaletteFloatingWindow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(26.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .background(Color(activeColorInt))
                             .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)
@@ -216,13 +241,13 @@ fun ColorPaletteFloatingWindow(
                                     hexDraft = String.format("%06X", 0xFFFFFF and activeColorInt)
                                     isEditingHex = true
                                 }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = hexString,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = FontFamily.Monospace,
                                 color = MiltonUiTokens.TextPrimary
@@ -231,7 +256,7 @@ fun ColorPaletteFloatingWindow(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Edit hex color",
                                 tint = MiltonUiTokens.TextMuted,
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(10.dp)
                             )
                         }
                     } else {
@@ -240,13 +265,13 @@ fun ColorPaletteFloatingWindow(
                                 .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                                 .background(MiltonUiTokens.SurfaceInset)
                                 .border(1.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                                .padding(horizontal = 7.dp, vertical = 4.dp),
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = "#",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = MiltonUiTokens.TextMuted
                             )
@@ -259,7 +284,7 @@ fun ColorPaletteFloatingWindow(
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = MiltonUiTokens.TextPrimary,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = FontFamily.Monospace
                                 ),
@@ -267,18 +292,18 @@ fun ColorPaletteFloatingWindow(
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { commitHexInput() }),
                                 modifier = Modifier
-                                    .width(56.dp)
+                                    .width(50.dp)
                                     .focusRequester(hexFocusRequester)
                             )
                             Text(
                                 text = "✓",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MiltonUiTokens.AccentSuccess,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
                                     .clickable { commitHexInput() }
-                                    .padding(horizontal = 3.dp)
+                                    .padding(horizontal = 2.dp)
                             )
                         }
                     }
@@ -287,7 +312,7 @@ fun ColorPaletteFloatingWindow(
                 IconButton(
                     onClick = onToggleEyedropper,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(
                             if (isEyedropperActive) MiltonUiTokens.AccentPrimary.copy(alpha = 0.28f)
@@ -303,9 +328,134 @@ fun ColorPaletteFloatingWindow(
                         imageVector = Icons.Default.Colorize,
                         contentDescription = "Eyedropper",
                         tint = if (isEyedropperActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorWheelModeSwitcher(
+    selectedMode: ColorWheelMode,
+    onSelectMode: (ColorWheelMode) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .background(MiltonUiTokens.SurfaceInset)
+            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ColorWheelMode.entries.forEach { mode ->
+            val isSelected = (mode == selectedMode)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                    .background(if (isSelected) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
+                    .border(
+                        width = if (isSelected) 1.dp else 0.dp,
+                        color = if (isSelected) MiltonUiTokens.AccentPrimary else Color.Transparent,
+                        shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
+                    )
+                    .clickable { onSelectMode(mode) },
+                contentAlignment = Alignment.Center
+            ) {
+                ColorWheelModeIcon(
+                    mode = mode,
+                    tint = if (isSelected) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorWheelModeIcon(
+    mode: ColorWheelMode,
+    tint: Color
+) {
+    Canvas(modifier = Modifier.size(14.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val stroke = Stroke(width = 1.3.dp.toPx())
+        when (mode) {
+            ColorWheelMode.SQUARE -> {
+                drawCircle(color = tint.copy(alpha = 0.65f), radius = w * 0.44f, style = stroke)
+                val side = w * 0.46f
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(cx - side / 2f, cy - side / 2f),
+                    size = Size(side, side),
+                    style = stroke
+                )
+            }
+            ColorWheelMode.TRIANGLE -> {
+                drawCircle(color = tint.copy(alpha = 0.65f), radius = w * 0.44f, style = stroke)
+                val r = w * 0.34f
+                val path = Path().apply {
+                    for (i in 0 until 3) {
+                        val a = Math.toRadians((i * 120 - 90).toDouble())
+                        val px = cx + r * cos(a).toFloat()
+                        val py = cy + r * sin(a).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                drawPath(path = path, color = tint, style = stroke)
+            }
+            ColorWheelMode.CIRCLE -> {
+                drawCircle(color = tint, radius = w * 0.42f, style = stroke)
+                drawCircle(color = tint.copy(alpha = 0.35f), radius = w * 0.24f)
+            }
+            ColorWheelMode.DIAMOND -> {
+                drawCircle(color = tint.copy(alpha = 0.65f), radius = w * 0.44f, style = stroke)
+                val r = w * 0.32f
+                val path = Path().apply {
+                    moveTo(cx, cy - r)
+                    lineTo(cx + r, cy)
+                    lineTo(cx, cy + r)
+                    lineTo(cx - r, cy)
+                    close()
+                }
+                drawPath(path = path, color = tint, style = stroke)
+            }
+            ColorWheelMode.HEXAGON -> {
+                val r = w * 0.43f
+                val path = Path().apply {
+                    for (i in 0 until 6) {
+                        val a = Math.toRadians((i * 60 - 30).toDouble())
+                        val px = cx + r * cos(a).toFloat()
+                        val py = cy + r * sin(a).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }
+                    close()
+                }
+                drawPath(path = path, color = tint, style = stroke)
+                drawCircle(color = tint, radius = w * 0.13f)
+            }
+            ColorWheelMode.CLASSIC -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.08f, h * 0.08f),
+                    size = Size(w * 0.84f, h * 0.56f),
+                    cornerRadius = CornerRadius(1.5.dp.toPx()),
+                    style = stroke
+                )
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.75f),
+                    topLeft = Offset(w * 0.08f, h * 0.76f),
+                    size = Size(w * 0.84f, h * 0.16f),
+                    cornerRadius = CornerRadius(1.dp.toPx())
+                )
             }
         }
     }
@@ -319,13 +469,13 @@ private fun SwatchRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
     ) {
         colors.forEach { col ->
             val isSelected = (col == activeColorInt)
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(19.dp)
                     .clip(CircleShape)
                     .background(Color(col))
                     .border(

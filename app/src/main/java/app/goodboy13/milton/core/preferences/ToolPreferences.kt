@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.constants.BrushDefaults
+import app.goodboy13.milton.core.constants.ColorWheelMode
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.model.PressureCurveDefaults
@@ -20,6 +21,7 @@ object ToolPreferences {
     private const val KEY_BRUSH_COLOR = "brush_color"
     private const val KEY_RECENT_COLORS = "recent_colors"
     private const val KEY_STROKE_PREDICTION = "stroke_prediction_enabled"
+    private const val KEY_COLOR_WHEEL_MODE = "color_wheel_mode"
 
     // Default values from single source of truth
     val DEFAULT_RECENT_COLORS = PaletteDefaults.DEFAULT_RECENT_COLORS
@@ -370,6 +372,20 @@ object ToolPreferences {
 
     fun loadBrushColor(context: Context, defaultColor: Int = PaletteDefaults.DEFAULT_BRUSH_COLOR): Int {
         return getPrefs(context).getInt(KEY_BRUSH_COLOR, defaultColor)
+    }
+
+    // --- Color Wheel Mode ---
+    fun saveColorWheelMode(context: Context, mode: ColorWheelMode) {
+        getPrefs(context).edit().putString(KEY_COLOR_WHEEL_MODE, mode.name).apply()
+    }
+
+    fun loadColorWheelMode(context: Context): ColorWheelMode {
+        val name = getPrefs(context).getString(KEY_COLOR_WHEEL_MODE, ColorWheelMode.SQUARE.name)
+        return try {
+            ColorWheelMode.valueOf(name ?: ColorWheelMode.SQUARE.name)
+        } catch (_: Exception) {
+            ColorWheelMode.SQUARE
+        }
     }
 
     // --- Stroke Prediction ---

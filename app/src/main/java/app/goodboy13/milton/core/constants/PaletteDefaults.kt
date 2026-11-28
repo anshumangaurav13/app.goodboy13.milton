@@ -1,6 +1,22 @@
 package app.goodboy13.milton.core.constants
 
 /**
+ * Supported color wheel / picker geometries in the color palette.
+ */
+enum class ColorWheelMode(val label: String) {
+    SQUARE("Square"),
+    TRIANGLE("Triangle"),
+    CIRCLE("Circle"),
+    DIAMOND("Diamond"),
+    HEXAGON("Hexagon"),
+    CLASSIC("Classic")
+}
+
+/**
+ * Single Source of Truth for Milton color palettes and defaults.
+ */
+
+/**
  * Single Source of Truth for Milton color palettes and defaults.
  */
 object PaletteDefaults {
