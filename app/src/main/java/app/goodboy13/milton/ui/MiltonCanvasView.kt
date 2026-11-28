@@ -57,6 +57,7 @@ class MiltonCanvasView @JvmOverloads constructor(
 
     private var frontBufferedRenderer: GLFrontBufferedRenderer<DabPacket>? = null
     private var lastViewportPostTime: Long = 0L
+    private var activeLiveStrokeId: Long = 0L
     private val touchCoords = FloatArray(2)
     private val strokeRingBuffer = app.goodboy13.milton.core.memory.NativeDabRingBuffer(app.goodboy13.milton.core.memory.NativeDabRingBuffer.DEFAULT_CAPACITY)
 
@@ -1096,6 +1097,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                 }
                 Log.i(TAG, "Stylus DOWN at screen=($sx, $sy), world=(${worldPos.x}, ${worldPos.y}), pressure=$pressure, tilt=$downTilt, isEraser=$isEraser")
                 brushEngine.viewportZoom = renderer.viewport.zoom
+                activeLiveStrokeId++
                 val startHead = strokeRingBuffer.headIndex
                 brushEngine.startStroke(worldPos.x, worldPos.y, pressure, event.eventTime, downTilt, strokeRingBuffer)
                 val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
@@ -1105,7 +1107,12 @@ class MiltonCanvasView @JvmOverloads constructor(
                         frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
                     } else {
                         frontBufferedRenderer?.renderFrontBufferedLayer(
-                            DabPacket(ringBuffer = strokeRingBuffer, ringStartHead = startHead, ringCount = addedCount)
+                            DabPacket(
+                                ringBuffer = strokeRingBuffer,
+                                ringStartHead = startHead,
+                                ringCount = addedCount,
+                                strokeId = activeLiveStrokeId
+                            )
                         )
                     }
                 }
@@ -1167,7 +1174,12 @@ class MiltonCanvasView @JvmOverloads constructor(
                         frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
                     } else {
                         frontBufferedRenderer?.renderFrontBufferedLayer(
-                            DabPacket(ringBuffer = strokeRingBuffer, ringStartHead = startHead, ringCount = addedCount)
+                            DabPacket(
+                                ringBuffer = strokeRingBuffer,
+                                ringStartHead = startHead,
+                                ringCount = addedCount,
+                                strokeId = activeLiveStrokeId
+                            )
                         )
                     }
                 }

@@ -103,9 +103,11 @@ class TileArrayBlitShader {
                 vec3 srcColor = tex.rgb / max(tex.a, 0.001);
                 vec4 dst = fragColor;
 
-                // Standard Porter-Duff Over multi-layer compositing matching front-buffer overlay
-                vec3 mixed = mix(dst.rgb, srcColor, alpha);
-                fragColor = vec4(mixed, 1.0);
+                // True premultiplied Porter-Duff Over: matches opaque backbuffers (dst.a == 1) identically
+                // while preserving transparency when rendering single layers into transparent snapshot FBOs.
+                float outAlpha = dst.a + alpha * (1.0 - dst.a);
+                vec3 outPremul = srcColor * alpha + dst.rgb * (1.0 - alpha);
+                fragColor = vec4(clamp(outPremul, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
             }
         """.trimIndent()
 

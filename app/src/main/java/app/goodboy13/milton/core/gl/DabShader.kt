@@ -34,6 +34,7 @@ class DabShader {
     private var uMaxDensityLoc: Int = -1
     private var uFlowLoc: Int = -1
     private var uWetnessLoc: Int = -1
+    private var uMaxEnvelopeLoc: Int = -1
 
     var grainType: Int = 1
     var grainScale: Float = 1.0f
@@ -112,6 +113,7 @@ class DabShader {
             uniform float uMaxDensity;
             uniform float uFlow;
             uniform float uWetness;
+            uniform int uMaxEnvelope;
 
             layout(location = 0) inout vec4 fragColor;
 
@@ -188,6 +190,13 @@ $GRAPHITE_PHYSICS_GLSL
                 }
 
                 vec3 srcColor = uColor.rgb;
+
+                // Continuous stroke ribbon assembly: max-envelope eliminates overlapping dab coin rings
+                if (uMaxEnvelope == 1) {
+                    float outEnvelopeA = max(dst.a, dabAlpha);
+                    fragColor = vec4(srcColor * outEnvelopeA, outEnvelopeA);
+                    return;
+                }
 
                 // Empty tile / front-buffer pixel: direct premultiplied stamp
                 if (dst.a <= 0.002) {
@@ -307,6 +316,7 @@ $GRAPHITE_PHYSICS_GLSL
         uMaxDensityLoc = GLES30.glGetUniformLocation(programId, "uMaxDensity")
         uFlowLoc = GLES30.glGetUniformLocation(programId, "uFlow")
         uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
+        uMaxEnvelopeLoc = GLES30.glGetUniformLocation(programId, "uMaxEnvelope")
 
         // Setup static Unit Quad in VBO + VAO
         val vaos = IntArray(1)
@@ -346,7 +356,7 @@ $GRAPHITE_PHYSICS_GLSL
         }
     }
 
-    fun beginBatch(projectionMatrix: FloatArray) {
+    fun beginBatch(projectionMatrix: FloatArray, useMaxEnvelope: Boolean = (wetness > 0.005f)) {
         if (programId == 0) return
         GLES30.glUseProgram(programId)
         GLES30.glUniformMatrix4fv(uProjectionLoc, 1, false, projectionMatrix, 0)
@@ -357,6 +367,7 @@ $GRAPHITE_PHYSICS_GLSL
         if (uMinDensityLoc != -1) GLES30.glUniform1f(uMinDensityLoc, minDensity)
         if (uMaxDensityLoc != -1) GLES30.glUniform1f(uMaxDensityLoc, maxDensity)
         if (uWetnessLoc != -1) GLES30.glUniform1f(uWetnessLoc, wetness)
+        if (uMaxEnvelopeLoc != -1) GLES30.glUniform1i(uMaxEnvelopeLoc, if (useMaxEnvelope) 1 else 0)
         GLES30.glBindVertexArray(vaoId)
     }
 
@@ -531,10 +542,10 @@ $GRAPHITE_PHYSICS_GLSL
                     float rawTooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale);
                     float pRand = particleHash(pixelCoord, vDabCenter);
 
-                    // 2. Lead / ink contact edge falloff + capillary fiber bleed when wet
-                    float wetBleed = (rawTooth - 0.5) * 0.22 * uWetness * (0.40 + 0.60 * uGrainDepth);
-                    float effectiveDist = mix(dist, clamp(dist + wetBleed, 0.0, 1.4), smoothstep(0.35, 0.95, dist));
-                    float wetHardness = mix(uHardness, min(uHardness, 0.68), uWetness * 0.55);
+                    // 2. Lead / ink contact edge falloff + perimeter capillary fiber bleed when wet
+                    float wetBleed = (rawTooth - 0.5) * 0.20 * uWetness * (0.40 + 0.60 * uGrainDepth);
+                    float effectiveDist = mix(dist, clamp(dist + wetBleed, 0.0, 1.4), smoothstep(0.55, 1.0, dist));
+                    float wetHardness = mix(uHardness, min(uHardness, 0.70), uWetness * 0.50);
                     float leadEdge = smoothstep(1.0, wetHardness, effectiveDist);
 
                     // 3. Dry graphite catches paper peaks; wet ink pools into paper valleys

@@ -80,10 +80,10 @@ class TileBlitShader {
                 vec3 srcColor = tex.rgb / max(tex.a, 0.001);
                 vec4 dst = fragColor;
 
-                // Multi-layer compositing matching front-buffer display overlay:
-                // Standard Porter-Duff Over prevents any opacity shift when lifting the stylus.
-                vec3 mixed = mix(dst.rgb, srcColor, alpha);
-                fragColor = vec4(mixed, 1.0);
+                // True premultiplied Porter-Duff Over preserving destination alpha for snapshot FBOs
+                float outAlpha = dst.a + alpha * (1.0 - dst.a);
+                vec3 outPremul = srcColor * alpha + dst.rgb * (1.0 - alpha);
+                fragColor = vec4(clamp(outPremul, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
             }
         """.trimIndent()
 

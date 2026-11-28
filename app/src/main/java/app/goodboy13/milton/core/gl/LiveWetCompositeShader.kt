@@ -1,0 +1,192 @@
+package app.goodboy13.milton.core.gl
+
+import android.opengl.GLES30
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * Single-pass scissored front-buffer shader for zero-latency wet ink rendering.
+ * Combines pre-stroke layer snapshots ([belowTexId], [activeLayerTexId], optional [aboveTexId])
+ * with the live stroke envelope ([liveStrokeTexId]) using [StrokeCompositeShader.WET_INK_GLSL].
+ */
+class LiveWetCompositeShader {
+
+    private var programId: Int = 0
+    private var vaoId: Int = 0
+    private var vboId: Int = 0
+
+    private var uBelowTexLoc: Int = -1
+    private var uActiveLayerTexLoc: Int = -1
+    private var uLiveStrokeTexLoc: Int = -1
+    private var uAboveTexLoc: Int = -1
+    private var uHasAboveLayersLoc: Int = -1
+    private var uActiveLayerOpacityLoc: Int = -1
+    private var uWetnessLoc: Int = -1
+    private var uRimStepUvLoc: Int = -1
+
+    fun initGl() {
+        val vertexShaderCode = """
+            #version 300 es
+            layout(location = 0) in vec2 aPosition;
+            out vec2 vTexCoord;
+            void main() {
+                vTexCoord = (aPosition + vec2(1.0)) * 0.5;
+                gl_Position = vec4(aPosition, 0.0, 1.0);
+            }
+        """.trimIndent()
+
+        val fragmentShaderCode = """
+            #version 300 es
+            precision highp float;
+            in vec2 vTexCoord;
+
+            uniform sampler2D uBelowTex;
+            uniform sampler2D uActiveLayerTex;
+            uniform sampler2D uLiveStrokeTex;
+            uniform sampler2D uAboveTex;
+            uniform int uHasAboveLayers;
+            uniform float uActiveLayerOpacity;
+            uniform float uWetness;
+            uniform vec2 uRimStepUv;
+
+            out vec4 fragColor;
+
+            ${StrokeCompositeShader.WET_INK_GLSL}
+
+            void main() {
+                vec4 below = texture(uBelowTex, vTexCoord);
+                vec4 activePre = texture(uActiveLayerTex, vTexCoord);
+                vec4 rawStroke = texture(uLiveStrokeTex, vTexCoord);
+
+                vec4 wetStroke = (rawStroke.a > 0.001)
+                    ? applyWetContourEdge(uLiveStrokeTex, vTexCoord, uRimStepUv, uWetness, rawStroke)
+                    : vec4(0.0);
+
+                // Blend optically ONLY with existing pigment on the active layer
+                vec4 activeAfter = (wetStroke.a > 0.001)
+                    ? compositeWetInk(activePre, wetStroke, uWetness)
+                    : activePre;
+
+                vec4 weightedActive = activeAfter * uActiveLayerOpacity;
+                vec3 rgb = weightedActive.rgb + below.rgb * (1.0 - weightedActive.a);
+                float outA = weightedActive.a + below.a * (1.0 - weightedActive.a);
+
+                if (uHasAboveLayers == 1) {
+                    vec4 above = texture(uAboveTex, vTexCoord);
+                    rgb = above.rgb + rgb * (1.0 - above.a);
+                    outA = above.a + outA * (1.0 - above.a);
+                }
+
+                fragColor = vec4(clamp(rgb, 0.0, 1.0), clamp(outA, 0.0, 1.0));
+            }
+        """.trimIndent()
+
+        programId = GlUtils.createProgram(vertexShaderCode, fragmentShaderCode)
+        uBelowTexLoc = GLES30.glGetUniformLocation(programId, "uBelowTex")
+        uActiveLayerTexLoc = GLES30.glGetUniformLocation(programId, "uActiveLayerTex")
+        uLiveStrokeTexLoc = GLES30.glGetUniformLocation(programId, "uLiveStrokeTex")
+        uAboveTexLoc = GLES30.glGetUniformLocation(programId, "uAboveTex")
+        uHasAboveLayersLoc = GLES30.glGetUniformLocation(programId, "uHasAboveLayers")
+        uActiveLayerOpacityLoc = GLES30.glGetUniformLocation(programId, "uActiveLayerOpacity")
+        uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
+        uRimStepUvLoc = GLES30.glGetUniformLocation(programId, "uRimStepUv")
+
+        val vaos = IntArray(1)
+        GLES30.glGenVertexArrays(1, vaos, 0)
+        vaoId = vaos[0]
+        GLES30.glBindVertexArray(vaoId)
+
+        val vbos = IntArray(1)
+        GLES30.glGenBuffers(1, vbos, 0)
+        vboId = vbos[0]
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+
+        val unitQuad = floatArrayOf(
+            -1f, -1f,
+             1f, -1f,
+             1f,  1f,
+            -1f, -1f,
+             1f,  1f,
+            -1f,  1f
+        )
+        val buf = ByteBuffer.allocateDirect(unitQuad.size * 4)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+            .put(unitQuad)
+        buf.position(0)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, unitQuad.size * 4, buf, GLES30.GL_STATIC_DRAW)
+
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 2 * 4, 0)
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    }
+
+    fun render(
+        belowTexId: Int,
+        activeLayerTexId: Int,
+        liveStrokeTexId: Int,
+        aboveTexId: Int,
+        hasAboveLayers: Boolean,
+        activeLayerOpacity: Float,
+        wetness: Float,
+        rimStepUvX: Float,
+        rimStepUvY: Float
+    ) {
+        if (programId == 0) return
+
+        GLES30.glUseProgram(programId)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, belowTexId)
+        GLES30.glUniform1i(uBelowTexLoc, 0)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, activeLayerTexId)
+        GLES30.glUniform1i(uActiveLayerTexLoc, 1)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, liveStrokeTexId)
+        GLES30.glUniform1i(uLiveStrokeTexLoc, 2)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasAboveLayers) aboveTexId else 0)
+        GLES30.glUniform1i(uAboveTexLoc, 3)
+
+        GLES30.glUniform1i(uHasAboveLayersLoc, if (hasAboveLayers) 1 else 0)
+        GLES30.glUniform1f(uActiveLayerOpacityLoc, activeLayerOpacity.coerceIn(0f, 1f))
+        GLES30.glUniform1f(uWetnessLoc, wetness.coerceIn(0f, 1f))
+        GLES30.glUniform2f(uRimStepUvLoc, rimStepUvX, rimStepUvY)
+
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glBindVertexArray(vaoId)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+        GLES30.glBindVertexArray(0)
+        GLES30.glEnable(GLES30.GL_BLEND)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    }
+
+    fun releaseGl() {
+        if (vaoId != 0) {
+            GLES30.glDeleteVertexArrays(1, intArrayOf(vaoId), 0)
+            vaoId = 0
+        }
+        if (vboId != 0) {
+            GLES30.glDeleteBuffers(1, intArrayOf(vboId), 0)
+            vboId = 0
+        }
+        if (programId != 0) {
+            GLES30.glDeleteProgram(programId)
+            programId = 0
+        }
+    }
+}

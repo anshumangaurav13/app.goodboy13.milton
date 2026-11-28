@@ -37,6 +37,7 @@ class GlSceneRenderer {
     val tileArrayBlitShader = TileArrayBlitShader()
     val thumbnailRenderer = LayerThumbnailRenderer()
     val strokeCompositeShader = StrokeCompositeShader()
+    val liveWetCompositeShader = LiveWetCompositeShader()
     val patchBlitShader = PatchBlitShader()
 
 
@@ -46,6 +47,23 @@ class GlSceneRenderer {
 
     private var scratchFboId: Int = 0
     private var scratchTextureId: Int = 0
+
+    // Offscreen screen-space buffers for zero-latency, ring-free live wet ink preview
+    private var liveSurfaceW: Int = 0
+    private var liveSurfaceH: Int = 0
+    private var liveStrokeFboId: Int = 0
+    private var liveStrokeTexId: Int = 0
+    private var preBelowFboId: Int = 0
+    private var preBelowTexId: Int = 0
+    private var preActiveFboId: Int = 0
+    private var preActiveTexId: Int = 0
+    private var preAboveFboId: Int = 0
+    private var preAboveTexId: Int = 0
+    private var activeLiveStrokeId: Long = Long.MIN_VALUE
+    private var liveHasAboveLayers: Boolean = false
+    private val tmpWorldVec = FloatArray(4)
+    private val tmpClipVec = FloatArray(4)
+
     private val pickPixelBuf = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
 
     private val tileOrthoMatrix = FloatArray(16)
@@ -85,6 +103,7 @@ class GlSceneRenderer {
             tileArrayBlitShader.initGl()
             thumbnailRenderer.initGl()
             strokeCompositeShader.initGl()
+            liveWetCompositeShader.initGl()
             patchBlitShader.initGl()
             initScratchTileGl()
             isGlInitialized = true
@@ -262,6 +281,308 @@ class GlSceneRenderer {
         viewport: Viewport
     ) {
         renderFrontBufferRingDabs(ringBuffer, startIndex.toLong(), count, activeLayerOpacity, bufferInfo, transform, viewport)
+    }
+
+    private fun createScreenTarget(width: Int, height: Int): Pair<Int, Int> {
+        val texIds = IntArray(1)
+        GLES30.glGenTextures(1, texIds, 0)
+        val texId = texIds[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+        GLES30.glTexImage2D(
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8,
+            width, height, 0,
+            GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null
+        )
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+
+        val fboIds = IntArray(1)
+        GLES30.glGenFramebuffers(1, fboIds, 0)
+        val fboId = fboIds[0]
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId)
+        GLES30.glFramebufferTexture2D(
+            GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
+            GLES30.GL_TEXTURE_2D, texId, 0
+        )
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        return fboId to texId
+    }
+
+    private fun releaseLiveWetBuffers() {
+        val fbos = intArrayOf(liveStrokeFboId, preBelowFboId, preActiveFboId, preAboveFboId).filter { it != 0 }.toIntArray()
+        if (fbos.isNotEmpty()) GLES30.glDeleteFramebuffers(fbos.size, fbos, 0)
+        val texs = intArrayOf(liveStrokeTexId, preBelowTexId, preActiveTexId, preAboveTexId).filter { it != 0 }.toIntArray()
+        if (texs.isNotEmpty()) GLES30.glDeleteTextures(texs.size, texs, 0)
+        liveStrokeFboId = 0; liveStrokeTexId = 0
+        preBelowFboId = 0; preBelowTexId = 0
+        preActiveFboId = 0; preActiveTexId = 0
+        preAboveFboId = 0; preAboveTexId = 0
+        liveSurfaceW = 0; liveSurfaceH = 0
+    }
+
+    private fun ensureLiveWetBuffers(width: Int, height: Int) {
+        if (liveSurfaceW == width && liveSurfaceH == height && liveStrokeFboId != 0) return
+        releaseLiveWetBuffers()
+        liveSurfaceW = width
+        liveSurfaceH = height
+        createScreenTarget(width, height).also { (f, t) -> liveStrokeFboId = f; liveStrokeTexId = t }
+        createScreenTarget(width, height).also { (f, t) -> preBelowFboId = f; preBelowTexId = t }
+        createScreenTarget(width, height).also { (f, t) -> preActiveFboId = f; preActiveTexId = t }
+        createScreenTarget(width, height).also { (f, t) -> preAboveFboId = f; preAboveTexId = t }
+    }
+
+    private fun renderLayerGroupToFbo(
+        fboId: Int,
+        width: Int,
+        height: Int,
+        clearR: Float,
+        clearG: Float,
+        clearB: Float,
+        clearA: Float,
+        layersGroup: List<Layer>,
+        forceOpacity: Float? = null,
+        visibleBounds: WorldRect,
+        mvp: FloatArray,
+        selectionState: app.goodboy13.milton.core.selection.SelectionState?
+    ) {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId)
+        GLES30.glViewport(0, 0, width, height)
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+        GLES30.glClearColor(clearR, clearG, clearB, clearA)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+
+        if (layersGroup.isEmpty()) return
+
+        val textureArrayId = GlTexturePool.textureArrayId
+        val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
+
+        if (useArrayBlit) {
+            tileArrayBlitShader.begin(mvp, true, textureArrayId, false)
+            for (layer in layersGroup) {
+                val layerAlpha = forceOpacity ?: layer.opacity
+                if (!layer.isVisible || layerAlpha <= 0.001f) continue
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles)
+                reusableBatchTiles.clear()
+                reusableFallbackTiles.clear()
+                for (tile in visibleTiles) {
+                    if (!tile.isInitialized && tile.isOnDisk) {
+                        tile.ensureResident(layer.tileMap.cacheDir)
+                    }
+                    if (!tile.isInitialized || !tile.hasContent) continue
+                    if (tile.sliceIndex >= 0) reusableBatchTiles.add(tile) else reusableFallbackTiles.add(tile)
+                }
+                if (reusableBatchTiles.isNotEmpty()) {
+                    tileArrayBlitShader.renderTilesBatch(reusableBatchTiles, layerAlpha, TileCoord.TILE_SIZE.toFloat())
+                }
+                if (reusableFallbackTiles.isNotEmpty()) {
+                    tileArrayBlitShader.end()
+                    tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = false)
+                    tileBlitShader.setOpacity(layerAlpha)
+                    for (tile in reusableFallbackTiles) {
+                        tileBlitShader.renderTile(tile.coord.worldLeft, tile.coord.worldTop, tile.textureId)
+                    }
+                    tileBlitShader.end()
+                    tileArrayBlitShader.begin(mvp, true, textureArrayId, false)
+                }
+            }
+            tileArrayBlitShader.end()
+        } else {
+            tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = false)
+            for (layer in layersGroup) {
+                val layerAlpha = forceOpacity ?: layer.opacity
+                if (!layer.isVisible || layerAlpha <= 0.001f) continue
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles)
+                tileBlitShader.setOpacity(layerAlpha)
+                for (tile in visibleTiles) {
+                    if (!tile.isInitialized && tile.isOnDisk) {
+                        tile.ensureResident(layer.tileMap.cacheDir)
+                    }
+                    if (tile.isInitialized && tile.hasContent) {
+                        tileBlitShader.renderTile(tile.coord.worldLeft, tile.coord.worldTop, tile.textureId)
+                    }
+                }
+            }
+            tileBlitShader.end()
+        }
+    }
+
+    /**
+     * Zero-latency scissored live wet ink front-buffer pipeline.
+     * Snapshots below/active/above layers once at stroke start, accumulates ring-free max-envelope
+     * dabs into [liveStrokeFboId], and composites the optical glaze + drying contour edge into a
+     * tight dirty scissor rect around the stylus tip directly onto the front buffer.
+     */
+    fun renderLiveWetFrontBuffer(
+        layers: List<Layer>,
+        activeLayer: Layer,
+        backgroundColorRgb: Int,
+        strokeId: Long,
+        ringBuffer: NativeDabRingBuffer,
+        startHead: Long,
+        count: Int,
+        bufferInfo: BufferInfo,
+        transform: FloatArray,
+        viewport: Viewport,
+        selectionState: app.goodboy13.milton.core.selection.SelectionState?
+    ) {
+        if (count <= 0 || bufferInfo.width <= 0 || bufferInfo.height <= 0) return
+
+        val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
+        ensureLiveWetBuffers(bufferInfo.width, bufferInfo.height)
+
+        // Once per stroke: snapshot layer separation & reset live stroke accumulator
+        if (strokeId != activeLiveStrokeId || strokeId == 0L) {
+            activeLiveStrokeId = strokeId
+
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
+            GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+            GLES30.glClearColor(0f, 0f, 0f, 0f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+
+            val visibleBounds = viewport.getVisibleWorldBounds()
+            val activeIdx = layers.indexOfFirst { it.id == activeLayer.id }.coerceAtLeast(0)
+            val belowLayers = layers.subList(0, activeIdx)
+            val aboveLayers = if (activeIdx + 1 < layers.size) {
+                layers.subList(activeIdx + 1, layers.size).filter { it.isVisible && it.opacity > 0.001f }
+            } else emptyList()
+
+            val bgR = Color.red(backgroundColorRgb) / 255f
+            val bgG = Color.green(backgroundColorRgb) / 255f
+            val bgB = Color.blue(backgroundColorRgb) / 255f
+
+            renderLayerGroupToFbo(
+                fboId = preBelowFboId,
+                width = bufferInfo.width,
+                height = bufferInfo.height,
+                clearR = bgR, clearG = bgG, clearB = bgB, clearA = 1f,
+                layersGroup = belowLayers,
+                visibleBounds = visibleBounds,
+                mvp = mvp,
+                selectionState = selectionState
+            )
+
+            renderLayerGroupToFbo(
+                fboId = preActiveFboId,
+                width = bufferInfo.width,
+                height = bufferInfo.height,
+                clearR = 0f, clearG = 0f, clearB = 0f, clearA = 0f,
+                layersGroup = listOf(activeLayer),
+                forceOpacity = 1.0f,
+                visibleBounds = visibleBounds,
+                mvp = mvp,
+                selectionState = selectionState
+            )
+
+            liveHasAboveLayers = aboveLayers.isNotEmpty()
+            if (liveHasAboveLayers) {
+                renderLayerGroupToFbo(
+                    fboId = preAboveFboId,
+                    width = bufferInfo.width,
+                    height = bufferInfo.height,
+                    clearR = 0f, clearG = 0f, clearB = 0f, clearA = 0f,
+                    layersGroup = aboveLayers,
+                    visibleBounds = visibleBounds,
+                    mvp = mvp,
+                    selectionState = selectionState
+                )
+            }
+        }
+
+        // Compute tight dirty scissor box in buffer pixels covering ONLY this packet's new dabs + rim margin
+        var minPx = Float.MAX_VALUE
+        var minPy = Float.MAX_VALUE
+        var maxPx = -Float.MAX_VALUE
+        var maxPy = -Float.MAX_VALUE
+        val wF = bufferInfo.width.toFloat()
+        val hF = bufferInfo.height.toFloat()
+
+        ringBuffer.forEachDab(startHead, count) { _, x, y, radius, _, _, _, brushMode, _, _, isEraser ->
+            if (!isEraser && brushMode != 3) {
+                val r = radius + 2f
+                for (c in 0 until 4) {
+                    tmpWorldVec[0] = if ((c and 1) == 0) x - r else x + r
+                    tmpWorldVec[1] = if ((c and 2) == 0) y - r else y + r
+                    tmpWorldVec[2] = 0f
+                    tmpWorldVec[3] = 1f
+                    Matrix.multiplyMV(tmpClipVec, 0, mvp, 0, tmpWorldVec, 0)
+                    val invW = if (tmpClipVec[3] != 0f) 1f / tmpClipVec[3] else 1f
+                    val px = (tmpClipVec[0] * invW * 0.5f + 0.5f) * wF
+                    val py = (tmpClipVec[1] * invW * 0.5f + 0.5f) * hF
+                    if (px < minPx) minPx = px
+                    if (px > maxPx) maxPx = px
+                    if (py < minPy) minPy = py
+                    if (py > maxPy) maxPy = py
+                }
+            }
+        }
+
+        if (minPx > maxPx) return
+
+        val padPx = kotlin.math.ceil(12f + 4f * viewport.zoom).toInt().coerceIn(12, 48)
+        val sx = (floor(minPx).toInt() - padPx).coerceIn(0, bufferInfo.width)
+        val sy = (floor(minPy).toInt() - padPx).coerceIn(0, bufferInfo.height)
+        val ex = (kotlin.math.ceil(maxPx).toInt() + padPx).coerceIn(0, bufferInfo.width)
+        val ey = (kotlin.math.ceil(maxPy).toInt() + padPx).coerceIn(0, bufferInfo.height)
+        val sw = (ex - sx).coerceAtLeast(1)
+        val sh = (ey - sy).coerceAtLeast(1)
+
+        GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+        GLES30.glScissor(sx, sy, sw, sh)
+
+        // Pass 1: Accumulate dabs into liveStrokeFbo using ring-free max-envelope
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
+        GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
+        if (dabShader.usesFramebufferFetch) {
+            GLES30.glDisable(GLES30.GL_BLEND)
+        } else {
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendEquation(GLES30.GL_MAX)
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        }
+
+        dabShader.beginBatch(mvp, useMaxEnvelope = true)
+        ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
+            if (!isEraser && brushMode != 3) {
+                dabShader.renderDabFast(
+                    centerX = x,
+                    centerY = y,
+                    radius = radius,
+                    colorRgb = colorRgb,
+                    alpha = alpha,
+                    hardness = hardness,
+                    brushMode = brushMode,
+                    pressure = pressure,
+                    isEraser = false,
+                    flow = ringBuffer.getFlowBySlot(slot)
+                )
+            }
+        }
+        dabShader.endBatch()
+        if (!dabShader.usesFramebufferFetch) {
+            GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
+        }
+
+        // Pass 2: Composite contour rim & current-layer pigment interaction onto front buffer
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bufferInfo.frameBufferId)
+        GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
+        val stepPx = (2.0f * viewport.zoom).coerceIn(1.0f, 8.0f)
+        liveWetCompositeShader.render(
+            belowTexId = preBelowTexId,
+            activeLayerTexId = preActiveTexId,
+            liveStrokeTexId = liveStrokeTexId,
+            aboveTexId = preAboveTexId,
+            hasAboveLayers = liveHasAboveLayers,
+            activeLayerOpacity = activeLayer.opacity,
+            wetness = dabShader.wetness,
+            rimStepUvX = stepPx / wF,
+            rimStepUvY = stepPx / hF
+        )
+
+        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
     }
 
     fun clearScreen(bufferInfo: BufferInfo, backgroundColorRgb: Int) {
@@ -610,22 +931,27 @@ class GlSceneRenderer {
                         }
                     }
 
-                    // 2. Brush dabs
+                    // 2. Brush dabs (accumulated in scratchFboId before single-pass compositing)
                     if (brushCount > 0) {
                         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, scratchFboId)
                         GLES30.glViewport(0, 0, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE)
                         GLES30.glClearColor(0f, 0f, 0f, 0f)
                         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
+                        val isWetStroke = dabShader.wetness > 0.005f
                         if (dabShader.usesFramebufferFetch) {
                             GLES30.glDisable(GLES30.GL_BLEND)
+                        } else if (isWetStroke) {
+                            GLES30.glEnable(GLES30.GL_BLEND)
+                            GLES30.glBlendEquation(GLES30.GL_MAX)
+                            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
                         } else {
                             GLES30.glEnable(GLES30.GL_BLEND)
                             GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
                             GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
                         }
 
-                        dabShader.beginBatch(tileOrthoMatrix)
+                        dabShader.beginBatch(tileOrthoMatrix, useMaxEnvelope = isWetStroke)
                         for (k in 0 until brushCount) {
                             val slot = nativeDabIndices[brushStart + k]
                             val localX = ringBuffer.getXBySlot(slot) - (tx * tileSize)
@@ -646,7 +972,7 @@ class GlSceneRenderer {
                             )
                         }
                         dabShader.endBatch()
-
+                        GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
                         if (dabShader.usesFramebufferFetch) {
                             GLES30.glEnable(GLES30.GL_BLEND)
                         }
@@ -896,7 +1222,9 @@ class GlSceneRenderer {
                 GLES30.glDeleteFramebuffers(1, intArrayOf(scratchFboId), 0)
                 scratchFboId = 0
             }
+            releaseLiveWetBuffers()
             strokeCompositeShader.releaseGl()
+            liveWetCompositeShader.releaseGl()
             dabShader.releaseGl()
             tileBlitShader.releaseGl()
             tileArrayBlitShader.releaseGl()

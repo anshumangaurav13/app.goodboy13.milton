@@ -132,7 +132,9 @@ class CanvasEngine(
         startHead: Long,
         count: Int,
         bufferInfo: BufferInfo,
-        transform: FloatArray
+        transform: FloatArray,
+        backgroundColorRgb: Int = 0xFFFFFFFF.toInt(),
+        strokeId: Long = 0L
     ) {
         sceneRenderer.ensureGlInitialized()
         if (count <= 0) return
@@ -141,15 +143,31 @@ class CanvasEngine(
         if (!activeLayer.isVisible || activeLayer.opacity <= 0.001f) return
 
         commitPhase = StrokeCommitPhase.FrontBufferStreaming
-        sceneRenderer.renderFrontBufferRingDabs(
-            ringBuffer = ringBuffer,
-            startHead = startHead,
-            count = count,
-            activeLayerOpacity = activeLayer.opacity,
-            bufferInfo = bufferInfo,
-            transform = transform,
-            viewport = viewport
-        )
+        if (sceneRenderer.dabShader.wetness > 0.005f) {
+            sceneRenderer.renderLiveWetFrontBuffer(
+                layers = layerManager.layers,
+                activeLayer = activeLayer,
+                backgroundColorRgb = backgroundColorRgb,
+                strokeId = strokeId,
+                ringBuffer = ringBuffer,
+                startHead = startHead,
+                count = count,
+                bufferInfo = bufferInfo,
+                transform = transform,
+                viewport = viewport,
+                selectionState = selectionManager?.state?.value
+            )
+        } else {
+            sceneRenderer.renderFrontBufferRingDabs(
+                ringBuffer = ringBuffer,
+                startHead = startHead,
+                count = count,
+                activeLayerOpacity = activeLayer.opacity,
+                bufferInfo = bufferInfo,
+                transform = transform,
+                viewport = viewport
+            )
+        }
     }
 
     fun renderFrontBuffer(
@@ -241,23 +259,46 @@ class CanvasEngine(
             capturedLayerId = layerManager.activeLayer.id
         }
 
-        // 2. Commit dabs into active layer tile FBOs
+        // 2. Commit coalesced dabs into active layer tile FBOs
         if (ringDabsToCommit.isNotEmpty()) {
             commitPhase = StrokeCommitPhase.Stamping(ringDabsToCommit.size)
             val activeLayer = layerManager.activeLayer
             capturedLayerId = activeLayer.id
 
-            for (cmd in ringDabsToCommit) {
-                sceneRenderer.stampRingDabsIntoTiles(
-                    targetTileMap = activeLayer.tileMap,
-                    ringBuffer = cmd.ringBuffer,
-                    startHead = cmd.startHead,
-                    count = cmd.count,
-                    onTilesResolved = { affectedTiles ->
-                        undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
-                    }
-                )
+            // Coalesce contiguous ring buffer batches so the entire stroke ribbon is assembled
+            // inside scratchFboId before StrokeCompositeShader runs once per tile (eliminates packet rings).
+            var batchBuffer = ringDabsToCommit[0].ringBuffer
+            var batchStart = ringDabsToCommit[0].startHead
+            var batchCount = ringDabsToCommit[0].count
+
+            for (i in 1 until ringDabsToCommit.size) {
+                val cmd = ringDabsToCommit[i]
+                if (cmd.ringBuffer === batchBuffer && cmd.startHead == batchStart + batchCount.toLong()) {
+                    batchCount += cmd.count
+                } else {
+                    sceneRenderer.stampRingDabsIntoTiles(
+                        targetTileMap = activeLayer.tileMap,
+                        ringBuffer = batchBuffer,
+                        startHead = batchStart,
+                        count = batchCount,
+                        onTilesResolved = { affectedTiles ->
+                            undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
+                        }
+                    )
+                    batchBuffer = cmd.ringBuffer
+                    batchStart = cmd.startHead
+                    batchCount = cmd.count
+                }
             }
+            sceneRenderer.stampRingDabsIntoTiles(
+                targetTileMap = activeLayer.tileMap,
+                ringBuffer = batchBuffer,
+                startHead = batchStart,
+                count = batchCount,
+                onTilesResolved = { affectedTiles ->
+                    undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
+                }
+            )
 
             if (isStrokeDone) {
                 commitPhase = StrokeCommitPhase.Committed

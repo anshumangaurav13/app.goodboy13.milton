@@ -10,11 +10,55 @@ import java.nio.ByteOrder
  * High-performance GPU shader that composites an accumulated stroke ribbon from a 512x512
  * scratch FBO onto a destination tile FBO in a single pass.
  *
- * When [wetness] > 0, evaluates contour-level capillary drying edges (perimeter darkening and
- * pigment migration) across the assembled stroke mask plus translucent Beer-Lambert optical glazing
- * against existing pigment on the layer.
+ * Shares [WET_INK_GLSL] with [LiveWetCompositeShader] so live front-buffer strokes and final
+ * committed tile strokes render identically.
  */
 class StrokeCompositeShader {
+
+    companion object {
+        const val WET_INK_GLSL = """
+            vec4 applyWetContourEdge(sampler2D strokeTex, vec2 uv, vec2 stepUv, float wetness, vec4 rawStroke) {
+                if (wetness <= 0.005) {
+                    return rawStroke;
+                }
+                float aL = texture(strokeTex, uv - vec2(stepUv.x, 0.0)).a;
+                float aR = texture(strokeTex, uv + vec2(stepUv.x, 0.0)).a;
+                float aU = texture(strokeTex, uv - vec2(0.0, stepUv.y)).a;
+                float aD = texture(strokeTex, uv + vec2(0.0, stepUv.y)).a;
+                float minNeighborA = min(min(aL, aR), min(aU, aD));
+
+                // Capillary drying rim strictly along the outer boundary of the stroke
+                float rim = clamp((rawStroke.a - minNeighborA) * 2.2, 0.0, 1.0);
+                vec3 unpremul = rawStroke.rgb / max(rawStroke.a, 0.001);
+                float interiorDilution = 1.0 - 0.14 * wetness;
+                float edgeAccum = interiorDilution + 0.55 * wetness * rim;
+                float wetAlpha = clamp(rawStroke.a * edgeAccum, 0.0, 1.0);
+                vec3 rimDarkened = clamp(unpremul * (1.0 - 0.24 * wetness * rim), 0.0, 1.0);
+                return vec4(rimDarkened * wetAlpha, wetAlpha);
+            }
+
+            vec4 compositeWetInk(vec4 dst, vec4 stroke, float wetness) {
+                if (dst.a <= 0.001) {
+                    return stroke;
+                }
+                float strokeAlpha = stroke.a;
+                float dstAlpha = dst.a;
+                float outAlpha = dstAlpha + strokeAlpha * (1.0 - dstAlpha);
+
+                vec3 srcUnpremul = stroke.rgb / max(strokeAlpha, 0.001);
+                vec3 dstUnpremul = dst.rgb / max(dstAlpha, 0.001);
+
+                // Optical interaction with underlying pigment on the current layer:
+                // Beer-Lambert subtractive dye absorption + subtle wet pigment pickup
+                vec3 glazeColor = srcUnpremul * mix(vec3(1.0), dstUnpremul, 0.65 * dstAlpha);
+                vec3 mixedColor = mix(glazeColor, mix(srcUnpremul, dstUnpremul, 0.35), 0.30 * dstAlpha);
+                vec3 effectiveSrc = mix(srcUnpremul, mixedColor, wetness) * strokeAlpha;
+
+                vec3 outPremul = effectiveSrc + dst.rgb * (1.0 - strokeAlpha);
+                return vec4(clamp(outPremul, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
+            }
+        """
+    }
 
     private var programId: Int = 0
     private var vaoId: Int = 0
@@ -38,29 +82,6 @@ class StrokeCompositeShader {
             }
         """.trimIndent()
 
-        val wetEdgeFunctionGlsl = """
-            vec4 applyWetContourEdge(sampler2D strokeTex, vec2 uv, vec2 texelSize, float wetness, vec4 rawStroke) {
-                if (wetness <= 0.005) {
-                    return rawStroke;
-                }
-                vec2 stepUv = texelSize * 2.0;
-                float aL = texture(strokeTex, uv - vec2(stepUv.x, 0.0)).a;
-                float aR = texture(strokeTex, uv + vec2(stepUv.x, 0.0)).a;
-                float aU = texture(strokeTex, uv - vec2(0.0, stepUv.y)).a;
-                float aD = texture(strokeTex, uv + vec2(0.0, stepUv.y)).a;
-                float minNeighborA = min(min(aL, aR), min(aU, aD));
-
-                // Capillary "coffee-ring" ridge along the assembled outer stroke boundary
-                float rim = clamp((rawStroke.a - minNeighborA) * 2.4, 0.0, 1.0);
-                vec3 unpremul = rawStroke.rgb / max(rawStroke.a, 0.001);
-                float interiorDilution = 1.0 - 0.16 * wetness;
-                float edgeAccum = interiorDilution + 0.62 * wetness * rim;
-                float wetAlpha = clamp(rawStroke.a * edgeAccum, 0.0, 1.0);
-                vec3 rimDarkened = clamp(unpremul * (1.0 - 0.22 * wetness * rim), 0.0, 1.0);
-                return vec4(rimDarkened * wetAlpha, wetAlpha);
-            }
-        """.trimIndent()
-
         val fragmentShaderCodeFetch = """
             #version 300 es
             #extension GL_EXT_shader_framebuffer_fetch : require
@@ -73,33 +94,14 @@ class StrokeCompositeShader {
 
             layout(location = 0) inout vec4 fragColor;
 
-            $wetEdgeFunctionGlsl
+            $WET_INK_GLSL
 
             void main() {
                 vec4 rawStroke = texture(uStrokeTexture, vTexCoord);
                 if (rawStroke.a <= 0.001) discard;
 
-                vec4 stroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize, uWetness, rawStroke);
-                vec4 dst = fragColor;
-
-                // If destination tile pixel is transparent, directly stamp the stroke
-                if (dst.a <= 0.001) {
-                    fragColor = stroke;
-                    return;
-                }
-
-                float strokeAlpha = stroke.a;
-                float dstAlpha = dst.a;
-                float outAlpha = dstAlpha + strokeAlpha * (1.0 - dstAlpha);
-
-                // Alpha-weighted translucent optical absorption (glazing) when wetness > 0
-                vec3 srcUnpremul = stroke.rgb / max(strokeAlpha, 0.001);
-                vec3 dstUnpremul = dst.rgb / max(dstAlpha, 0.001);
-                vec3 glazedSrc = srcUnpremul * mix(vec3(1.0), dstUnpremul, 0.70 * dstAlpha);
-                vec3 effectiveSrc = mix(srcUnpremul, glazedSrc, uWetness) * strokeAlpha;
-
-                vec3 outPremul = effectiveSrc + dst.rgb * (1.0 - strokeAlpha);
-                fragColor = vec4(clamp(outPremul, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
+                vec4 stroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize * 2.0, uWetness, rawStroke);
+                fragColor = compositeWetInk(fragColor, stroke, uWetness);
             }
         """.trimIndent()
 
@@ -112,12 +114,12 @@ class StrokeCompositeShader {
             uniform vec2 uTexelSize;
             out vec4 fragColor;
 
-            $wetEdgeFunctionGlsl
+            $WET_INK_GLSL
 
             void main() {
                 vec4 rawStroke = texture(uStrokeTexture, vTexCoord);
                 if (rawStroke.a <= 0.001) discard;
-                fragColor = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize, uWetness, rawStroke);
+                fragColor = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize * 2.0, uWetness, rawStroke);
             }
         """.trimIndent()
 

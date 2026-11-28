@@ -23,14 +23,15 @@ data class DabPacket(
     val dabs: List<BrushDab> = emptyList(),
     val ringBuffer: NativeDabRingBuffer? = null,
     val ringStartHead: Long = 0L,
-    val ringCount: Int = 0
+    val ringCount: Int = 0,
+    val strokeId: Long = 0L
 ) {
     constructor(
         dabs: List<BrushDab> = emptyList(),
         ringBuffer: NativeDabRingBuffer? = null,
         ringStartIndex: Int,
         ringCount: Int
-    ) : this(dabs, ringBuffer, ringStartIndex.toLong(), ringCount)
+    ) : this(dabs, ringBuffer, ringStartIndex.toLong(), ringCount, 0L)
 
     val ringStartIndex: Int get() = ringStartHead.toInt()
 }
@@ -176,7 +177,15 @@ class MiltonCanvasRenderer(
     ) {
         val t0 = System.nanoTime()
         if (param.ringBuffer != null && param.ringCount > 0) {
-            engine.renderFrontBuffer(param.ringBuffer, param.ringStartHead, param.ringCount, bufferInfo, transform)
+            engine.renderFrontBuffer(
+                ringBuffer = param.ringBuffer,
+                startHead = param.ringStartHead,
+                count = param.ringCount,
+                bufferInfo = bufferInfo,
+                transform = transform,
+                backgroundColorRgb = backgroundColorRgb,
+                strokeId = param.strokeId
+            )
         } else {
             engine.renderFrontBuffer(param.dabs, bufferInfo, transform)
         }
