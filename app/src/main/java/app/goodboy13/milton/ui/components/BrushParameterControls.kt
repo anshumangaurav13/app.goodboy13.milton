@@ -453,10 +453,15 @@ private fun renderStrokePreviewBitmap(
     grainScale: Float,
     grainDepth: Float,
     particleNoise: Float,
-    wetness: Float
+    wetness: Float,
+    multiply: Float = 0f
 ): Bitmap {
     val pixels = IntArray(width * height) { bgColorInt }
     val alphaAccum = FloatArray(width * height)
+    val baseAlpha = FloatArray(width * height)
+    val basePremulR = FloatArray(width * height)
+    val basePremulG = FloatArray(width * height)
+    val basePremulB = FloatArray(width * height)
 
     val sr = (strokeColorInt ushr 16) and 0xFF
     val sg = (strokeColorInt ushr 8) and 0xFF
@@ -465,6 +470,28 @@ private fun renderStrokePreviewBitmap(
     val br = (bgColorInt ushr 16) and 0xFF
     val bg = (bgColorInt ushr 8) and 0xFF
     val bb = bgColorInt and 0xFF
+
+    if (multiply > 0.005f) {
+        val underR = (sr * 0.45f + 135f).coerceIn(0f, 255f) / 255f
+        val underG = (sg * 0.45f + 105f).coerceIn(0f, 255f) / 255f
+        val underB = (sb * 0.45f + 125f).coerceIn(0f, 255f) / 255f
+        val barCenterX = width * 0.50f
+        for (py in 4 until height - 4) {
+            val rowIdx = py * width
+            val edgeFadeY = previewSmoothstep(4f, 10f, py.toFloat()) * previewSmoothstep((height - 4).toFloat(), (height - 10).toFloat(), py.toFloat())
+            for (px in (width * 0.36f).toInt()..(width * 0.64f).toInt()) {
+                val dx = kotlin.math.abs(px + 0.5f - barCenterX)
+                val barA = previewSmoothstep(16f, 6f, dx) * edgeFadeY * 0.58f
+                if (barA > 0.002f) {
+                    val idx = rowIdx + px
+                    baseAlpha[idx] = barA
+                    basePremulR[idx] = underR * barA
+                    basePremulG[idx] = underG * barA
+                    basePremulB[idx] = underB * barA
+                }
+            }
+        }
+    }
 
     val startX = 14f
     val startY = height * 0.72f
@@ -552,7 +579,10 @@ private fun renderStrokePreviewBitmap(
         }
     }
 
-    // Apply contour capillary drying rim ("coffee ring" edge) when wetness > 0
+    // Apply contour capillary drying rim ("coffee ring" edge) + alpha-aware Multiply blend
+    val srNorm = sr / 255f
+    val sgNorm = sg / 255f
+    val sbNorm = sb / 255f
     for (py in 0 until height) {
         val rowIdx = py * width
         val yL = (py - 2).coerceIn(0, height - 1)
@@ -560,12 +590,13 @@ private fun renderStrokePreviewBitmap(
         for (px in 0 until width) {
             val idx = rowIdx + px
             val rawA = alphaAccum[idx].coerceIn(0f, 1f)
-            if (rawA > 0.002f) {
+            val dstA = baseAlpha[idx]
+            if (rawA > 0.002f || dstA > 0.002f) {
                 var effectiveA = rawA
-                var effectiveR = sr
-                var effectiveG = sg
-                var effectiveB = sb
-                if (wetness > 0.005f) {
+                var srcRNorm = srNorm
+                var srcGNorm = sgNorm
+                var srcBNorm = sbNorm
+                if (wetness > 0.005f && rawA > 0.002f) {
                     val xL = (px - 2).coerceIn(0, width - 1)
                     val xR = (px + 2).coerceIn(0, width - 1)
                     val aL = alphaAccum[rowIdx + xL]
@@ -578,14 +609,45 @@ private fun renderStrokePreviewBitmap(
                     val edgeAccum = interiorDilution + 0.62f * wetness * rim
                     effectiveA = (rawA * edgeAccum).coerceIn(0f, 1f)
                     val darkScale = 1f - 0.22f * wetness * rim
-                    effectiveR = (sr * darkScale).roundToInt().coerceIn(0, 255)
-                    effectiveG = (sg * darkScale).roundToInt().coerceIn(0, 255)
-                    effectiveB = (sb * darkScale).roundToInt().coerceIn(0, 255)
+                    srcRNorm = (srNorm * darkScale).coerceIn(0f, 1f)
+                    srcGNorm = (sgNorm * darkScale).coerceIn(0f, 1f)
+                    srcBNorm = (sbNorm * darkScale).coerceIn(0f, 1f)
                 }
-                val inv = 1f - effectiveA
-                val r = (effectiveR * effectiveA + br * inv).roundToInt().coerceIn(0, 255)
-                val g = (effectiveG * effectiveA + bg * inv).roundToInt().coerceIn(0, 255)
-                val b = (effectiveB * effectiveA + bb * inv).roundToInt().coerceIn(0, 255)
+
+                val outA: Float
+                val outPremulR: Float
+                val outPremulG: Float
+                val outPremulB: Float
+                if (dstA > 0.002f && effectiveA > 0.002f) {
+                    val dstRNorm = basePremulR[idx] / dstA
+                    val dstGNorm = basePremulG[idx] / dstA
+                    val dstBNorm = basePremulB[idx] / dstA
+                    val blendR = srcRNorm * (1f - multiply) + (srcRNorm * dstRNorm) * multiply
+                    val blendG = srcGNorm * (1f - multiply) + (srcGNorm * dstGNorm) * multiply
+                    val blendB = srcBNorm * (1f - multiply) + (srcBNorm * dstBNorm) * multiply
+                    outA = (dstA + effectiveA * (1f - dstA)).coerceIn(0f, 1f)
+                    val oneMinusS = 1f - effectiveA
+                    val oneMinusD = 1f - dstA
+                    val ds = dstA * effectiveA
+                    outPremulR = (oneMinusS * basePremulR[idx] + oneMinusD * (srcRNorm * effectiveA) + ds * blendR).coerceIn(0f, 1f)
+                    outPremulG = (oneMinusS * basePremulG[idx] + oneMinusD * (srcGNorm * effectiveA) + ds * blendG).coerceIn(0f, 1f)
+                    outPremulB = (oneMinusS * basePremulB[idx] + oneMinusD * (srcBNorm * effectiveA) + ds * blendB).coerceIn(0f, 1f)
+                } else if (dstA > 0.002f) {
+                    outA = dstA
+                    outPremulR = basePremulR[idx]
+                    outPremulG = basePremulG[idx]
+                    outPremulB = basePremulB[idx]
+                } else {
+                    outA = effectiveA
+                    outPremulR = srcRNorm * effectiveA
+                    outPremulG = srcGNorm * effectiveA
+                    outPremulB = srcBNorm * effectiveA
+                }
+
+                val inv = 1f - outA
+                val r = (outPremulR * 255f + br * inv).roundToInt().coerceIn(0, 255)
+                val g = (outPremulG * 255f + bg * inv).roundToInt().coerceIn(0, 255)
+                val b = (outPremulB * 255f + bb * inv).roundToInt().coerceIn(0, 255)
                 pixels[idx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
@@ -621,6 +683,7 @@ fun StrokePreviewBox(
     grainDepth: Float = 0.60f,
     particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     wetness: Float = 0.0f,
+    multiply: Float = 0.0f,
     modifier: Modifier = Modifier
 ) {
     val effectiveStrokeRgb = if (brushType == BrushType.ERASER) 0xFF9AA7B2.toInt() else brushColorRgb
@@ -652,7 +715,8 @@ fun StrokePreviewBox(
         grainScale,
         grainDepth,
         particleNoise,
-        wetness
+        wetness,
+        multiply
     ) {
         renderStrokePreviewBitmap(
             width = 224,
@@ -678,7 +742,8 @@ fun StrokePreviewBox(
             grainScale = grainScale,
             grainDepth = grainDepth,
             particleNoise = particleNoise,
-            wetness = wetness
+            wetness = wetness,
+            multiply = multiply
         ).asImageBitmap()
     }
 
@@ -851,6 +916,8 @@ fun ToolParametersFloatingWindow(
     onMaxDensityChange: (Float) -> Unit = {},
     brushWetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
     onBrushWetnessChange: (Float) -> Unit = {},
+    brushMultiply: Float = BrushDefaults.getDefaultMultiply(BrushType.PENCIL),
+    onBrushMultiplyChange: (Float) -> Unit = {},
     activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     onSelectGraphitePreset: (GraphitePreset) -> Unit = {},
     customPresets: List<GraphitePreset> = emptyList(),
@@ -1134,7 +1201,8 @@ fun ToolParametersFloatingWindow(
                     grainScale = grainScale,
                     grainDepth = grainDepth,
                     particleNoise = particleNoise,
-                    wetness = brushWetness
+                    wetness = brushWetness,
+                    multiply = brushMultiply
                 )
 
                 // 1. Size + Curve
@@ -1377,6 +1445,19 @@ fun ToolParametersFloatingWindow(
                         label = "Wetness",
                         value = brushWetness * 100f,
                         onValueChange = { onBrushWetnessChange(it / 100f) },
+                        valueRange = 0f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
+                }
+
+                // Multiply (additive-free subtractive pigment multiplication across and within strokes)
+                if (brushType != BrushType.ERASER) {
+                    ValueDragControl(
+                        label = "Multiply",
+                        value = brushMultiply * 100f,
+                        onValueChange = { onBrushMultiplyChange(it / 100f) },
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,

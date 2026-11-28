@@ -92,6 +92,10 @@ class CanvasEngine(
         sceneRenderer.setWetness(wetness)
     }
 
+    fun setMultiply(multiply: Float) {
+        sceneRenderer.setMultiply(multiply)
+    }
+
     fun clear() {
         commandQueue.clear()
         dabsToCommit.clear()
@@ -143,7 +147,10 @@ class CanvasEngine(
         if (!activeLayer.isVisible || activeLayer.opacity <= 0.001f) return
 
         commitPhase = StrokeCommitPhase.FrontBufferStreaming
-        if (sceneRenderer.dabShader.wetness > 0.005f) {
+        val isEraserOrSmudge = ringBuffer.isEraser(startHead) || ringBuffer.getBrushMode(startHead) == 3
+        val useLiveComposite = !isEraserOrSmudge &&
+            (sceneRenderer.dabShader.wetness > 0.005f || sceneRenderer.dabShader.multiply > 0.005f)
+        if (useLiveComposite) {
             sceneRenderer.renderLiveWetFrontBuffer(
                 layers = layerManager.layers,
                 activeLayer = activeLayer,

@@ -228,6 +228,14 @@ object ToolPreferences {
         return getPrefs(context).getFloat("wetness_${type.name}", defaultWetness)
     }
 
+    fun saveToolMultiply(context: Context, type: BrushType, multiply: Float) {
+        getPrefs(context).edit().putFloat("multiply_${type.name}", multiply).apply()
+    }
+
+    fun loadToolMultiply(context: Context, type: BrushType, defaultMultiply: Float = BrushDefaults.getDefaultMultiply(type)): Float {
+        return getPrefs(context).getFloat("multiply_${type.name}", defaultMultiply)
+    }
+
     fun saveToolActivePreset(context: Context, preset: String) {
         getPrefs(context).edit().putString("active_graphite_preset", preset).apply()
     }
@@ -279,6 +287,7 @@ object ToolPreferences {
                 put("flow", p.flow.toDouble())
                 put("stabilizer", p.stabilizer.toDouble())
                 put("wetness", p.wetness.toDouble())
+                put("multiply", p.multiply.toDouble())
                 put("isCustom", true)
 
                 put("sizeBezier", bezierToJson(p.sizeBezier))
@@ -332,6 +341,7 @@ object ToolPreferences {
                         flowVelocityBezier = jsonToBezier(obj.optJSONObject("flowVelocityBezier"), neutral),
                         tiltBezier = jsonToBezier(obj.optJSONObject("tiltBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)),
                         wetness = obj.optDouble("wetness", 0.0).toFloat(),
+                        multiply = obj.optDouble("multiply", 0.0).toFloat(),
                         isCustom = true
                     )
                 )

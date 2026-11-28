@@ -37,7 +37,7 @@ class StrokeCompositeShader {
                 return vec4(rimDarkened * wetAlpha, wetAlpha);
             }
 
-            vec4 compositeWetInk(vec4 dst, vec4 stroke, float wetness) {
+            vec4 compositeWetAndMultiplyInk(vec4 dst, vec4 stroke, float wetness, float multiply) {
                 if (dst.a <= 0.001) {
                     return stroke;
                 }
@@ -52,9 +52,14 @@ class StrokeCompositeShader {
                 // Beer-Lambert subtractive dye absorption + subtle wet pigment pickup
                 vec3 glazeColor = srcUnpremul * mix(vec3(1.0), dstUnpremul, 0.65 * dstAlpha);
                 vec3 mixedColor = mix(glazeColor, mix(srcUnpremul, dstUnpremul, 0.35), 0.30 * dstAlpha);
-                vec3 effectiveSrc = mix(srcUnpremul, mixedColor, wetness) * strokeAlpha;
+                vec3 effectiveSrcRgb = mix(srcUnpremul, mixedColor, wetness);
 
-                vec3 outPremul = effectiveSrc + dst.rgb * (1.0 - strokeAlpha);
+                // Alpha-aware Porter-Duff Multiply blend weighted by [multiply]
+                vec3 multColor = dstUnpremul * effectiveSrcRgb;
+                vec3 blendedRgb = mix(effectiveSrcRgb, multColor, multiply);
+                vec3 outPremul = (1.0 - strokeAlpha) * dst.rgb
+                               + (1.0 - dstAlpha) * (effectiveSrcRgb * strokeAlpha)
+                               + (dstAlpha * strokeAlpha) * blendedRgb;
                 return vec4(clamp(outPremul, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
             }
         """
@@ -66,6 +71,7 @@ class StrokeCompositeShader {
 
     private var uStrokeTextureLoc: Int = -1
     private var uWetnessLoc: Int = -1
+    private var uMultiplyLoc: Int = -1
     private var uTexelSizeLoc: Int = -1
 
     var usesFramebufferFetch: Boolean = false
@@ -90,6 +96,7 @@ class StrokeCompositeShader {
 
             uniform sampler2D uStrokeTexture;
             uniform float uWetness;
+            uniform float uMultiply;
             uniform vec2 uTexelSize;
 
             layout(location = 0) inout vec4 fragColor;
@@ -101,7 +108,7 @@ class StrokeCompositeShader {
                 if (rawStroke.a <= 0.001) discard;
 
                 vec4 stroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize * 2.0, uWetness, rawStroke);
-                fragColor = compositeWetInk(fragColor, stroke, uWetness);
+                fragColor = compositeWetAndMultiplyInk(fragColor, stroke, uWetness, uMultiply);
             }
         """.trimIndent()
 
@@ -135,6 +142,7 @@ class StrokeCompositeShader {
 
         uStrokeTextureLoc = GLES30.glGetUniformLocation(programId, "uStrokeTexture")
         uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
+        uMultiplyLoc = GLES30.glGetUniformLocation(programId, "uMultiply")
         uTexelSizeLoc = GLES30.glGetUniformLocation(programId, "uTexelSize")
 
         val vaos = IntArray(1)
@@ -169,7 +177,12 @@ class StrokeCompositeShader {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
-    fun render(strokeTextureId: Int, wetness: Float = 0f, tileSize: Int = TileCoord.TILE_SIZE) {
+    fun render(
+        strokeTextureId: Int,
+        wetness: Float = 0f,
+        multiply: Float = 0f,
+        tileSize: Int = TileCoord.TILE_SIZE
+    ) {
         if (programId == 0) return
 
         GLES30.glUseProgram(programId)
@@ -179,6 +192,9 @@ class StrokeCompositeShader {
         GLES30.glUniform1i(uStrokeTextureLoc, 0)
         if (uWetnessLoc != -1) {
             GLES30.glUniform1f(uWetnessLoc, wetness.coerceIn(0f, 1f))
+        }
+        if (uMultiplyLoc != -1) {
+            GLES30.glUniform1f(uMultiplyLoc, multiply.coerceIn(0f, 1f))
         }
         if (uTexelSizeLoc != -1) {
             val inv = 1f / tileSize.coerceAtLeast(1).toFloat()

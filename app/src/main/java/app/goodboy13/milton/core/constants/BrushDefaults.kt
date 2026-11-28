@@ -29,7 +29,8 @@ data class ToolPreset(
     val grainType: Int = 1,
     val grainScale: Float = 1.0f,
     val grainDepth: Float = 0.60f,
-    val wetness: Float = 0.0f
+    val wetness: Float = 0.0f,
+    val multiply: Float = 0.0f
 )
 
 /**
@@ -152,6 +153,7 @@ object BrushDefaults {
     fun getDefaultGrainScale(type: BrushType): Float = getPreset(type).grainScale
     fun getDefaultGrainDepth(type: BrushType): Float = getPreset(type).grainDepth
     fun getDefaultWetness(type: BrushType): Float = getPreset(type).wetness
+    fun getDefaultMultiply(type: BrushType): Float = getPreset(type).multiply
 
     const val GRAIN_SMOOTH = 0
     const val GRAIN_MEDIUM = 1
@@ -165,6 +167,7 @@ object BrushDefaults {
     const val DEFAULT_MIN_DENSITY = 0.24f
     const val DEFAULT_MAX_DENSITY = 0.60f
     const val DEFAULT_WETNESS = 0.0f
+    const val DEFAULT_MULTIPLY = 0.0f
     const val DEFAULT_GRAPHITE_PRESET = "2B Lead"
 
     val GRAPHITE_PRESETS: List<GraphitePreset> = listOf(
@@ -315,5 +318,6 @@ data class GraphitePreset(
     val flowVelocityBezier: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     val tiltBezier: BezierControlPoints = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
     val wetness: Float = 0.0f,
+    val multiply: Float = 0.0f,
     val isCustom: Boolean = false
 )

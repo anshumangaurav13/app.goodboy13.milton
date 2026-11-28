@@ -34,9 +34,9 @@ import java.nio.IntBuffer
 class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
 
     companion object {
-        const val STRIDE_FLOATS = 11
+        const val STRIDE_FLOATS = 12
         const val STRIDE_BYTES = STRIDE_FLOATS * 4
-        const val DEFAULT_CAPACITY = 65536 // 64k dabs = 2.81 MB direct off-heap memory
+        const val DEFAULT_CAPACITY = 65536 // 64k dabs = 3.0 MB direct off-heap memory
     }
 
     val byteBuffer: ByteBuffer = ByteBuffer.allocateDirect(capacity * STRIDE_BYTES).order(ByteOrder.nativeOrder())
@@ -89,7 +89,8 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         pressure: Float = 0.5f,
         tilt: Float = 0.0f,
         isEraser: Boolean = false,
-        flow: Float = 1.0f
+        flow: Float = 1.0f,
+        arcLength: Float = 0.0f
     ): Boolean {
         val slot = slotOf(headIndex)
         val offset = slot * STRIDE_FLOATS
@@ -104,6 +105,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         floatBuffer.put(offset + 8, tilt)
         intBuffer.put(offset + 9, if (isEraser) 1 else 0)
         floatBuffer.put(offset + 10, flow)
+        floatBuffer.put(offset + 11, arcLength)
         headIndex++
         return true
     }
@@ -120,7 +122,8 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
             pressure = dab.pressure,
             tilt = dab.tilt,
             isEraser = dab.isEraser,
-            flow = dab.flow
+            flow = dab.flow,
+            arcLength = dab.arcLength
         )
     }
 
@@ -142,6 +145,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
         return raw == 1 || floatBuffer.get(slot * STRIDE_FLOATS + 9) > 0.5f
     }
     inline fun getFlowBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 10)
+    inline fun getArcLengthBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 11)
 
     // Monotonic sequence accessors
     inline fun getX(seq: Long): Float = getXBySlot(slotOf(seq))
@@ -155,6 +159,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
     inline fun getTilt(seq: Long): Float = getTiltBySlot(slotOf(seq))
     inline fun isEraser(seq: Long): Boolean = isEraserBySlot(slotOf(seq))
     inline fun getFlow(seq: Long): Float = getFlowBySlot(slotOf(seq))
+    inline fun getArcLength(seq: Long): Float = getArcLengthBySlot(slotOf(seq))
 
     // Int sequence overload for legacy compatibility
     inline fun getX(index: Int): Float = getX(index.toLong())
@@ -168,6 +173,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
     inline fun getTilt(index: Int): Float = getTilt(index.toLong())
     inline fun isEraser(index: Int): Boolean = isEraser(index.toLong())
     inline fun getFlow(index: Int): Float = getFlow(index.toLong())
+    inline fun getArcLength(index: Int): Float = getArcLength(index.toLong())
 
     /**
      * Iterates over a monotonic range [startSeq, startSeq + count) with an inlined zero-allocation callback.
@@ -253,7 +259,8 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
                     pressure = pressure,
                     tilt = tilt,
                     isEraser = isEraser,
-                    flow = getFlowBySlot(slot)
+                    flow = getFlowBySlot(slot),
+                    arcLength = getArcLengthBySlot(slot)
                 )
             )
         }

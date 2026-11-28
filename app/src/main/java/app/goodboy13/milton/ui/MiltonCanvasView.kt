@@ -81,6 +81,7 @@ class MiltonCanvasView @JvmOverloads constructor(
             brushEngine.properties.maxDensity
         )
         renderer.setWetness(brushEngine.properties.wetness)
+        renderer.setMultiply(brushEngine.properties.multiply)
     }
 
     private val gestureDetector = CanvasGestureDetector(object : CanvasGestureDetector.GestureListener {
@@ -180,6 +181,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                 brushEngine.properties.maxDensity
             )
             renderer.setWetness(brushEngine.properties.wetness)
+            renderer.setMultiply(brushEngine.properties.multiply)
         }
 
     var isEraserMode: Boolean = false
@@ -349,6 +351,14 @@ class MiltonCanvasView @JvmOverloads constructor(
             renderer.setWetness(clamped)
         }
 
+    var brushMultiply: Float
+        get() = brushEngine.properties.multiply
+        set(value) {
+            val clamped = value.coerceIn(0f, 1f)
+            brushEngine.properties.multiply = clamped
+            renderer.setMultiply(clamped)
+        }
+
     var activePreset: String
         get() = brushEngine.properties.activePreset
         set(value) {
@@ -367,6 +377,7 @@ class MiltonCanvasView @JvmOverloads constructor(
             brushEngine.properties.maxDensity
         )
         renderer.setWetness(brushEngine.properties.wetness)
+        renderer.setMultiply(brushEngine.properties.multiply)
     }
 
     var backgroundColorRgb: Int
@@ -584,6 +595,7 @@ class MiltonCanvasView @JvmOverloads constructor(
             brushEngine.properties.maxDensity
         )
         renderer.setWetness(brushEngine.properties.wetness)
+        renderer.setMultiply(brushEngine.properties.multiply)
     }
 
     fun saveToolPreferences(context: Context) {

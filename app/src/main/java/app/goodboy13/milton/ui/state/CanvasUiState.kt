@@ -37,6 +37,7 @@ data class ToolUiState(
     val minDensity: Float = BrushDefaults.DEFAULT_MIN_DENSITY,
     val maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,
     val brushWetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
+    val brushMultiply: Float = BrushDefaults.getDefaultMultiply(BrushType.PENCIL),
     val activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     val customPresets: List<app.goodboy13.milton.core.constants.GraphitePreset> = emptyList(),
     val isEraserMode: Boolean = BrushDefaults.getDefaultIsEraser(BrushType.PENCIL),

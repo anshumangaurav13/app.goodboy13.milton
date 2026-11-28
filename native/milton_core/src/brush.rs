@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-pub const STRIDE_FLOATS: usize = 11;
+pub const STRIDE_FLOATS: usize = 12;
 pub const STRIDE_BYTES: usize = STRIDE_FLOATS * 4;
 
 /// Cubic Bezier response curve for pressure, velocity, and tilt dynamics.
@@ -170,6 +170,7 @@ pub struct BrushEngine {
     last_tilt: f32,
     last_tilt_scale: f32,
     distance_from_last_dab: f32,
+    total_arc_length: f32,
     is_stroke_active: bool,
     current_stroke_id: i64,
     tan_x: f32,
@@ -196,6 +197,7 @@ impl BrushEngine {
             last_tilt: 0.0,
             last_tilt_scale: 1.0,
             distance_from_last_dab: 0.0,
+            total_arc_length: 0.0,
             is_stroke_active: false,
             current_stroke_id: 0,
             tan_x: 0.0,
@@ -261,6 +263,7 @@ impl BrushEngine {
         tilt: f32,
         is_eraser: bool,
         flow: f32,
+        arc_length: f32,
     ) {
         out_slice[offset] = x;
         out_slice[offset + 1] = y;
@@ -273,6 +276,7 @@ impl BrushEngine {
         out_slice[offset + 8] = tilt;
         out_slice[offset + 9] = f32::from_bits(if is_eraser { 1u32 } else { 0u32 });
         out_slice[offset + 10] = flow;
+        out_slice[offset + 11] = arc_length;
     }
 
     /// Begins a new stroke and outputs the initial anchor dab into the circular ring buffer.
@@ -307,6 +311,7 @@ impl BrushEngine {
         self.last_hardness = eff_hardness;
         self.last_flow = eff_flow;
         self.distance_from_last_dab = 0.0;
+        self.total_arc_length = 0.0;
 
         let clamped_tilt = tilt.clamp(0.0, 1.0);
         self.last_tilt = clamped_tilt;
@@ -335,6 +340,7 @@ impl BrushEngine {
                 clamped_tilt,
                 self.properties.is_eraser,
                 self.last_flow,
+                0.0,
             );
             1
         } else {
@@ -530,8 +536,10 @@ impl BrushEngine {
         let mut d = step_size - self.distance_from_last_dab;
         let mut last_placed_d = -1.0_f32;
         let mut dabs_written = 0;
+        let arc_base = self.total_arc_length;
 
         while d <= seg_dist && dabs_written < capacity {
+            let dab_arc = arc_base + d;
             let u = (d / seg_dist).clamp(0.0, 1.0);
             let ix = ((a_x * u + b_x) * u + c_x) * u + d_x;
             let iy = ((a_y * u + b_y) * u + c_y) * u + d_y;
@@ -575,6 +583,7 @@ impl BrushEngine {
                         clamped_tilt,
                         self.properties.is_eraser,
                         ip_flow,
+                        dab_arc,
                     );
                     dabs_written += 1;
                 }
@@ -600,6 +609,7 @@ impl BrushEngine {
                             clamped_tilt,
                             self.properties.is_eraser,
                             ip_flow,
+                            dab_arc,
                         );
                         dabs_written += 1;
                     }
@@ -626,6 +636,7 @@ impl BrushEngine {
                             clamped_tilt,
                             self.properties.is_eraser,
                             ip_flow,
+                            dab_arc,
                         );
                         dabs_written += 1;
                     }
@@ -650,6 +661,7 @@ impl BrushEngine {
                         clamped_tilt,
                         self.properties.is_eraser,
                         ip_flow,
+                        dab_arc,
                     );
                     dabs_written += 1;
                     last_placed_d = d;
@@ -665,6 +677,7 @@ impl BrushEngine {
         } else {
             self.distance_from_last_dab += seg_dist;
         }
+        self.total_arc_length = arc_base + seg_dist;
 
         self.last_x = target_x;
         self.last_y = target_y;
@@ -749,8 +762,10 @@ impl BrushEngine {
                 let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
                 let step_size = 0.8_f32.max(radius * self.properties.spacing * 2.0);
                 let mut d = step_size - self.distance_from_last_dab;
+                let arc_base = self.total_arc_length;
 
                 while d <= seg_len && dabs_written < capacity {
+                    let dab_arc = arc_base + d;
                     let u = (d / seg_len).clamp(0.0, 1.0);
                     let ix = ((ax * u + bx) * u + cx) * u + dx_c;
                     let iy = ((ay * u + by) * u + cy) * u + dy_c;
@@ -773,6 +788,7 @@ impl BrushEngine {
                             self.last_tilt,
                             self.properties.is_eraser,
                             self.last_flow,
+                            dab_arc,
                         );
                         dabs_written += 1;
                     } else {
@@ -784,6 +800,7 @@ impl BrushEngine {
         }
 
         self.distance_from_last_dab = 0.0;
+        self.total_arc_length = 0.0;
         self.last_event_time_millis = 0;
         self.has_prev_tangent = false;
         self.last_velocity_norm = 0.0;
@@ -942,6 +959,9 @@ mod tests {
         // Move 50 pixels along X
         let c2 = engine.add_point(50.0, 0.0, 0.5, 1016, 0.0, &mut out);
         assert_eq!(c2, 12, "Expected exactly 12 dabs along 50px segment, got {}", c2);
+        // Cumulative arc length in slot 11 increases monotonically from first dab to last dab
+        assert!(out[11] > 0.0);
+        assert!(out[(c2 - 1) * STRIDE_FLOATS + 11] > out[11]);
     }
 
     #[test]

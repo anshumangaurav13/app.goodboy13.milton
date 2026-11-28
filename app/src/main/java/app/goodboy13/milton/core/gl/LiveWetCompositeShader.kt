@@ -22,6 +22,7 @@ class LiveWetCompositeShader {
     private var uHasAboveLayersLoc: Int = -1
     private var uActiveLayerOpacityLoc: Int = -1
     private var uWetnessLoc: Int = -1
+    private var uMultiplyLoc: Int = -1
     private var uRimStepUvLoc: Int = -1
 
     fun initGl() {
@@ -47,6 +48,7 @@ class LiveWetCompositeShader {
             uniform int uHasAboveLayers;
             uniform float uActiveLayerOpacity;
             uniform float uWetness;
+            uniform float uMultiply;
             uniform vec2 uRimStepUv;
 
             out vec4 fragColor;
@@ -62,9 +64,9 @@ class LiveWetCompositeShader {
                     ? applyWetContourEdge(uLiveStrokeTex, vTexCoord, uRimStepUv, uWetness, rawStroke)
                     : vec4(0.0);
 
-                // Blend optically ONLY with existing pigment on the active layer
+                // Blend optically / multiply ONLY with existing pigment on the active layer
                 vec4 activeAfter = (wetStroke.a > 0.001)
-                    ? compositeWetInk(activePre, wetStroke, uWetness)
+                    ? compositeWetAndMultiplyInk(activePre, wetStroke, uWetness, uMultiply)
                     : activePre;
 
                 vec4 weightedActive = activeAfter * uActiveLayerOpacity;
@@ -89,6 +91,7 @@ class LiveWetCompositeShader {
         uHasAboveLayersLoc = GLES30.glGetUniformLocation(programId, "uHasAboveLayers")
         uActiveLayerOpacityLoc = GLES30.glGetUniformLocation(programId, "uActiveLayerOpacity")
         uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
+        uMultiplyLoc = GLES30.glGetUniformLocation(programId, "uMultiply")
         uRimStepUvLoc = GLES30.glGetUniformLocation(programId, "uRimStepUv")
 
         val vaos = IntArray(1)
@@ -131,6 +134,7 @@ class LiveWetCompositeShader {
         hasAboveLayers: Boolean,
         activeLayerOpacity: Float,
         wetness: Float,
+        multiply: Float,
         rimStepUvX: Float,
         rimStepUvY: Float
     ) {
@@ -157,6 +161,9 @@ class LiveWetCompositeShader {
         GLES30.glUniform1i(uHasAboveLayersLoc, if (hasAboveLayers) 1 else 0)
         GLES30.glUniform1f(uActiveLayerOpacityLoc, activeLayerOpacity.coerceIn(0f, 1f))
         GLES30.glUniform1f(uWetnessLoc, wetness.coerceIn(0f, 1f))
+        if (uMultiplyLoc != -1) {
+            GLES30.glUniform1f(uMultiplyLoc, multiply.coerceIn(0f, 1f))
+        }
         GLES30.glUniform2f(uRimStepUvLoc, rimStepUvX, rimStepUvY)
 
         GLES30.glDisable(GLES30.GL_BLEND)

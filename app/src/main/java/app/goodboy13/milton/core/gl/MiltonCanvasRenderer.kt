@@ -144,6 +144,10 @@ class MiltonCanvasRenderer(
         engine.setWetness(wetness)
     }
 
+    fun setMultiply(multiply: Float) {
+        engine.setMultiply(multiply)
+    }
+
     fun deleteLayer(canvasView: MiltonCanvasView, layerId: Long) {
         if (!layerManager.canDeleteLayer()) return
         engine.enqueueCommand(

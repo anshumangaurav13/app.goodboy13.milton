@@ -319,6 +319,7 @@ class BrushEngineTest {
             flow = 0.75f,
             stabilizer = 0.08f,
             wetness = 0.62f,
+            multiply = 0.84f,
             sizeBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.FIRM,
             sizeVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.SOFT.copy(minPercent = 1.0f, maxPercent = 0.30f),
             opacityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR,
@@ -350,6 +351,7 @@ class BrushEngineTest {
         assertEquals(0.75f, loaded.flow, 0.001f)
         assertEquals(0.08f, loaded.stabilizer, 0.001f)
         assertEquals(0.62f, loaded.wetness, 0.001f)
+        assertEquals(0.84f, loaded.multiply, 0.001f)
         assertTrue(loaded.isCustom)
         assertEquals(custom.sizeBezier.cp1x, loaded.sizeBezier.cp1x, 0.001f)
         assertEquals(custom.sizeBezier.cp2y, loaded.sizeBezier.cp2y, 0.001f)
@@ -415,5 +417,9 @@ class BrushEngineTest {
         assertEquals(0.0f, shader.wetness, 0.001f)
         shader.setWetness(0.72f)
         assertEquals(0.72f, shader.wetness, 0.001f)
+
+        assertEquals(0.0f, shader.multiply, 0.001f)
+        shader.setMultiply(0.88f)
+        assertEquals(0.88f, shader.multiply, 0.001f)
     }
 }

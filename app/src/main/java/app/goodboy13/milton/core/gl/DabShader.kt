@@ -13,28 +13,63 @@ import java.nio.ByteOrder
  */
 class DabShader {
 
+    private data class ProgramHandles(
+        val programId: Int,
+        val uProjectionLoc: Int,
+        val uCenterLoc: Int,
+        val uRadiusLoc: Int,
+        val uColorLoc: Int,
+        val uHardnessLoc: Int,
+        val uBrushModeLoc: Int,
+        val uPressureLoc: Int,
+        val uWorldOffsetLoc: Int,
+        val uIsEraserLoc: Int,
+        val uGrainTypeLoc: Int,
+        val uGrainScaleLoc: Int,
+        val uGrainDepthLoc: Int,
+        val uParticleNoiseLoc: Int,
+        val uMinDensityLoc: Int,
+        val uMaxDensityLoc: Int,
+        val uFlowLoc: Int,
+        val uWetnessLoc: Int,
+        val uMultiplyLoc: Int,
+        val uArcLengthLoc: Int,
+        val uMaxEnvelopeLoc: Int
+    ) {
+        companion object {
+            fun fromProgram(programId: Int): ProgramHandles = ProgramHandles(
+                programId = programId,
+                uProjectionLoc = GLES30.glGetUniformLocation(programId, "uProjection"),
+                uCenterLoc = GLES30.glGetUniformLocation(programId, "uCenter"),
+                uRadiusLoc = GLES30.glGetUniformLocation(programId, "uRadius"),
+                uColorLoc = GLES30.glGetUniformLocation(programId, "uColor"),
+                uHardnessLoc = GLES30.glGetUniformLocation(programId, "uHardness"),
+                uBrushModeLoc = GLES30.glGetUniformLocation(programId, "uBrushMode"),
+                uPressureLoc = GLES30.glGetUniformLocation(programId, "uPressure"),
+                uWorldOffsetLoc = GLES30.glGetUniformLocation(programId, "uWorldOffset"),
+                uIsEraserLoc = GLES30.glGetUniformLocation(programId, "uIsEraser"),
+                uGrainTypeLoc = GLES30.glGetUniformLocation(programId, "uGrainType"),
+                uGrainScaleLoc = GLES30.glGetUniformLocation(programId, "uGrainScale"),
+                uGrainDepthLoc = GLES30.glGetUniformLocation(programId, "uGrainDepth"),
+                uParticleNoiseLoc = GLES30.glGetUniformLocation(programId, "uParticleNoise"),
+                uMinDensityLoc = GLES30.glGetUniformLocation(programId, "uMinDensity"),
+                uMaxDensityLoc = GLES30.glGetUniformLocation(programId, "uMaxDensity"),
+                uFlowLoc = GLES30.glGetUniformLocation(programId, "uFlow"),
+                uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness"),
+                uMultiplyLoc = GLES30.glGetUniformLocation(programId, "uMultiply"),
+                uArcLengthLoc = GLES30.glGetUniformLocation(programId, "uArcLength"),
+                uMaxEnvelopeLoc = GLES30.glGetUniformLocation(programId, "uMaxEnvelope")
+            )
+        }
+    }
+
     private var programId: Int = 0
+    private var mrtProgramId: Int = 0
+    private var standardHandles: ProgramHandles? = null
+    private var mrtHandles: ProgramHandles? = null
+    private var activeHandles: ProgramHandles? = null
     private var vaoId: Int = 0
     private var vboId: Int = 0
-
-    private var uProjectionLoc: Int = -1
-    private var uCenterLoc: Int = -1
-    private var uRadiusLoc: Int = -1
-    private var uColorLoc: Int = -1
-    private var uHardnessLoc: Int = -1
-    private var uBrushModeLoc: Int = -1
-    private var uPressureLoc: Int = -1
-    private var uWorldOffsetLoc: Int = -1
-    private var uIsEraserLoc: Int = -1
-    private var uGrainTypeLoc: Int = -1
-    private var uGrainScaleLoc: Int = -1
-    private var uGrainDepthLoc: Int = -1
-    private var uParticleNoiseLoc: Int = -1
-    private var uMinDensityLoc: Int = -1
-    private var uMaxDensityLoc: Int = -1
-    private var uFlowLoc: Int = -1
-    private var uWetnessLoc: Int = -1
-    private var uMaxEnvelopeLoc: Int = -1
 
     var grainType: Int = 1
     var grainScale: Float = 1.0f
@@ -44,8 +79,12 @@ class DabShader {
     var maxDensity: Float = 0.60f
     var wetness: Float = 0.0f
         private set
+    var multiply: Float = 0.0f
+        private set
 
     var usesFramebufferFetch: Boolean = false
+        private set
+    var usesMrtFetch: Boolean = false
         private set
 
     fun setGrainParams(type: Int, scale: Float, depth: Float) {
@@ -62,6 +101,10 @@ class DabShader {
 
     fun setWetness(wetness: Float) {
         this.wetness = wetness.coerceIn(0.0f, 1.0f)
+    }
+
+    fun setMultiply(multiply: Float) {
+        this.multiply = multiply.coerceIn(0.0f, 1.0f)
     }
 
     fun initGl() {
@@ -89,12 +132,7 @@ class DabShader {
             }
         """.trimIndent()
 
-        // 1. High-fidelity fragment shader with GL_EXT_shader_framebuffer_fetch
-        val fragmentShaderCodeFetch = """
-            #version 300 es
-            #extension GL_EXT_shader_framebuffer_fetch : require
-            precision highp float;
-            precision highp int;
+        val commonInputsAndUniforms = """
             in vec2 vLocalCoord;
             in vec2 vWorldPos;
             in vec2 vDabCenter;
@@ -102,7 +140,7 @@ class DabShader {
 
             uniform vec4 uColor;
             uniform float uHardness;
-            uniform int uBrushMode; // 0 = Pen, 1 = Pencil, 2 = Paintbrush
+            uniform int uBrushMode; // 0 = Pen, 1 = Pencil, 2 = Paintbrush, 3 = Smudge
             uniform float uPressure;
             uniform int uIsEraser;
             uniform int uGrainType;
@@ -113,13 +151,12 @@ class DabShader {
             uniform float uMaxDensity;
             uniform float uFlow;
             uniform float uWetness;
+            uniform float uMultiply;
+            uniform float uArcLength;
             uniform int uMaxEnvelope;
+        """.trimIndent()
 
-            layout(location = 0) inout vec4 fragColor;
-
-$GRAPHITE_HASH_FUNCTIONS_GLSL
-
-            void main() {
+        val commonDabAlphaEval = """
                 vec2 pixelCoord = floor(vWorldPos + vec2(0.01));
                 float dist = length(vLocalCoord);
                 if (uBrushMode == 1) {
@@ -154,6 +191,22 @@ $GRAPHITE_PHYSICS_GLSL
                 if (dabAlpha <= 0.001) {
                     discard;
                 }
+        """.trimIndent()
+
+        // 1. High-fidelity fragment shader with GL_EXT_shader_framebuffer_fetch
+        val fragmentShaderCodeFetch = """
+            #version 300 es
+            #extension GL_EXT_shader_framebuffer_fetch : require
+            precision highp float;
+            precision highp int;
+$commonInputsAndUniforms
+
+            layout(location = 0) inout vec4 fragColor;
+
+$GRAPHITE_HASH_FUNCTIONS_GLSL
+
+            void main() {
+$commonDabAlphaEval
 
                 vec4 dst = fragColor;
 
@@ -222,66 +275,81 @@ $GRAPHITE_PHYSICS_GLSL
             }
         """.trimIndent()
 
-        // 2. Standard fallback fragment shader without framebuffer fetch
+        // 2. 3-MRT fragment shader for ring-free contiguous passes + true self-overlapping Multiply
+        val fragmentShaderCodeMrtFetch = """
+            #version 300 es
+            #extension GL_EXT_shader_framebuffer_fetch : require
+            precision highp float;
+            precision highp int;
+$commonInputsAndUniforms
+
+            layout(location = 0) inout vec4 c0; // live accumulated stroke premul RGBA
+            layout(location = 1) inout vec4 c1; // frozen prior passes premul RGBA
+            layout(location = 2) inout vec4 c2; // (passMaxAlpha, arcHi, arcLo, prevRadiusNorm)
+
+$GRAPHITE_HASH_FUNCTIONS_GLSL
+
+            void main() {
+$commonDabAlphaEval
+
+                if (uIsEraser == 1) {
+                    c0 = c0 * (1.0 - dabAlpha);
+                    return;
+                }
+
+                bool isFirstPixelTouch = (c2.a <= 0.002);
+                float currU16 = mod(floor(uArcLength * 2.0 + 0.5), 65536.0);
+                float prevU16 = floor(c2.g * 255.0 + 0.5) * 256.0 + floor(c2.b * 255.0 + 0.5);
+                float deltaUnits = mod(currU16 - prevU16 + 65536.0, 65536.0);
+                float arcDelta = deltaUnits * 0.5;
+                float prevR = max(0.5, c2.a * 516.0 - 4.0);
+                float gapThreshold = max(max(prevR, vRadius) * 2.5, 10.0);
+
+                bool isNewPass = !isFirstPixelTouch && (arcDelta > gapThreshold);
+
+                vec4 base = c1;
+                float prevPassA = c2.r;
+                if (isNewPass) {
+                    base = c0;
+                    prevPassA = 0.0;
+                }
+                float newPassA = max(prevPassA, dabAlpha);
+
+                vec3 srcColor = uColor.rgb;
+                if (base.a <= 0.002) {
+                    c0 = vec4(srcColor * newPassA, newPassA);
+                } else {
+                    vec3 baseUnpremul = base.rgb / max(base.a, 0.001);
+                    vec3 multColor = baseUnpremul * srcColor;
+                    vec3 blendedRgb = mix(srcColor, multColor, uMultiply);
+                    float outA = base.a + newPassA * (1.0 - base.a);
+                    vec3 outPremul = (1.0 - newPassA) * base.rgb
+                                   + (1.0 - base.a) * (srcColor * newPassA)
+                                   + (base.a * newPassA) * blendedRgb;
+                    c0 = vec4(clamp(outPremul, 0.0, 1.0), clamp(outA, 0.0, 1.0));
+                }
+
+                c1 = base;
+                float arcHi = floor(currU16 / 256.0) / 255.0;
+                float arcLo = mod(currU16, 256.0) / 255.0;
+                float rNorm = clamp((vRadius + 4.0) / 516.0, 1.0 / 255.0, 1.0);
+                c2 = vec4(newPassA, arcHi, arcLo, rNorm);
+            }
+        """.trimIndent()
+
+        // 3. Standard fallback fragment shader without framebuffer fetch
         val fragmentShaderCodeFallback = """
             #version 300 es
             precision highp float;
             precision highp int;
-            in vec2 vLocalCoord;
-            in vec2 vWorldPos;
-            in vec2 vDabCenter;
-            in float vRadius;
-
-            uniform vec4 uColor;
-            uniform float uHardness;
-            uniform int uBrushMode;
-            uniform float uPressure;
-            uniform int uIsEraser;
-            uniform int uGrainType;
-            uniform float uGrainScale;
-            uniform float uGrainDepth;
-            uniform float uParticleNoise;
-            uniform float uMinDensity;
-            uniform float uMaxDensity;
-            uniform float uFlow;
-            uniform float uWetness;
+$commonInputsAndUniforms
 
             out vec4 fragColor;
 
 $GRAPHITE_HASH_FUNCTIONS_GLSL
 
             void main() {
-                vec2 pixelCoord = floor(vWorldPos + vec2(0.01));
-                float dist = length(vLocalCoord);
-                if (uBrushMode == 1) {
-                    vec2 pixelCenter = pixelCoord + vec2(0.5);
-                    dist = length(pixelCenter - vDabCenter) / vRadius;
-                }
-                if (dist > 1.0) {
-                    discard;
-                }
-
-                float dabAlpha = 0.0;
-                if (uBrushMode == 1) {
-
-
-$GRAPHITE_PHYSICS_GLSL
-                } else if (uBrushMode == 2) {
-                    float edge = smoothstep(1.0, uHardness, dist);
-                    float bristleAngle = atan(vLocalCoord.y, vLocalCoord.x);
-                    float bristleNoise = sin(bristleAngle * 16.0 + dist * 10.0) * 0.12 + cos(bristleAngle * 32.0 - dist * 18.0) * 0.08;
-                    float wetEdge = 1.0 + 0.30 * smoothstep(0.65, 0.95, dist);
-                    dabAlpha = clamp(edge * (1.0 + bristleNoise) * wetEdge * uColor.a, 0.0, 1.0);
-                } else if (uBrushMode == 3) {
-                    float edge = smoothstep(1.0, uHardness, dist);
-                    dabAlpha = edge * uColor.a * uPressure;
-                } else {
-                    dabAlpha = smoothstep(1.0, uHardness, dist) * uColor.a;
-                }
-
-                if (dabAlpha <= 0.001) {
-                    discard;
-                }
+$commonDabAlphaEval
 
                 vec3 srcColor = uColor.rgb;
 
@@ -293,30 +361,25 @@ $GRAPHITE_PHYSICS_GLSL
         if (programId != 0) {
             usesFramebufferFetch = true
             Log.i("DabShader", "Initialized with GL_EXT_shader_framebuffer_fetch")
+            mrtProgramId = GlUtils.tryCreateProgram(vertexShaderCode, fragmentShaderCodeMrtFetch)
+            if (mrtProgramId != 0) {
+                usesMrtFetch = true
+                mrtHandles = ProgramHandles.fromProgram(mrtProgramId)
+                Log.i("DabShader", "Initialized MRT self-multiply shader")
+            } else {
+                usesMrtFetch = false
+                mrtHandles = null
+                Log.w("DabShader", "MRT GL_EXT_shader_framebuffer_fetch unavailable; self-overlap multiply uses fallback")
+            }
         } else {
             programId = GlUtils.createProgram(vertexShaderCode, fragmentShaderCodeFallback)
             usesFramebufferFetch = false
+            usesMrtFetch = false
+            mrtProgramId = 0
+            mrtHandles = null
             Log.i("DabShader", "Initialized with standard fallback shader")
         }
-
-        uProjectionLoc = GLES30.glGetUniformLocation(programId, "uProjection")
-        uCenterLoc = GLES30.glGetUniformLocation(programId, "uCenter")
-        uRadiusLoc = GLES30.glGetUniformLocation(programId, "uRadius")
-        uColorLoc = GLES30.glGetUniformLocation(programId, "uColor")
-        uHardnessLoc = GLES30.glGetUniformLocation(programId, "uHardness")
-        uBrushModeLoc = GLES30.glGetUniformLocation(programId, "uBrushMode")
-        uPressureLoc = GLES30.glGetUniformLocation(programId, "uPressure")
-        uWorldOffsetLoc = GLES30.glGetUniformLocation(programId, "uWorldOffset")
-        uIsEraserLoc = GLES30.glGetUniformLocation(programId, "uIsEraser")
-        uGrainTypeLoc = GLES30.glGetUniformLocation(programId, "uGrainType")
-        uGrainScaleLoc = GLES30.glGetUniformLocation(programId, "uGrainScale")
-        uGrainDepthLoc = GLES30.glGetUniformLocation(programId, "uGrainDepth")
-        uParticleNoiseLoc = GLES30.glGetUniformLocation(programId, "uParticleNoise")
-        uMinDensityLoc = GLES30.glGetUniformLocation(programId, "uMinDensity")
-        uMaxDensityLoc = GLES30.glGetUniformLocation(programId, "uMaxDensity")
-        uFlowLoc = GLES30.glGetUniformLocation(programId, "uFlow")
-        uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
-        uMaxEnvelopeLoc = GLES30.glGetUniformLocation(programId, "uMaxEnvelope")
+        standardHandles = ProgramHandles.fromProgram(programId)
 
         // Setup static Unit Quad in VBO + VAO
         val vaos = IntArray(1)
@@ -356,18 +419,26 @@ $GRAPHITE_PHYSICS_GLSL
         }
     }
 
-    fun beginBatch(projectionMatrix: FloatArray, useMaxEnvelope: Boolean = (wetness > 0.005f)) {
-        if (programId == 0) return
-        GLES30.glUseProgram(programId)
-        GLES30.glUniformMatrix4fv(uProjectionLoc, 1, false, projectionMatrix, 0)
-        if (uGrainTypeLoc != -1) GLES30.glUniform1i(uGrainTypeLoc, grainType)
-        if (uGrainScaleLoc != -1) GLES30.glUniform1f(uGrainScaleLoc, grainScale)
-        if (uGrainDepthLoc != -1) GLES30.glUniform1f(uGrainDepthLoc, grainDepth)
-        if (uParticleNoiseLoc != -1) GLES30.glUniform1f(uParticleNoiseLoc, particleNoise)
-        if (uMinDensityLoc != -1) GLES30.glUniform1f(uMinDensityLoc, minDensity)
-        if (uMaxDensityLoc != -1) GLES30.glUniform1f(uMaxDensityLoc, maxDensity)
-        if (uWetnessLoc != -1) GLES30.glUniform1f(uWetnessLoc, wetness)
-        if (uMaxEnvelopeLoc != -1) GLES30.glUniform1i(uMaxEnvelopeLoc, if (useMaxEnvelope) 1 else 0)
+    fun beginBatch(
+        projectionMatrix: FloatArray,
+        useMaxEnvelope: Boolean = (wetness > 0.005f || multiply > 0.005f),
+        useSelfMultiplyMrt: Boolean = (multiply > 0.005f && usesMrtFetch)
+    ) {
+        val handles = if (useSelfMultiplyMrt && mrtHandles != null) mrtHandles else standardHandles
+        activeHandles = handles
+        if (handles == null || handles.programId == 0) return
+
+        GLES30.glUseProgram(handles.programId)
+        GLES30.glUniformMatrix4fv(handles.uProjectionLoc, 1, false, projectionMatrix, 0)
+        if (handles.uGrainTypeLoc != -1) GLES30.glUniform1i(handles.uGrainTypeLoc, grainType)
+        if (handles.uGrainScaleLoc != -1) GLES30.glUniform1f(handles.uGrainScaleLoc, grainScale)
+        if (handles.uGrainDepthLoc != -1) GLES30.glUniform1f(handles.uGrainDepthLoc, grainDepth)
+        if (handles.uParticleNoiseLoc != -1) GLES30.glUniform1f(handles.uParticleNoiseLoc, particleNoise)
+        if (handles.uMinDensityLoc != -1) GLES30.glUniform1f(handles.uMinDensityLoc, minDensity)
+        if (handles.uMaxDensityLoc != -1) GLES30.glUniform1f(handles.uMaxDensityLoc, maxDensity)
+        if (handles.uWetnessLoc != -1) GLES30.glUniform1f(handles.uWetnessLoc, wetness)
+        if (handles.uMultiplyLoc != -1) GLES30.glUniform1f(handles.uMultiplyLoc, multiply)
+        if (handles.uMaxEnvelopeLoc != -1) GLES30.glUniform1i(handles.uMaxEnvelopeLoc, if (useMaxEnvelope) 1 else 0)
         GLES30.glBindVertexArray(vaoId)
     }
 
@@ -383,26 +454,31 @@ $GRAPHITE_PHYSICS_GLSL
         worldOffsetX: Float = 0f,
         worldOffsetY: Float = 0f,
         isEraser: Boolean = false,
-        flow: Float = 1.0f
+        flow: Float = 1.0f,
+        arcLength: Float = 0.0f
     ) {
-        if (programId == 0) return
+        val handles = activeHandles ?: return
+        if (handles.programId == 0) return
 
-        GLES30.glUniform2f(uCenterLoc, centerX, centerY)
-        GLES30.glUniform1f(uRadiusLoc, radius)
-        GLES30.glUniform2f(uWorldOffsetLoc, worldOffsetX, worldOffsetY)
+        GLES30.glUniform2f(handles.uCenterLoc, centerX, centerY)
+        GLES30.glUniform1f(handles.uRadiusLoc, radius)
+        GLES30.glUniform2f(handles.uWorldOffsetLoc, worldOffsetX, worldOffsetY)
 
         val red = ((colorRgb shr 16) and 0xFF) / 255.0f
         val green = ((colorRgb shr 8) and 0xFF) / 255.0f
         val blue = (colorRgb and 0xFF) / 255.0f
-        GLES30.glUniform4f(uColorLoc, red, green, blue, alpha)
-        GLES30.glUniform1f(uHardnessLoc, hardness.coerceIn(0.01f, 0.99f))
-        GLES30.glUniform1i(uBrushModeLoc, brushMode)
-        GLES30.glUniform1f(uPressureLoc, pressure.coerceIn(0.01f, 1.0f))
-        if (uFlowLoc != -1) {
-            GLES30.glUniform1f(uFlowLoc, flow.coerceIn(0.0f, 1.0f))
+        GLES30.glUniform4f(handles.uColorLoc, red, green, blue, alpha)
+        GLES30.glUniform1f(handles.uHardnessLoc, hardness.coerceIn(0.01f, 0.99f))
+        GLES30.glUniform1i(handles.uBrushModeLoc, brushMode)
+        GLES30.glUniform1f(handles.uPressureLoc, pressure.coerceIn(0.01f, 1.0f))
+        if (handles.uFlowLoc != -1) {
+            GLES30.glUniform1f(handles.uFlowLoc, flow.coerceIn(0.0f, 1.0f))
         }
-        if (uIsEraserLoc != -1) {
-            GLES30.glUniform1i(uIsEraserLoc, if (isEraser) 1 else 0)
+        if (handles.uArcLengthLoc != -1) {
+            GLES30.glUniform1f(handles.uArcLengthLoc, arcLength)
+        }
+        if (handles.uIsEraserLoc != -1) {
+            GLES30.glUniform1i(handles.uIsEraserLoc, if (isEraser) 1 else 0)
         }
 
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
@@ -410,6 +486,7 @@ $GRAPHITE_PHYSICS_GLSL
 
     fun endBatch() {
         GLES30.glBindVertexArray(0)
+        activeHandles = null
     }
 
     fun renderDab(
@@ -458,6 +535,13 @@ $GRAPHITE_PHYSICS_GLSL
             GLES30.glDeleteProgram(programId)
             programId = 0
         }
+        if (mrtProgramId != 0) {
+            GLES30.glDeleteProgram(mrtProgramId)
+            mrtProgramId = 0
+        }
+        standardHandles = null
+        mrtHandles = null
+        activeHandles = null
     }
 
     companion object {

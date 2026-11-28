@@ -249,6 +249,7 @@ class MainActivity : ComponentActivity() {
                         onMinDensityChange = { viewModel.setMinDensity(it, canvasView) },
                         onMaxDensityChange = { viewModel.setMaxDensity(it, canvasView) },
                         onBrushWetnessChange = { viewModel.setBrushWetness(it, canvasView) },
+                        onBrushMultiplyChange = { viewModel.setBrushMultiply(it, canvasView) },
                         onSelectGraphitePreset = { viewModel.selectGraphitePreset(it, canvasView) },
                         onSaveCustomPreset = { viewModel.saveCurrentAsPreset(it, canvasView) },
                         onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) },
