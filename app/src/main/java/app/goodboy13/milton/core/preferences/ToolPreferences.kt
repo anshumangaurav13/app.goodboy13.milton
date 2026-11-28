@@ -366,4 +366,48 @@ object ToolPreferences {
             DEFAULT_RECENT_COLORS
         }
     }
+
+    // --- Floating Window Workspace Layout ---
+    data class PersistedWindowLayout(
+        val xDp: Float,
+        val yDp: Float,
+        val isOpen: Boolean,
+        val isMinimized: Boolean,
+        val hasSavedPosition: Boolean
+    )
+
+    fun saveFloatingWindowLayout(
+        context: Context,
+        windowKey: String,
+        xDp: Float,
+        yDp: Float,
+        isOpen: Boolean,
+        isMinimized: Boolean
+    ) {
+        getPrefs(context).edit()
+            .putFloat("win_x_$windowKey", xDp)
+            .putFloat("win_y_$windowKey", yDp)
+            .putBoolean("win_open_$windowKey", isOpen)
+            .putBoolean("win_min_$windowKey", isMinimized)
+            .putBoolean("win_saved_$windowKey", true)
+            .apply()
+    }
+
+    fun loadFloatingWindowLayout(
+        context: Context,
+        windowKey: String,
+        defaultXDp: Float,
+        defaultYDp: Float,
+        defaultOpen: Boolean = false
+    ): PersistedWindowLayout {
+        val prefs = getPrefs(context)
+        val hasSaved = prefs.getBoolean("win_saved_$windowKey", false)
+        return PersistedWindowLayout(
+            xDp = prefs.getFloat("win_x_$windowKey", defaultXDp),
+            yDp = prefs.getFloat("win_y_$windowKey", defaultYDp),
+            isOpen = prefs.getBoolean("win_open_$windowKey", defaultOpen),
+            isMinimized = prefs.getBoolean("win_min_$windowKey", false),
+            hasSavedPosition = hasSaved
+        )
+    }
 }
