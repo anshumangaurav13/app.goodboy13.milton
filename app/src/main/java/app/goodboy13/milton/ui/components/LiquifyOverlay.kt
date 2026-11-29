@@ -365,20 +365,20 @@ private fun LiquifyValueScrubber(
                     isDragging = false
                 }
             }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = label,
-                fontSize = 9.sp,
+                fontSize = 8.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0x88FFFFFF)
             )
             Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = valueText,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isDragging) Color(0xFF64B5F6) else Color.White
             )

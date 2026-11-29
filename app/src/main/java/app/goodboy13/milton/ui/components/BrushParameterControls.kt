@@ -953,7 +953,7 @@ fun ToolParametersFloatingWindow(
                 Text(
                     text = "Delete Preset",
                     color = MiltonUiTokens.TextPrimary,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -961,7 +961,7 @@ fun ToolParametersFloatingWindow(
                 Text(
                     text = "Delete \"$nameToDelete\"? This cannot be undone.",
                     color = MiltonUiTokens.TextSecondary,
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
             },
             confirmButton = {
@@ -973,9 +973,9 @@ fun ToolParametersFloatingWindow(
                             onDeleteCustomPreset(nameToDelete)
                             presetToDelete = null
                         }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
-                    Text("Delete", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Delete", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -984,9 +984,9 @@ fun ToolParametersFloatingWindow(
                         .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                         .background(MiltonUiTokens.SurfaceControl)
                         .clickable { presetToDelete = null }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
-                    Text("Cancel", color = MiltonUiTokens.TextSecondary, fontSize = 12.sp)
+                    Text("Cancel", color = MiltonUiTokens.TextSecondary, fontSize = 11.sp)
                 }
             },
             containerColor = MiltonUiTokens.SurfaceDialog,
@@ -1116,9 +1116,9 @@ fun ToolParametersFloatingWindow(
                                     .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
                                     .background(MiltonUiTokens.SurfaceInset)
                                     .border(1.dp, MiltonUiTokens.AccentPrimary.copy(alpha = 0.65f), RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 BasicTextField(
                                     value = newPresetName,
@@ -1126,7 +1126,7 @@ fun ToolParametersFloatingWindow(
                                     singleLine = true,
                                     textStyle = TextStyle(
                                         color = MiltonUiTokens.TextPrimary,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Medium
                                     ),
                                     cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
@@ -1136,7 +1136,7 @@ fun ToolParametersFloatingWindow(
                                             Text(
                                                 text = "Preset name...",
                                                 color = MiltonUiTokens.TextMuted,
-                                                fontSize = 11.sp
+                                                fontSize = 10.5.sp
                                             )
                                         }
                                         innerTextField()
@@ -1144,7 +1144,7 @@ fun ToolParametersFloatingWindow(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .height(24.dp)
+                                        .height(20.dp)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(MiltonUiTokens.AccentPrimary)
                                         .clickable {
@@ -1155,24 +1155,24 @@ fun ToolParametersFloatingWindow(
                                                 isSavingPreset = false
                                             }
                                         }
-                                        .padding(horizontal = 8.dp),
+                                        .padding(horizontal = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Save", color = Color(0xFF0E1218), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Save", color = Color(0xFF0E1218), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .height(24.dp)
+                                        .height(20.dp)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(MiltonUiTokens.SurfaceControl)
                                         .clickable {
                                             newPresetName = ""
                                             isSavingPreset = false
                                         }
-                                        .padding(horizontal = 6.dp),
+                                        .padding(horizontal = 5.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("✕", color = MiltonUiTokens.TextSecondary, fontSize = 10.5.sp)
+                                    Text("✕", color = MiltonUiTokens.TextSecondary, fontSize = 10.sp)
                                 }
                             }
                         }
@@ -1488,12 +1488,12 @@ private fun InfoHintCard(message: String) {
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .background(MiltonUiTokens.SurfaceControl)
             .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .padding(10.dp)
+            .padding(8.dp)
     ) {
         Text(
             text = message,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
             color = MiltonUiTokens.TextSecondary
         )
     }

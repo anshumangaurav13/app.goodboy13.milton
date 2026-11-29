@@ -185,7 +185,7 @@ fun ColorPaletteFloatingWindow(
                 value = value,
                 onValueChange = { value = it },
                 onColorChanged = onColorSelected,
-                wheelSize = 158.dp,
+                wheelSize = 152.dp,
                 mode = wheelMode
             )
 
@@ -475,7 +475,7 @@ private fun SwatchRow(
             val isSelected = (col == activeColorInt)
             Box(
                 modifier = Modifier
-                    .size(19.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
                     .background(Color(col))
                     .border(

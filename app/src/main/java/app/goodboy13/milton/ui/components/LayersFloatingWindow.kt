@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -189,9 +188,9 @@ fun LayersFloatingWindow(
 
     val maxListHeightDp = remember(containerHeight, density) {
         if (containerHeight > 0) {
-            with(density) { (containerHeight * 0.52f).toDp() }.coerceIn(180.dp, 380.dp)
+            with(density) { (containerHeight * 0.48f).toDp() }.coerceIn(160.dp, 320.dp)
         } else {
-            340.dp
+            290.dp
         }
     }
 
@@ -203,7 +202,7 @@ fun LayersFloatingWindow(
         state = state,
         onBringToFront = onBringToFront,
         onDragFinished = onDragFinished,
-        modifier = modifier.width(220.dp),
+        modifier = modifier.width(216.dp),
         headerActions = {
             IconButton(
                 onClick = onAddLayer,
@@ -489,11 +488,11 @@ private fun CanvasBackgroundButton(
             val wheelMode = remember(showMenu) { ToolPreferences.loadColorWheelMode(context) }
 
             // Density-independent popover placement beside the Layers window
-            val popoverWidthDp = 196.dp
+            val popoverWidthDp = 184.dp
             val (attachX, attachY) = with(density) {
                 val popoverPx = popoverWidthDp.toPx()
-                val gapPx = 10.dp.toPx()
-                val windowW = if (windowState.windowSize.width > 0) windowState.windowSize.width.toFloat() else 220.dp.toPx()
+                val gapPx = 8.dp.toPx()
+                val windowW = if (windowState.windowSize.width > 0) windowState.windowSize.width.toFloat() else 216.dp.toPx()
                 val xPx = if (windowState.offsetX > popoverPx + gapPx) {
                     -(popoverPx + gapPx).roundToInt()
                 } else {
@@ -519,7 +518,7 @@ private fun CanvasBackgroundButton(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(8.dp),
+                            .padding(7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(
@@ -529,24 +528,24 @@ private fun CanvasBackgroundButton(
                         ) {
                             Text(
                                 text = "Background Color",
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MiltonUiTokens.TextPrimary
                             )
                             IconButton(
                                 onClick = { showMenu = false },
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Close",
                                     tint = MiltonUiTokens.TextSecondary,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(12.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
 
                         HsvColorWheel(
                             hue = hue,
@@ -556,13 +555,13 @@ private fun CanvasBackgroundButton(
                             value = value,
                             onValueChange = { value = it },
                             onColorChanged = onColorChange,
-                            wheelSize = 144.dp,
+                            wheelSize = 136.dp,
                             mode = wheelMode
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
                         HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -573,7 +572,7 @@ private fun CanvasBackgroundButton(
                                 val isSelected = (colorInt == currentColorRgb)
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size(18.dp)
                                         .clip(CircleShape)
                                         .background(Color(colorInt))
                                         .border(
@@ -738,7 +737,7 @@ private fun LayerCard(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         BasicTextField(
                             value = renameDraft,
@@ -746,7 +745,7 @@ private fun LayerCard(
                             singleLine = true,
                             textStyle = TextStyle(
                                 color = MiltonUiTokens.TextPrimary,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
@@ -759,7 +758,7 @@ private fun LayerCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .background(MiltonUiTokens.SurfaceInset, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
                                 .focusRequester(focusRequester)
                         )
                         IconButton(
@@ -768,13 +767,13 @@ private fun LayerCard(
                                 if (trimmed.isNotEmpty()) onRename(trimmed)
                                 isRenaming = false
                             },
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Confirm Rename",
                                 tint = MiltonUiTokens.AccentSuccess,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }
@@ -832,12 +831,14 @@ private fun LayerCard(
                         onDismissRequest = { showActionsMenu = false },
                         containerColor = MiltonUiTokens.SurfacePopover,
                         border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
-                        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
+                        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
+                        modifier = Modifier.width(134.dp)
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Rename", color = MiltonUiTokens.TextPrimary, fontSize = 12.5.sp) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = MiltonUiTokens.TextSecondary, modifier = Modifier.size(16.dp))
+                        CompactLayerMenuItem(
+                            text = "Rename",
+                            textColor = MiltonUiTokens.TextPrimary,
+                            icon = {
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = MiltonUiTokens.TextSecondary, modifier = Modifier.size(13.dp))
                             },
                             onClick = {
                                 showActionsMenu = false
@@ -845,78 +846,67 @@ private fun LayerCard(
                                 isRenaming = true
                             }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "Move Up",
-                                    color = if (canMoveUp) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
-                                    fontSize = 12.5.sp
-                                )
-                            },
-                            leadingIcon = {
+                        CompactLayerMenuItem(
+                            text = "Move Up",
+                            textColor = if (canMoveUp) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                            enabled = canMoveUp,
+                            icon = {
                                 Icon(
                                     Icons.Default.ArrowUpward,
                                     contentDescription = null,
                                     tint = if (canMoveUp) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                             },
-                            enabled = canMoveUp,
                             onClick = {
                                 showActionsMenu = false
                                 onMoveUp()
                             }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "Move Down",
-                                    color = if (canMoveDown) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
-                                    fontSize = 12.5.sp
-                                )
-                            },
-                            leadingIcon = {
+                        CompactLayerMenuItem(
+                            text = "Move Down",
+                            textColor = if (canMoveDown) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                            enabled = canMoveDown,
+                            icon = {
                                 Icon(
                                     Icons.Default.ArrowDownward,
                                     contentDescription = null,
                                     tint = if (canMoveDown) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                             },
-                            enabled = canMoveDown,
                             onClick = {
                                 showActionsMenu = false
                                 onMoveDown()
                             }
                         )
-                        HorizontalDivider(color = MiltonUiTokens.DividerSubtle)
-                        DropdownMenuItem(
-                            text = { Text("Clear Layer", color = MiltonUiTokens.AccentCaution, fontSize = 12.5.sp) },
-                            leadingIcon = {
-                                ClearLayerIcon(tint = MiltonUiTokens.AccentCaution, modifier = Modifier.size(16.dp))
+                        HorizontalDivider(
+                            color = MiltonUiTokens.DividerSubtle,
+                            modifier = Modifier.padding(vertical = 2.dp, horizontal = 6.dp)
+                        )
+                        CompactLayerMenuItem(
+                            text = "Clear Layer",
+                            textColor = MiltonUiTokens.AccentCaution,
+                            icon = {
+                                ClearLayerIcon(tint = MiltonUiTokens.AccentCaution, modifier = Modifier.size(13.dp))
                             },
                             onClick = {
                                 showActionsMenu = false
                                 onClear()
                             }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "Delete Layer",
-                                    color = if (canDelete) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextDisabled,
-                                    fontSize = 12.5.sp
-                                )
-                            },
-                            leadingIcon = {
+                        CompactLayerMenuItem(
+                            text = "Delete Layer",
+                            textColor = if (canDelete) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextDisabled,
+                            enabled = canDelete,
+                            icon = {
                                 Icon(
                                     Icons.Default.DeleteOutline,
                                     contentDescription = null,
                                     tint = if (canDelete) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextDisabled,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                             },
-                            enabled = canDelete,
                             onClick = {
                                 showActionsMenu = false
                                 onDelete()
@@ -1041,6 +1031,33 @@ private fun LayerOpacityBar(
 }
 
 @Composable
+private fun CompactLayerMenuItem(
+    text: String,
+    textColor: Color,
+    enabled: Boolean = true,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        icon()
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = textColor,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun FloatingLayerCardPreview(layer: Layer) {
     Surface(
         modifier = Modifier
@@ -1053,16 +1070,16 @@ private fun FloatingLayerCardPreview(layer: Layer) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(5.dp))
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(MiltonUiTokens.SurfaceInset)
-                    .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(5.dp)),
+                    .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(4.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 val thumb = layer.thumbnailBitmap
@@ -1070,7 +1087,7 @@ private fun FloatingLayerCardPreview(layer: Layer) {
                     Image(
                         bitmap = thumb.asImageBitmap(),
                         contentDescription = null,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                         contentScale = ContentScale.Fit
                     )
                 }
@@ -1078,7 +1095,7 @@ private fun FloatingLayerCardPreview(layer: Layer) {
 
             Text(
                 text = layer.name,
-                fontSize = 12.5.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MiltonUiTokens.AccentPrimarySoft,
                 modifier = Modifier.weight(1f)
@@ -1088,7 +1105,7 @@ private fun FloatingLayerCardPreview(layer: Layer) {
                 imageVector = Icons.Default.DragHandle,
                 contentDescription = null,
                 tint = MiltonUiTokens.AccentPrimary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(15.dp)
             )
         }
     }

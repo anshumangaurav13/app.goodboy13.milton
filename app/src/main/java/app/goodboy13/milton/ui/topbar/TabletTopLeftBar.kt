@@ -314,19 +314,19 @@ fun TabletTopLeftBar(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
                                             text = "RAM: ${appRamUsageMb} MB",
-                                            fontSize = 10.sp,
+                                            fontSize = 9.5.sp,
                                             color = MiltonUiTokens.TextMuted,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Text(
                                             text = "Disk: $currentProjectDiskSize",
-                                            fontSize = 10.sp,
+                                            fontSize = 9.5.sp,
                                             color = MiltonUiTokens.TextMuted,
                                             fontWeight = FontWeight.Medium
                                         )
@@ -391,13 +391,13 @@ fun TabletTopLeftBar(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
                                                 Text(
                                                     text = "Saved Projects",
-                                                    fontSize = 12.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MiltonUiTokens.TextPrimary
                                                 )
@@ -408,10 +408,10 @@ fun TabletTopLeftBar(
                                                 ) {
                                                     Text(
                                                         text = "Total: $totalSavedProjectsSize",
-                                                        fontSize = 10.sp,
+                                                        fontSize = 9.5.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MiltonUiTokens.AccentPrimarySoft,
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                                     )
                                                 }
                                             }
@@ -667,7 +667,7 @@ internal fun SavedProjectItemRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onLoad() }
-            .padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+            .padding(start = 8.dp, end = 3.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -676,7 +676,7 @@ internal fun SavedProjectItemRow(
         ) {
             Text(
                 text = project.title,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MiltonUiTokens.TextPrimary,
                 maxLines = 1,
@@ -688,17 +688,17 @@ internal fun SavedProjectItemRow(
             ) {
                 Text(
                     text = dateStr,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     color = MiltonUiTokens.TextMuted
                 )
                 Text(
                     text = "•",
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     color = MiltonUiTokens.TextDisabled
                 )
                 Text(
                     text = sizeStr,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MiltonUiTokens.AccentPrimarySoft
                 )
@@ -707,13 +707,13 @@ internal fun SavedProjectItemRow(
 
         IconButton(
             onClick = onDelete,
-            modifier = Modifier.size(30.dp)
+            modifier = Modifier.size(26.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.DeleteOutline,
                 contentDescription = "Delete",
                 tint = MiltonUiTokens.AccentDestructive.copy(alpha = 0.85f),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
     }

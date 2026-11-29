@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -220,7 +221,7 @@ fun FloatingReferenceImageBox(
                         }
                     }
                 }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Thumbnail
@@ -229,24 +230,24 @@ fun FloatingReferenceImageBox(
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .border(1.dp, Color(0x35FFFFFF), RoundedCornerShape(6.dp))
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                    .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusChip))
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
             Text(
                 text = item.title,
                 color = Color.White,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.SansSerif
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
             // Expand button
             Box(
                 modifier = Modifier
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                     .background(Color(0xFF22262E))
                     .clickable {
                         item.isMinimized = false
@@ -258,15 +259,15 @@ fun FloatingReferenceImageBox(
                     Icons.Default.OpenInFull,
                     contentDescription = "Expand",
                     tint = Color(0xFF64B5F6),
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(11.dp)
                 )
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(3.dp))
             // Close button
             Box(
                 modifier = Modifier
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                     .clickable { onClose() },
                 contentAlignment = Alignment.Center
             ) {
@@ -274,7 +275,7 @@ fun FloatingReferenceImageBox(
                     Icons.Default.Close,
                     contentDescription = "Close",
                     tint = Color(0xAAFFFFFF),
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(12.dp)
                 )
             }
         }
@@ -282,17 +283,17 @@ fun FloatingReferenceImageBox(
         // --- EXPANDED FLOATING WINDOW (Axis-Aligned Window with Inner Viewport Crop) ---
         val widthDp = with(density) { item.widthPx.toDp() }
         val heightDp = with(density) { item.heightPx.toDp() }
-        val windowShape = RoundedCornerShape(14.dp)
+        val windowShape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)
 
         Column(
             modifier = Modifier
                 .offset { IntOffset(item.offsetX.roundToInt(), item.offsetY.roundToInt()) }
                 .width(widthDp)
-                .height(heightDp + 38.dp)
+                .height(heightDp + 28.dp)
                 .shadow(12.dp, windowShape)
                 .clip(windowShape)
-                .background(Color(0xF0181A1F))
-                .border(1.dp, Color(0x35FFFFFF), windowShape)
+                .background(MiltonUiTokens.SurfaceWindow)
+                .border(1.dp, MiltonUiTokens.BorderDefault, windowShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -310,8 +311,8 @@ fun FloatingReferenceImageBox(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(38.dp)
-                    .background(Color(0xFF20232B))
+                    .height(28.dp)
+                    .background(MiltonUiTokens.SurfaceHeader)
                     .pointerInput(containerWidth, containerHeight) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
@@ -326,21 +327,21 @@ fun FloatingReferenceImageBox(
                             }
                         }
                     }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     Icons.Default.DragIndicator,
                     contentDescription = "Move Window",
-                    tint = Color(0xAAFFFFFF),
-                    modifier = Modifier.size(16.dp)
+                    tint = MiltonUiTokens.TextMuted,
+                    modifier = Modifier.size(13.dp)
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(3.dp))
                 Text(
                     text = item.title,
-                    color = Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    color = MiltonUiTokens.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.SansSerif,
                     modifier = Modifier.weight(1f)
                 )
@@ -348,8 +349,8 @@ fun FloatingReferenceImageBox(
                 // Flip Photo Horizontal button
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                         .background(if (item.isFlipped) Color(0x3564B5F6) else Color.Transparent)
                         .clickable { item.isFlipped = !item.isFlipped },
                     contentAlignment = Alignment.Center
@@ -357,56 +358,56 @@ fun FloatingReferenceImageBox(
                     Icon(
                         Icons.Default.Flip,
                         contentDescription = "Flip Reference",
-                        tint = if (item.isFlipped) Color(0xFF64B5F6) else Color(0xAAFFFFFF),
-                        modifier = Modifier.size(15.dp)
+                        tint = if (item.isFlipped) Color(0xFF64B5F6) else MiltonUiTokens.TextSecondary,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
 
-                Spacer(Modifier.width(3.dp))
+                Spacer(Modifier.width(2.dp))
 
                 // Reset / Fit button if photo was cropped, zoomed, rotated, or flipped
                 if (item.isTransformed) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF2B3038))
-                            .border(1.dp, Color(0x35FFFFFF), RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                            .background(MiltonUiTokens.SurfaceControl)
+                            .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusChip))
                             .clickable { item.resetTransform() }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 Icons.Default.Refresh,
                                 contentDescription = "Fit Crop",
                                 tint = Color(0xFF64B5F6),
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(10.dp)
                             )
                             Spacer(Modifier.width(2.dp))
                             Text(
                                 text = "Fit",
                                 color = Color(0xFF64B5F6),
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.SansSerif
                             )
                         }
                     }
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(3.dp))
                 }
 
                 // Minimize Button
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                         .clickable { item.isMinimized = true },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Default.Remove,
                         contentDescription = "Minimize Reference",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                        tint = MiltonUiTokens.TextSecondary,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
 
@@ -415,16 +416,16 @@ fun FloatingReferenceImageBox(
                 // Close Button
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                         .clickable { onClose() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close Reference",
-                        tint = Color(0xAAFFFFFF),
-                        modifier = Modifier.size(16.dp)
+                        tint = MiltonUiTokens.TextSecondary,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -434,7 +435,7 @@ fun FloatingReferenceImageBox(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(heightDp)
-                    .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
+                    .clip(RoundedCornerShape(bottomStart = MiltonUiTokens.RadiusWindow, bottomEnd = MiltonUiTokens.RadiusWindow))
                     .clipToBounds()
                     .background(Color(0xFF14161A))
                     .pointerInput(Unit) {

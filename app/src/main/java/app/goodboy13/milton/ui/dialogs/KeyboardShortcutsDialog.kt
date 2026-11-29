@@ -126,9 +126,9 @@ fun KeyboardShortcutsDialog(
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(min = 400.dp, max = 680.dp)
-                .heightIn(max = 620.dp)
-                .padding(16.dp),
+                .widthIn(min = 340.dp, max = 560.dp)
+                .heightIn(max = 520.dp)
+                .padding(12.dp),
             shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog),
             color = MiltonUiTokens.SurfaceDialog,
             border = androidx.compose.foundation.BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
@@ -136,7 +136,7 @@ fun KeyboardShortcutsDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .padding(20.dp)
+                    .padding(14.dp)
             ) {
                 // Header
                 Row(
@@ -146,31 +146,31 @@ fun KeyboardShortcutsDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Keyboard,
                             contentDescription = null,
                             tint = MiltonUiTokens.AccentPrimary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "Keyboard Shortcuts",
                             color = MiltonUiTokens.TextPrimary,
-                            fontSize = 18.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     IconButton(
                         onClick = onDismissRequest,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(26.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
                             tint = MiltonUiTokens.TextSecondary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -178,7 +178,7 @@ fun KeyboardShortcutsDialog(
                 HorizontalDivider(
                     color = MiltonUiTokens.DividerSubtle,
                     thickness = 1.dp,
-                    modifier = Modifier.padding(vertical = 12.dp)
+                    modifier = Modifier.padding(vertical = 8.dp)
                 )
 
                 // Scrollable categories
@@ -187,38 +187,38 @@ fun KeyboardShortcutsDialog(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     categories.forEach { category ->
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
                                 text = category.title,
                                 color = category.color,
-                                fontSize = 13.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp
+                                letterSpacing = 0.4.sp
                             )
 
                             category.items.forEach { item ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
+                                        .padding(vertical = 1.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
                                         text = item.description,
                                         color = Color(0xDDFFFFFF),
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
                                         modifier = Modifier.weight(1f)
                                     )
 
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         item.keys.forEach { key ->
@@ -226,7 +226,7 @@ fun KeyboardShortcutsDialog(
                                                 Text(
                                                     text = key,
                                                     color = Color(0x88FFFFFF),
-                                                    fontSize = 11.sp,
+                                                    fontSize = 10.sp,
                                                     fontWeight = FontWeight.Medium
                                                 )
                                             } else {
@@ -248,15 +248,15 @@ fun KeyboardShortcutsDialog(
 private fun KeyBadge(text: String) {
     Box(
         modifier = Modifier
-            .background(Color(0x33FFFFFF), RoundedCornerShape(6.dp))
-            .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .background(Color(0x33FFFFFF), RoundedCornerShape(MiltonUiTokens.RadiusChip))
+            .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(MiltonUiTokens.RadiusChip))
+            .padding(horizontal = 5.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = Color.White,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace
         )

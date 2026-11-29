@@ -193,7 +193,7 @@ fun BezierCurveGraph(
 
                     Text(
                         text = labelText,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = labelColor,
                         maxLines = 1
@@ -203,11 +203,11 @@ fun BezierCurveGraph(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color(0xFF22262E))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "${(config.minPercent * 100f).roundToInt()}% → ${(config.maxPercent * 100f).roundToInt()}%",
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = curveColor.copy(alpha = 0.90f),
                             maxLines = 1
@@ -428,24 +428,24 @@ fun BezierCurveGraph(
                 // Start handle
                 drawCircle(
                     color = handleStartColor,
-                    radius = if (activeHandle == 3) 8.dp.toPx() else 6.5.dp.toPx(),
+                    radius = if (activeHandle == 3) 7.dp.toPx() else 5.5.dp.toPx(),
                     center = startPos
                 )
                 drawCircle(
                     color = Color.White,
-                    radius = 2.5.dp.toPx(),
+                    radius = 2.dp.toPx(),
                     center = startPos
                 )
 
                 // End handle
                 drawCircle(
                     color = handleEndColor,
-                    radius = if (activeHandle == 4) 8.dp.toPx() else 6.5.dp.toPx(),
+                    radius = if (activeHandle == 4) 7.dp.toPx() else 5.5.dp.toPx(),
                     center = endPos
                 )
                 drawCircle(
                     color = Color.White,
-                    radius = 2.5.dp.toPx(),
+                    radius = 2.dp.toPx(),
                     center = endPos
                 )
 
@@ -453,24 +453,24 @@ fun BezierCurveGraph(
                 // Handle 1 (CP1)
                 drawCircle(
                     color = handle1Color,
-                    radius = if (activeHandle == 1) 8.dp.toPx() else 6.5.dp.toPx(),
+                    radius = if (activeHandle == 1) 7.dp.toPx() else 5.5.dp.toPx(),
                     center = cp1Pos
                 )
                 drawCircle(
                     color = Color.White,
-                    radius = 2.5.dp.toPx(),
+                    radius = 2.dp.toPx(),
                     center = cp1Pos
                 )
 
                 // Handle 2 (CP2)
                 drawCircle(
                     color = handle2Color,
-                    radius = if (activeHandle == 2) 8.dp.toPx() else 6.5.dp.toPx(),
+                    radius = if (activeHandle == 2) 7.dp.toPx() else 5.5.dp.toPx(),
                     center = cp2Pos
                 )
                 drawCircle(
                     color = Color.White,
-                    radius = 2.5.dp.toPx(),
+                    radius = 2.dp.toPx(),
                     center = cp2Pos
                 )
             }
@@ -530,7 +530,7 @@ fun BezierCurveGraph(
                             kotlin.math.abs(config.cp2y - presetConfig.cp2y) < 0.04f
 
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(MiltonUiTokens.RadiusChip),
                         color = if (isSelected) Color(0xFF3949AB) else Color(0xFF232730),
                         border = if (isSelected) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF90CAF9)) else null,
                         onClick = {
@@ -543,10 +543,10 @@ fun BezierCurveGraph(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(26.dp)
+                            .height(22.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Canvas(modifier = Modifier.size(width = 20.dp, height = 14.dp)) {
+                            Canvas(modifier = Modifier.size(width = 18.dp, height = 12.dp)) {
                                 val w = size.width
                                 val h = size.height
                                 val path = Path()
