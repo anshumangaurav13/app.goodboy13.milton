@@ -198,6 +198,15 @@ fun MiltonTabletUi(
         }
     }
 
+    LaunchedEffect(
+        showLayersWindow,
+        layersWindowState.isMinimized,
+        state.viewport.isZenMode
+    ) {
+        val visible = !state.viewport.isZenMode && showLayersWindow && !layersWindowState.isMinimized
+        actions.layers.onLayersPanelVisibleChanged(visible)
+    }
+
     // Persist minimize/open changes cleanly
     LaunchedEffect(
         showToolParametersWindow,

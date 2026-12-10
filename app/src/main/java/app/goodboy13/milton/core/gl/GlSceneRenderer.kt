@@ -365,7 +365,6 @@ class GlSceneRenderer {
 
         createScreenTarget(width, height).also { (f, t) -> preBelowFboId = f; preBelowTexId = t }
         createScreenTarget(width, height).also { (f, t) -> preActiveFboId = f; preActiveTexId = t }
-        createScreenTarget(width, height).also { (f, t) -> preAboveFboId = f; preAboveTexId = t }
     }
 
     private fun renderLayerGroupToFbo(
@@ -556,6 +555,12 @@ class GlSceneRenderer {
 
             liveHasAboveLayers = aboveLayers.isNotEmpty()
             if (liveHasAboveLayers) {
+                if (preAboveFboId == 0 || preAboveTexId == 0) {
+                    createScreenTarget(bufferInfo.width, bufferInfo.height).also { (f, t) ->
+                        preAboveFboId = f
+                        preAboveTexId = t
+                    }
+                }
                 renderLayerGroupToFbo(
                     fboId = preAboveFboId,
                     width = bufferInfo.width,
@@ -820,7 +825,10 @@ class GlSceneRenderer {
         if (useArrayBlit) {
             tileArrayBlitShader.begin(mvp, true, textureArrayId, showBorders)
 
-            if (nativeDoc != null && nativeDoc.isValid && selectionState == null) {
+            if (nativeDoc != null && nativeDoc.isValid &&
+                (selectionState == null || selectionState is app.goodboy13.milton.core.selection.SelectionState.Idle) &&
+                GlTexturePool.activeFallbackCount == 0
+            ) {
                 for (layer in layers) {
                     if (layer.isVisible && layer.opacity > 0.001f && layer.tileMap.onDiskCount > 0) {
                         layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 4)
@@ -848,7 +856,7 @@ class GlSceneRenderer {
             for (layer in layers) {
                 if (!layer.isVisible || layer.opacity <= 0.001f) continue
 
-                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles)
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 4)
                 if (visibleTiles.isNotEmpty()) {
                     val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
                         selectionState.session.targetLayerIds.contains(layer.id)
@@ -868,9 +876,6 @@ class GlSceneRenderer {
                     reusableBatchTiles.clear()
                     reusableFallbackTiles.clear()
                     for (tile in visibleTiles) {
-                        if (!tile.isInitialized && tile.isOnDisk) {
-                            tile.ensureResident(layer.tileMap.cacheDir)
-                        }
                         if (!tile.isInitialized || !tile.hasContent) continue
                         if (isLayerLiquifying &&
                             tile.coord.tx in liquifyMinTx..liquifyMaxTx &&
@@ -941,7 +946,7 @@ class GlSceneRenderer {
 
             for (layer in layers) {
                 if (!layer.isVisible || layer.opacity <= 0.001f) continue
-                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles)
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 4)
                 if (visibleTiles.isNotEmpty()) {
                     tileBlitShader.setOpacity(layer.opacity)
                     val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&

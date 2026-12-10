@@ -101,6 +101,9 @@ class LayerManager(
         }
 
         _layers.add(insertIdx, newLayer)
+        if (insertIdx < _layers.size - 1) {
+            nativeDoc.reorderLayers(_layers.map { it.id }.toLongArray())
+        }
         activeLayerId = newLayer.id
         structuralRevision++
         notifyChanged()
@@ -164,6 +167,9 @@ class LayerManager(
         bindLayerToNative(layer)
         val insertIdx = storageIndex.coerceIn(0, _layers.size)
         _layers.add(insertIdx, layer)
+        if (insertIdx < _layers.size - 1) {
+            nativeDoc.reorderLayers(_layers.map { it.id }.toLongArray())
+        }
         if (id >= nextLayerId) {
             nextLayerId = id + 1
         }
@@ -269,6 +275,7 @@ class LayerManager(
 
     fun resetToSingleLayer(renderer: app.goodboy13.milton.core.gl.MiltonCanvasRenderer? = null) {
         for (layer in _layers) {
+            nativeDoc.removeLayer(layer.id)
             layer.tileMap.clearTiles(renderer)
         }
         _layers.clear()
@@ -287,6 +294,7 @@ class LayerManager(
         onLayerRestored: (Layer, app.goodboy13.milton.core.storage.LayerDescriptor) -> Unit
     ) {
         for (layer in _layers) {
+            nativeDoc.removeLayer(layer.id)
             layer.tileMap.clearTiles(renderer)
         }
         _layers.clear()

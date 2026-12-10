@@ -24,4 +24,7 @@ class Layer(
     var opacity: Float by mutableFloatStateOf(initialOpacity)
     var isVisible: Boolean by mutableStateOf(initialIsVisible)
     var thumbnailBitmap: Bitmap? by mutableStateOf(initialThumbnailBitmap)
+
+    @Volatile
+    var isThumbnailDirty: Boolean = false
 }

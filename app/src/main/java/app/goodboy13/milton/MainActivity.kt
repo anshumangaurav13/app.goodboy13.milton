@@ -405,6 +405,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onToggleTransformLayer = { id ->
                             viewModel.toggleTransformLayer(id, canvasView)
+                        },
+                        onLayersPanelVisibleChanged = { visible ->
+                            canvasView.renderer.setLayersPanelVisible(canvasView, visible)
                         }
                     ),
                     transform = app.goodboy13.milton.ui.state.TransformActions(

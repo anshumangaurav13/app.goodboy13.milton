@@ -111,6 +111,18 @@ class MiltonCanvasRenderer(
         get() = engine.isThumbnailCaptureEnabled
         set(value) { engine.isThumbnailCaptureEnabled = value }
 
+    fun setLayersPanelVisible(canvasView: MiltonCanvasView, visible: Boolean) {
+        engine.setLayersPanelVisible(visible)
+        if (visible && layerManager.layers.any { it.isThumbnailDirty }) {
+            canvasView.requestRedraw()
+        }
+    }
+
+    fun requestDirtyThumbnailCapture(canvasView: MiltonCanvasView) {
+        engine.requestDirtyThumbnailCapture()
+        canvasView.requestRedraw()
+    }
+
     fun runOnGlThread(block: () -> Unit) {
         engine.enqueueCommand(GlRenderCommand.ExecuteTask(block))
     }

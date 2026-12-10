@@ -68,11 +68,29 @@ class CanvasEngine(
     var onLayerThumbnailUpdated: ((layerId: Long, bitmap: Bitmap?) -> Unit)? = null
     var onColorPicked: ((Int) -> Unit)? = null
     var isThumbnailCaptureEnabled: Boolean = true
+    @Volatile
+    var isLayersPanelVisible: Boolean = true
+        private set
     var onRequestProgressiveRedraw: (() -> Unit)? = null
     var selectionManager: app.goodboy13.milton.core.selection.SelectionTransformManager? = null
 
     private val pendingStrokeFinished = AtomicBoolean(false)
     private val pendingTrimBudget = AtomicBoolean(false)
+    private val pendingDirtyThumbnailCapture = AtomicBoolean(false)
+
+    fun setLayersPanelVisible(visible: Boolean) {
+        val wasVisible = isLayersPanelVisible
+        isLayersPanelVisible = visible
+        if (visible && !wasVisible && layerManager.layers.any { it.isThumbnailDirty }) {
+            pendingDirtyThumbnailCapture.set(true)
+        }
+    }
+
+    fun requestDirtyThumbnailCapture() {
+        if (layerManager.layers.any { it.isThumbnailDirty }) {
+            pendingDirtyThumbnailCapture.set(true)
+        }
+    }
     private val dabsToCommit = mutableListOf<BrushDab>()
     private val ringDabsToCommit = mutableListOf<GlRenderCommand.SubmitRingDabs>()
 
@@ -378,10 +396,21 @@ class CanvasEngine(
             onRequestProgressiveRedraw?.invoke()
         }
 
-        // 5. Capture thumbnail when stroke commits or on undo/redo
-        if (capturedLayerId != 0L && isThumbnailCaptureEnabled && (isStrokeDone || hadUndo || hadRedo)) {
-            val layer = layerManager.getLayer(capturedLayerId)
-            if (layer != null) {
+        // 5. Capture thumbnail when stroke commits or on undo/redo (deferred while Layers drawer is closed)
+        val shouldMarkDirty = capturedLayerId != 0L && isThumbnailCaptureEnabled && (isStrokeDone || hadUndo || hadRedo)
+        if (shouldMarkDirty) {
+            layerManager.getLayer(capturedLayerId)?.isThumbnailDirty = true
+            if (isLayersPanelVisible) {
+                pendingDirtyThumbnailCapture.set(true)
+            }
+        }
+
+        if (isThumbnailCaptureEnabled && isLayersPanelVisible && !layerManager.hasPendingRestores &&
+            pendingDirtyThumbnailCapture.compareAndSet(true, false)
+        ) {
+            for (layer in layerManager.layers) {
+                if (!layer.isThumbnailDirty) continue
+                layer.isThumbnailDirty = false
                 val thumb = sceneRenderer.captureThumbnail(
                     layer = layer,
                     visibleBounds = visibleBounds,
@@ -389,7 +418,7 @@ class CanvasEngine(
                     restoreWidth = bufferInfo.width,
                     restoreHeight = bufferInfo.height
                 )
-                onLayerThumbnailUpdated?.invoke(capturedLayerId, thumb)
+                onLayerThumbnailUpdated?.invoke(layer.id, thumb)
             }
         }
 

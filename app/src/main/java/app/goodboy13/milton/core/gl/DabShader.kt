@@ -71,6 +71,19 @@ class DabShader {
     private var vaoId: Int = 0
     private var vboId: Int = 0
 
+    // Per-batch uniform state cache to avoid redundant glUniform calls across consecutive dabs
+    private var hasCachedUniforms: Boolean = false
+    private var cachedWorldOffsetX: Float = Float.NaN
+    private var cachedWorldOffsetY: Float = Float.NaN
+    private var cachedColorRgb: Int = 0
+    private var cachedAlpha: Float = Float.NaN
+    private var cachedHardness: Float = Float.NaN
+    private var cachedBrushMode: Int = Int.MIN_VALUE
+    private var cachedPressure: Float = Float.NaN
+    private var cachedFlow: Float = Float.NaN
+    private var cachedArcLength: Float = Float.NaN
+    private var cachedIsEraser: Int = Int.MIN_VALUE
+
     var grainType: Int = 1
     var grainScale: Float = 1.0f
     var grainDepth: Float = 0.60f
@@ -440,6 +453,7 @@ $commonDabAlphaEval
         if (handles.uMultiplyLoc != -1) GLES30.glUniform1f(handles.uMultiplyLoc, multiply)
         if (handles.uMaxEnvelopeLoc != -1) GLES30.glUniform1i(handles.uMaxEnvelopeLoc, if (useMaxEnvelope) 1 else 0)
         GLES30.glBindVertexArray(vaoId)
+        hasCachedUniforms = false
     }
 
     fun renderDabFast(
@@ -462,24 +476,58 @@ $commonDabAlphaEval
 
         GLES30.glUniform2f(handles.uCenterLoc, centerX, centerY)
         GLES30.glUniform1f(handles.uRadiusLoc, radius)
-        GLES30.glUniform2f(handles.uWorldOffsetLoc, worldOffsetX, worldOffsetY)
 
-        val red = ((colorRgb shr 16) and 0xFF) / 255.0f
-        val green = ((colorRgb shr 8) and 0xFF) / 255.0f
-        val blue = (colorRgb and 0xFF) / 255.0f
-        GLES30.glUniform4f(handles.uColorLoc, red, green, blue, alpha)
-        GLES30.glUniform1f(handles.uHardnessLoc, hardness.coerceIn(0.01f, 0.99f))
-        GLES30.glUniform1i(handles.uBrushModeLoc, brushMode)
-        GLES30.glUniform1f(handles.uPressureLoc, pressure.coerceIn(0.01f, 1.0f))
+        if (!hasCachedUniforms || worldOffsetX != cachedWorldOffsetX || worldOffsetY != cachedWorldOffsetY) {
+            cachedWorldOffsetX = worldOffsetX
+            cachedWorldOffsetY = worldOffsetY
+            GLES30.glUniform2f(handles.uWorldOffsetLoc, worldOffsetX, worldOffsetY)
+        }
+
+        if (!hasCachedUniforms || colorRgb != cachedColorRgb || alpha != cachedAlpha) {
+            cachedColorRgb = colorRgb
+            cachedAlpha = alpha
+            val red = ((colorRgb shr 16) and 0xFF) / 255.0f
+            val green = ((colorRgb shr 8) and 0xFF) / 255.0f
+            val blue = (colorRgb and 0xFF) / 255.0f
+            GLES30.glUniform4f(handles.uColorLoc, red, green, blue, alpha)
+        }
+
+        val clampedHardness = hardness.coerceIn(0.01f, 0.99f)
+        if (!hasCachedUniforms || clampedHardness != cachedHardness) {
+            cachedHardness = clampedHardness
+            GLES30.glUniform1f(handles.uHardnessLoc, clampedHardness)
+        }
+
+        if (!hasCachedUniforms || brushMode != cachedBrushMode) {
+            cachedBrushMode = brushMode
+            GLES30.glUniform1i(handles.uBrushModeLoc, brushMode)
+        }
+
+        val clampedPressure = pressure.coerceIn(0.01f, 1.0f)
+        if (!hasCachedUniforms || clampedPressure != cachedPressure) {
+            cachedPressure = clampedPressure
+            GLES30.glUniform1f(handles.uPressureLoc, clampedPressure)
+        }
+
         if (handles.uFlowLoc != -1) {
-            GLES30.glUniform1f(handles.uFlowLoc, flow.coerceIn(0.0f, 1.0f))
+            val clampedFlow = flow.coerceIn(0.0f, 1.0f)
+            if (!hasCachedUniforms || clampedFlow != cachedFlow) {
+                cachedFlow = clampedFlow
+                GLES30.glUniform1f(handles.uFlowLoc, clampedFlow)
+            }
         }
         if (handles.uArcLengthLoc != -1) {
-            GLES30.glUniform1f(handles.uArcLengthLoc, arcLength)
+            if (!hasCachedUniforms || arcLength != cachedArcLength) {
+                cachedArcLength = arcLength
+                GLES30.glUniform1f(handles.uArcLengthLoc, arcLength)
+            }
         }
-        if (handles.uIsEraserLoc != -1) {
-            GLES30.glUniform1i(handles.uIsEraserLoc, if (isEraser) 1 else 0)
+        val eraserInt = if (isEraser) 1 else 0
+        if (handles.uIsEraserLoc != -1 && (!hasCachedUniforms || eraserInt != cachedIsEraser)) {
+            cachedIsEraser = eraserInt
+            GLES30.glUniform1i(handles.uIsEraserLoc, eraserInt)
         }
+        hasCachedUniforms = true
 
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
     }
@@ -487,6 +535,7 @@ $commonDabAlphaEval
     fun endBatch() {
         GLES30.glBindVertexArray(0)
         activeHandles = null
+        hasCachedUniforms = false
     }
 
     fun renderDab(

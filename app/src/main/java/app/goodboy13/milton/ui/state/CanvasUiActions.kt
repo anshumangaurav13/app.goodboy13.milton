@@ -88,7 +88,8 @@ data class LayerActions(
     val onMoveLayerDown: (Long) -> Unit = {},
     val onReorderLayer: (Int, Int) -> Unit = { _, _ -> },
     val onReorderLayers: (List<Long>) -> Unit = {},
-    val onToggleTransformLayer: (Long) -> Unit = {}
+    val onToggleTransformLayer: (Long) -> Unit = {},
+    val onLayersPanelVisibleChanged: (Boolean) -> Unit = {}
 )
 
 /**

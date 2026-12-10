@@ -29,6 +29,12 @@ object GlTexturePool {
     )
 
     private val lock = Any()
+    private val prevFboScratch = IntArray(1)
+    private val prevTexScratch = IntArray(1)
+
+    @Volatile
+    var activeFallbackCount: Int = 0
+        private set
 
     var isGlInitialized: Boolean = false
         private set
@@ -131,12 +137,11 @@ object GlTexturePool {
             if (slice != null) {
                 val fbo = sliceFbos[slice]
                 // Clear slice to transparent black
-                val prevFbo = IntArray(1)
-                GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, prevFbo, 0)
+                GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, prevFboScratch, 0)
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
                 GLES30.glClearColor(0f, 0f, 0f, 0f)
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, prevFbo[0])
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, prevFboScratch[0])
 
                 return PooledEntry(textureArrayId, fbo, slice)
             }
@@ -165,6 +170,7 @@ object GlTexturePool {
 
         // Fallback individual texture release
         val shouldPool = synchronized(lock) {
+            if (activeFallbackCount > 0) activeFallbackCount--
             if (fallbackPool.size < maxPoolSize) {
                 fallbackPool.push(PooledEntry(textureId, fboId, -1))
                 true
@@ -198,6 +204,7 @@ object GlTexturePool {
 
             val fallbackList = fallbackPool.toList()
             fallbackPool.clear()
+            activeFallbackCount = 0
             for (entry in fallbackList) {
                 deleteEntry(entry.textureId, entry.fboId)
             }
@@ -207,16 +214,16 @@ object GlTexturePool {
 
     private fun acquireFallbackEntry(): PooledEntry {
         val entry = synchronized(lock) {
+            activeFallbackCount++
             if (fallbackPool.isNotEmpty()) fallbackPool.pop() else null
         }
 
         if (entry != null) {
-            val prevFbo = IntArray(1)
-            GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, prevFbo, 0)
+            GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, prevFboScratch, 0)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, entry.fboId)
             GLES30.glClearColor(0f, 0f, 0f, 0f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, prevFbo[0])
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, prevFboScratch[0])
             return entry
         }
 

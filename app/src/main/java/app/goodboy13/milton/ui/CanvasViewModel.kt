@@ -282,29 +282,14 @@ class CanvasViewModel : ViewModel() {
                 val restored = storageManager.restoreAutosave(canvasView)
                 if (restored != null) {
                     _hasUnsavedChanges.value = restored.hasUnsavedChanges
-                    canvasView.renderer.runOnGlThread {
-                        val visibleBounds = canvasView.renderer.viewport.getVisibleWorldBounds()
-                        for (layer in canvasView.layerManager.layers) {
-                            if (layer.tileMap.getAllTiles().any { it.hasContent }) {
-                                val thumb = canvasView.renderer.sceneRenderer.captureThumbnail(
-                                    layer = layer,
-                                    visibleBounds = visibleBounds,
-                                    restoreFboId = 0,
-                                    restoreWidth = canvasView.width.coerceAtLeast(1),
-                                    restoreHeight = canvasView.height.coerceAtLeast(1)
-                                )
-                                canvasView.layerManager.updateLayerThumbnail(layer.id, thumb)
-                            }
-                        }
-                        canvasView.post {
-                            canvasView.layerManager.notifyThumbnailsChanged()
-                            updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId)
-                            canvasView.requestRedraw()
+                    for (layer in canvasView.layerManager.layers) {
+                        if (layer.tileMap.getAllTiles().any { it.hasContent }) {
+                            layer.isThumbnailDirty = true
                         }
                     }
                     withContext(Dispatchers.Main) {
                         applyDocumentMetadata(restored, canvasView)
-                        canvasView.requestRedraw()
+                        canvasView.renderer.requestDirtyThumbnailCapture(canvasView)
                     }
                 }
             } else {
