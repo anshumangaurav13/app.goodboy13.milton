@@ -503,6 +503,10 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.deleteLayer(this, layerId)
     }
 
+    fun mergeDownLayer(layerId: Long) {
+        renderer.mergeDownLayer(this, layerId)
+    }
+
     fun clearLayer(layerId: Long) {
         renderer.clearLayer(this, layerId)
     }
@@ -1057,11 +1061,13 @@ class MiltonCanvasView @JvmOverloads constructor(
             return true
         }
 
-        // 4b. Lasso Selection Mode (Stylus only!)
+        // 4b. Active Free Transform / Image Placement blocks stylus strokes outside gizmo
+        if (selectionManager.state.value is SelectionState.ActiveTransform) {
+            return false
+        }
+
+        // 4c. Lasso Selection Mode (Stylus only!)
         if (brushType == app.goodboy13.milton.core.brush.BrushType.LASSO) {
-            if (selectionManager.state.value is SelectionState.ActiveTransform) {
-                return false
-            }
 
             when (action) {
                 MotionEvent.ACTION_DOWN -> {

@@ -47,7 +47,10 @@ data class TransformSession(
     val pivotX: Float = srcBounds.centerX,
     val pivotY: Float = srcBounds.centerY,
     val flipH: Boolean = false,
-    val flipV: Boolean = false
+    val flipV: Boolean = false,
+    val isImagePlacement: Boolean = false,
+    val previousActiveLayerId: Long? = null,
+    val initialRotationRad: Float = 0f
 ) {
     fun calculateDestBounds(): WorldRect {
         val out = FloatArray(4)
@@ -87,6 +90,9 @@ class SelectionTransformManager {
                 if (patch.glTextureId != 0) {
                     GLES30.glDeleteTextures(1, intArrayOf(patch.glTextureId), 0)
                     patch.glTextureId = 0
+                }
+                if (!patch.previewBitmap.isRecycled) {
+                    patch.previewBitmap.recycle()
                 }
             }
         }
@@ -335,6 +341,100 @@ class SelectionTransformManager {
         _state.value = SelectionState.Idle
     }
 
+    fun startImagePlacement(
+        canvasView: MiltonCanvasView,
+        bitmap: Bitmap,
+        layerName: String
+    ): Boolean {
+        if (!canvasView.layerManager.canAddLayer()) {
+            bitmap.recycle()
+            return false
+        }
+
+        // Cancel any lingering placement or transform session first
+        if (_state.value is SelectionState.ActiveTransform) {
+            cancelTransform(canvasView)
+        } else if (_state.value is SelectionState.DrawingLasso) {
+            cancelLasso()
+        }
+
+        canvasView.renderer.runOnGlThread {
+            try {
+                if (!canvasView.layerManager.canAddLayer()) {
+                    bitmap.recycle()
+                    return@runOnGlThread
+                }
+
+                val previousActiveId = canvasView.layerManager.activeLayerId
+                val newLayer = canvasView.layerManager.addLayer(
+                    name = layerName,
+                    insertAboveActive = true
+                )
+                if (newLayer == null) {
+                    bitmap.recycle()
+                    return@runOnGlThread
+                }
+
+                val vp = canvasView.renderer.viewport
+                val screenW = vp.screenWidth.toFloat().coerceAtLeast(100f)
+                val screenH = vp.screenHeight.toFloat().coerceAtLeast(100f)
+                val zoom = vp.zoom.coerceAtLeast(0.001f)
+                val worldCenter = vp.screenToWorld(screenW * 0.5f, screenH * 0.5f)
+                val fitWorldMax = 0.72f * minOf(screenW / zoom, screenH / zoom)
+                val maxBmpSide = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1).toFloat()
+                val fitScale = fitWorldMax / maxBmpSide
+                val halfW = (bitmap.width * fitScale) * 0.5f
+                val halfH = (bitmap.height * fitScale) * 0.5f
+
+                val srcBounds = WorldRect(
+                    worldCenter.x - halfW,
+                    worldCenter.y - halfH,
+                    worldCenter.x + halfW,
+                    worldCenter.y + halfH
+                )
+                val polygon = listOf(
+                    Vec2(srcBounds.left, srcBounds.top),
+                    Vec2(srcBounds.right, srcBounds.top),
+                    Vec2(srcBounds.right, srcBounds.bottom),
+                    Vec2(srcBounds.left, srcBounds.bottom)
+                )
+
+                val texIds = IntArray(1)
+                GLES30.glGenTextures(1, texIds, 0)
+                val texId = texIds[0]
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+
+                val uprightRotRad = -Math.toRadians(vp.rotationDegrees.toDouble()).toFloat()
+                val patch = LayerPatch(bitmap.width, bitmap.height, bitmap, glTextureId = texId)
+                val session = TransformSession(
+                    polygon = polygon,
+                    srcBounds = srcBounds,
+                    targetLayerIds = setOf(newLayer.id),
+                    originalTiles = emptyMap(),
+                    layerPatches = mapOf(newLayer.id to patch),
+                    rotationRad = uprightRotRad,
+                    isImagePlacement = true,
+                    previousActiveLayerId = previousActiveId,
+                    initialRotationRad = uprightRotRad
+                )
+                _state.value = SelectionState.ActiveTransform(session)
+                canvasView.post { canvasView.requestRedraw() }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start image placement", e)
+                if (!bitmap.isRecycled) bitmap.recycle()
+                _state.value = SelectionState.Idle
+            }
+        }
+        canvasView.requestRedraw()
+        return true
+    }
+
     fun cancelTransform(canvasView: MiltonCanvasView) {
         val current = _state.value
         if (current !is SelectionState.ActiveTransform) {
@@ -342,21 +442,35 @@ class SelectionTransformManager {
             return
         }
 
+        val session = current.session
         canvasView.renderer.runOnGlThread {
             try {
-                // Restore all original tiles
-                for ((layerId, snapshots) in current.session.originalTiles) {
-                    val layer = canvasView.layerManager.layers.find { it.id == layerId } ?: continue
-                    for (snap in snapshots) {
-                        val tile = layer.tileMap.getOrCreateTile(snap.tx, snap.ty)
-                        tile.writePixels(snap.rawBytes)
+                if (session.isImagePlacement) {
+                    for (layerId in session.targetLayerIds) {
+                        val layer = canvasView.layerManager.getLayer(layerId)
+                        layer?.tileMap?.releaseAll()
+                        canvasView.layerManager.removeLayer(layerId)
+                    }
+                    session.previousActiveLayerId?.let { prevId ->
+                        canvasView.layerManager.selectLayer(prevId)
+                    }
+                } else {
+                    // Restore all original tiles
+                    for ((layerId, snapshots) in session.originalTiles) {
+                        val layer = canvasView.layerManager.layers.find { it.id == layerId } ?: continue
+                        for (snap in snapshots) {
+                            val tile = layer.tileMap.getOrCreateTile(snap.tx, snap.ty)
+                            tile.writePixels(snap.rawBytes)
+                        }
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error restoring tiles on cancel", e)
             } finally {
-                deletePatchTextures(current.session.layerPatches.values)
-                MiltonNative.selectionSessionEnd()
+                deletePatchTextures(session.layerPatches.values)
+                if (!session.isImagePlacement) {
+                    MiltonNative.selectionSessionEnd()
+                }
                 _state.value = SelectionState.Idle
                 canvasView.post { canvasView.requestRedraw() }
             }
@@ -374,32 +488,35 @@ class SelectionTransformManager {
         val session = current.session
         canvasView.renderer.runOnGlThread {
             try {
-                val affectedLayers = mutableListOf<Pair<Long, app.goodboy13.milton.core.tile.TileMap>>()
-                for (layerId in session.targetLayerIds) {
-                    val layer = canvasView.layerManager.layers.find { it.id == layerId } ?: continue
+                if (session.isImagePlacement) {
+                    commitImagePlacement(canvasView, session)
+                } else {
+                    val affectedLayers = mutableListOf<Pair<Long, app.goodboy13.milton.core.tile.TileMap>>()
+                    for (layerId in session.targetLayerIds) {
+                        val layer = canvasView.layerManager.layers.find { it.id == layerId } ?: continue
 
-                    // Register original source tiles into UndoManager
-                    val origSnapshots = session.originalTiles[layerId] ?: emptyList()
-                    for (snap in origSnapshots) {
-                        canvasView.renderer.undoManager.registerPreModifiedTile(
+                        // Register original source tiles into UndoManager
+                        val origSnapshots = session.originalTiles[layerId] ?: emptyList()
+                        for (snap in origSnapshots) {
+                            canvasView.renderer.undoManager.registerPreModifiedTile(
+                                layerId,
+                                TileCoord(snap.tx, snap.ty),
+                                snap.rawBytes
+                            )
+                        }
+
+                        val affectedCoords = MiltonNative.selectionSessionGetAffectedDestTiles(
                             layerId,
-                            TileCoord(snap.tx, snap.ty),
-                            snap.rawBytes
-                        )
-                    }
-
-                    val affectedCoords = MiltonNative.selectionSessionGetAffectedDestTiles(
-                        layerId,
-                        session.scaleX,
-                        session.scaleY,
-                        session.rotationRad,
-                        session.translationX,
-                        session.translationY,
-                        session.pivotX,
-                        session.pivotY,
-                        session.flipH,
-                        session.flipV
-                    ) ?: IntArray(0)
+                            session.scaleX,
+                            session.scaleY,
+                            session.rotationRad,
+                            session.translationX,
+                            session.translationY,
+                            session.pivotX,
+                            session.pivotY,
+                            session.flipH,
+                            session.flipV
+                        ) ?: IntArray(0)
 
                         for (i in 0 until affectedCoords.size step 2) {
                             val tx = affectedCoords[i]
@@ -436,22 +553,81 @@ class SelectionTransformManager {
                             }
                         }
 
-                    affectedLayers.add(layerId to layer.tileMap)
-                }
+                        affectedLayers.add(layerId to layer.tileMap)
+                    }
 
-                if (affectedLayers.isNotEmpty()) {
-                    canvasView.renderer.undoManager.commitMultiLayerStroke(affectedLayers)
+                    if (affectedLayers.isNotEmpty()) {
+                        canvasView.renderer.undoManager.commitMultiLayerStroke(affectedLayers)
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error committing transform", e)
             } finally {
                 deletePatchTextures(session.layerPatches.values)
-                MiltonNative.selectionSessionEnd()
+                if (!session.isImagePlacement) {
+                    MiltonNative.selectionSessionEnd()
+                }
                 _state.value = SelectionState.Idle
                 canvasView.post { canvasView.requestRedraw() }
             }
         }
         canvasView.requestRedraw()
+    }
+
+    private fun commitImagePlacement(canvasView: MiltonCanvasView, session: TransformSession) {
+        val layerId = session.targetLayerIds.firstOrNull() ?: return
+        val layer = canvasView.layerManager.getLayer(layerId) ?: return
+        val patch = session.layerPatches[layerId] ?: return
+
+        val storageIndex = canvasView.layerManager.layers.indexOf(layer)
+        val activeBefore = session.previousActiveLayerId ?: layerId
+        canvasView.renderer.undoManager.pushAddLayer(
+            layerId = layer.id,
+            name = layer.name,
+            opacity = layer.opacity,
+            isVisible = layer.isVisible,
+            storageIndex = storageIndex,
+            activeLayerIdBefore = activeBefore
+        )
+
+        val destBounds = session.calculateDestBounds()
+        val tileSize = TileCoord.TILE_SIZE.toFloat()
+        val minTx = floor(destBounds.left / tileSize).toInt()
+        val maxTx = floor((destBounds.right - 0.001f) / tileSize).toInt()
+        val minTy = floor(destBounds.top / tileSize).toInt()
+        val maxTy = floor((destBounds.bottom - 0.001f) / tileSize).toInt()
+
+        val candidateTiles = mutableListOf<RasterTile>()
+        for (ty in minTy..maxTy) {
+            for (tx in minTx..maxTx) {
+                val tile = layer.tileMap.getOrCreateTile(tx, ty)
+                tile.ensureResident(layer.tileMap.cacheDir)
+                candidateTiles.add(tile)
+            }
+        }
+
+        if (candidateTiles.isNotEmpty()) {
+            canvasView.renderer.sceneRenderer.patchBlitShader.bakeTransformPatchIntoTiles(
+                session = session,
+                patch = patch,
+                tiles = candidateTiles
+            )
+            for (tile in candidateTiles) {
+                canvasView.renderer.undoManager.registerPreModifiedTile(layer.id, tile.coord, null)
+            }
+            canvasView.renderer.undoManager.commitMultiLayerStroke(listOf(layer.id to layer.tileMap))
+        }
+
+        val visibleBounds = canvasView.renderer.viewport.getVisibleWorldBounds()
+        val thumb = canvasView.renderer.sceneRenderer.captureThumbnail(
+            layer = layer,
+            visibleBounds = visibleBounds,
+            restoreFboId = 0,
+            restoreWidth = canvasView.width.coerceAtLeast(1),
+            restoreHeight = canvasView.height.coerceAtLeast(1)
+        )
+        canvasView.layerManager.updateLayerThumbnail(layer.id, thumb)
+        canvasView.layerManager.notifyThumbnailsChanged()
     }
 
     fun updateTransform(
@@ -485,7 +661,7 @@ class SelectionTransformManager {
             translationY = 0f,
             scaleX = 1f,
             scaleY = 1f,
-            rotationRad = 0f,
+            rotationRad = s.initialRotationRad,
             flipH = false,
             flipV = false
         )

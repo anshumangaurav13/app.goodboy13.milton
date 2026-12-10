@@ -479,15 +479,17 @@ private fun TransformSessionOverlay(
                     )
                 }
 
-                // Enter Liquify Mode
-                IconButton(
-                    onClick = onEnterLiquify,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    LiquifyIcon(
-                        tint = MiltonUiTokens.AccentPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
+                // Enter Liquify Mode (only for lasso selections, not image placement)
+                if (!session.isImagePlacement) {
+                    IconButton(
+                        onClick = onEnterLiquify,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        LiquifyIcon(
+                            tint = MiltonUiTokens.AccentPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
                 // Reset Selection Transform

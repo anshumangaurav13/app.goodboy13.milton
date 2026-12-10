@@ -183,14 +183,7 @@ class PatchBlitShader {
         Log.i(TAG, "PatchBlitShader initialized successfully")
     }
 
-    fun renderTransformPatch(
-        session: TransformSession,
-        patch: LayerPatch,
-        layerOpacity: Float,
-        mvpMatrix: FloatArray
-    ) {
-        if (programId == 0 || patch.glTextureId == 0) return
-
+    private fun uploadTransformQuad(session: TransformSession) {
         val effSx = if (session.flipH) -session.scaleX else session.scaleX
         val effSy = if (session.flipV) -session.scaleY else session.scaleY
         val cosT = kotlin.math.cos(session.rotationRad)
@@ -217,6 +210,21 @@ class PatchBlitShader {
         }
         quadPosBuffer.position(0)
 
+        GLES30.glBindVertexArray(quadVaoId)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadPosVboId)
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, 6 * 2 * 4, quadPosBuffer)
+    }
+
+    fun renderTransformPatch(
+        session: TransformSession,
+        patch: LayerPatch,
+        layerOpacity: Float,
+        mvpMatrix: FloatArray
+    ) {
+        if (programId == 0 || patch.glTextureId == 0) return
+
+        uploadTransformQuad(session)
+
         GLES30.glUseProgram(programId)
         GLES30.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0)
         GLES30.glUniform1i(uTextureLoc, 0)
@@ -225,10 +233,6 @@ class PatchBlitShader {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, patch.glTextureId)
 
-        GLES30.glBindVertexArray(quadVaoId)
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quadPosVboId)
-        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, 6 * 2 * 4, quadPosBuffer)
-
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
 
@@ -236,6 +240,61 @@ class PatchBlitShader {
 
         GLES30.glBindVertexArray(0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    }
+
+    /**
+     * Composites a transformed quad patch onto the provided tile FBOs via hardware GPU rasterization.
+     */
+    fun bakeTransformPatchIntoTiles(
+        session: TransformSession,
+        patch: LayerPatch,
+        tiles: List<RasterTile>
+    ) {
+        if (programId == 0 || patch.glTextureId == 0 || tiles.isEmpty()) return
+
+        val prevFbo = IntArray(1)
+        val prevViewport = IntArray(4)
+        GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, prevFbo, 0)
+        GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, prevViewport, 0)
+
+        uploadTransformQuad(session)
+
+        GLES30.glUseProgram(programId)
+        GLES30.glUniform1i(uTextureLoc, 0)
+        GLES30.glUniform1f(uOpacityLoc, 1.0f)
+
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, patch.glTextureId)
+
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+
+        val tileMvp = FloatArray(16)
+        val tileSize = TileCoord.TILE_SIZE.toFloat()
+
+        for (tile in tiles) {
+            val tx = tile.coord.tx
+            val ty = tile.coord.ty
+
+            Matrix.orthoM(
+                tileMvp, 0,
+                tx * tileSize, (tx + 1) * tileSize,
+                (ty + 1) * tileSize, ty * tileSize,
+                -1f, 1f
+            )
+
+            tile.bindFboDirect()
+            GLES30.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, tileMvp, 0)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+
+            tile.hasContent = true
+            tile.isDirty = true
+        }
+
+        GLES30.glBindVertexArray(0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, prevFbo[0])
+        GLES30.glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3])
     }
 
     fun renderLiquifyMesh(

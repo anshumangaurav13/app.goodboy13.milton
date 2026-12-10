@@ -2,6 +2,7 @@ package app.goodboy13.milton.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -16,6 +17,7 @@ import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.storage.CanvasExportEngine
 import app.goodboy13.milton.core.storage.DocumentMetadata
 import app.goodboy13.milton.core.storage.DocumentStorageManager
+import app.goodboy13.milton.core.storage.ImageImportDecoder
 import app.goodboy13.milton.core.storage.SavedProjectSummary
 import app.goodboy13.milton.ui.state.CanvasUiState
 import app.goodboy13.milton.ui.state.DocumentUiState
@@ -923,6 +925,10 @@ class CanvasViewModel : ViewModel() {
         selectLayer(canvasView.layerManager.activeLayerId, canvasView)
     }
 
+    fun mergeDownLayer(id: Long, canvasView: MiltonCanvasView) {
+        canvasView.mergeDownLayer(id)
+    }
+
     // -------------------------------------------------------------
     // Viewport & Navigation Operations
     // -------------------------------------------------------------
@@ -1139,6 +1145,37 @@ class CanvasViewModel : ViewModel() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     onError(e.message ?: "Unknown error")
+                }
+            }
+        }
+    }
+
+    fun importImageForTracing(
+        canvasView: MiltonCanvasView,
+        context: Context,
+        uri: Uri,
+        onError: (String) -> Unit
+    ) {
+        if (!canvasView.layerManager.canAddLayer()) {
+            onError("Maximum layer limit reached")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val decoded = ImageImportDecoder.decodeUri(context, uri)
+            withContext(Dispatchers.Main) {
+                if (decoded == null) {
+                    onError("Could not read image")
+                    return@withContext
+                }
+                val started = canvasView.selectionManager.startImagePlacement(
+                    canvasView = canvasView,
+                    bitmap = decoded.bitmap,
+                    layerName = decoded.suggestedLayerName
+                )
+                if (!started) {
+                    onError("Maximum layer limit reached")
+                } else {
+                    markUnsavedChanges()
                 }
             }
         }

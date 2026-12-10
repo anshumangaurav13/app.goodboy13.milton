@@ -104,6 +104,7 @@ fun TabletTopLeftBar(
     onExportPng: () -> Unit,
     onExportJpg: () -> Unit,
     onImportMilton: () -> Unit,
+    onImportImage: () -> Unit = {},
     hasReferenceImages: Boolean = false,
     onAddReferenceImage: () -> Unit = {},
     onClearReferenceImages: () -> Unit = {},
@@ -260,6 +261,17 @@ fun TabletTopLeftBar(
                                         color = MiltonUiTokens.DividerSubtle,
                                         thickness = 1.dp,
                                         modifier = Modifier.padding(vertical = 3.dp, horizontal = 8.dp)
+                                    )
+
+                                    CompactMenuItem(
+                                        icon = Icons.Default.Image,
+                                        iconTint = MiltonUiTokens.TextSecondary,
+                                        text = "Import Image",
+                                        onClick = {
+                                            isMenuExpanded = false
+                                            activeSubmenu = LeftBarSubmenu.NONE
+                                            onImportImage()
+                                        }
                                     )
 
                                     CompactMenuItem(

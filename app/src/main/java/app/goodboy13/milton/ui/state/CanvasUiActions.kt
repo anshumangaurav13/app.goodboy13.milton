@@ -68,6 +68,7 @@ data class DocumentActions(
     val onExportPng: () -> Unit = {},
     val onExportJpg: () -> Unit = {},
     val onImportMilton: () -> Unit = {},
+    val onImportImage: () -> Unit = {},
     val onTextInputActiveChanged: (Boolean) -> Unit = {}
 )
 
@@ -78,6 +79,7 @@ data class LayerActions(
     val onSelectLayer: (Long) -> Unit = {},
     val onAddLayer: () -> Unit = {},
     val onDeleteLayer: (Long) -> Unit = {},
+    val onMergeDownLayer: (Long) -> Unit = {},
     val onClearLayer: (Long) -> Unit = {},
     val onRenameLayer: (Long, String) -> Unit = { _, _ -> },
     val onToggleLayerVisibility: (Long, Boolean) -> Unit = { _, _ -> },

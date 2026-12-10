@@ -218,6 +218,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Import image into an editable tracing layer
+                val importImageLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.GetContent()
+                ) { uri ->
+                    if (uri != null) {
+                        viewModel.importImageForTracing(
+                            canvasView = canvasView,
+                            context = this@MainActivity,
+                            uri = uri,
+                            onError = { error ->
+                                Toast.makeText(this@MainActivity, error, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+
                 // Bind canvas engine and events to ViewModel
                 LaunchedEffect(canvasView) {
                     viewModel.bindCanvasEvents(canvasView, storageManager)
@@ -338,6 +354,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onImportMilton = { importMiltonLauncher.launch(arrayOf("*/*")) },
+                        onImportImage = { importImageLauncher.launch("image/*") },
                         onTextInputActiveChanged = { viewModel.setTextInputActive(it) }
                     ),
                     layers = LayerActions(
@@ -349,6 +366,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onDeleteLayer = { id ->
                             viewModel.deleteLayer(id, canvasView)
+                        },
+                        onMergeDownLayer = { id ->
+                            viewModel.mergeDownLayer(id, canvasView)
                         },
                         onClearLayer = { id ->
                             canvasView.clearLayer(id)
