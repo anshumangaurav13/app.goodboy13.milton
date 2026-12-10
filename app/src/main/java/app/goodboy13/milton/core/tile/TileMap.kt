@@ -186,7 +186,6 @@ class TileMap(
             }
         }
         val now = System.nanoTime()
-        tile.lastAccessTime = now
         if (nativePtr != 0L) {
             if (created) {
                 MiltonNative.spatialMapUpdateTileState(
@@ -197,8 +196,14 @@ class TileMap(
                     tile.hasContent,
                     tile.isResident
                 )
+                tile.lastAccessTime = now
+                MiltonNative.spatialMapTouchTile(nativePtr, tx, ty, now)
+            } else if (now - tile.lastAccessTime >= 50_000_000L) {
+                tile.lastAccessTime = now
+                MiltonNative.spatialMapTouchTile(nativePtr, tx, ty, now)
             }
-            MiltonNative.spatialMapTouchTile(nativePtr, tx, ty, now)
+        } else {
+            tile.lastAccessTime = now
         }
         return tile
     }
@@ -224,7 +229,6 @@ class TileMap(
             }
         }
         val now = System.nanoTime()
-        tile.lastAccessTime = now
         if (nativePtr != 0L) {
             if (created) {
                 MiltonNative.spatialMapUpdateTileState(
@@ -235,8 +239,14 @@ class TileMap(
                     tile.hasContent,
                     tile.isResident
                 )
+                tile.lastAccessTime = now
+                MiltonNative.spatialMapTouchTile(nativePtr, tile.coord.tx, tile.coord.ty, now)
+            } else if (now - tile.lastAccessTime >= 50_000_000L) {
+                tile.lastAccessTime = now
+                MiltonNative.spatialMapTouchTile(nativePtr, tile.coord.tx, tile.coord.ty, now)
             }
-            MiltonNative.spatialMapTouchTile(nativePtr, tile.coord.tx, tile.coord.ty, now)
+        } else {
+            tile.lastAccessTime = now
         }
         return tile
     }
@@ -245,9 +255,11 @@ class TileMap(
         val tile = tiles[TileCoord.pack(tx, ty)]
         if (tile != null) {
             val now = System.nanoTime()
-            tile.lastAccessTime = now
-            if (nativePtr != 0L) {
-                MiltonNative.spatialMapTouchTile(nativePtr, tx, ty, now)
+            if (now - tile.lastAccessTime >= 50_000_000L) {
+                tile.lastAccessTime = now
+                if (nativePtr != 0L) {
+                    MiltonNative.spatialMapTouchTile(nativePtr, tx, ty, now)
+                }
             }
         }
         return tile
@@ -257,9 +269,11 @@ class TileMap(
         val tile = tiles[packed]
         if (tile != null) {
             val now = System.nanoTime()
-            tile.lastAccessTime = now
-            if (nativePtr != 0L) {
-                MiltonNative.spatialMapTouchTile(nativePtr, tile.coord.tx, tile.coord.ty, now)
+            if (now - tile.lastAccessTime >= 50_000_000L) {
+                tile.lastAccessTime = now
+                if (nativePtr != 0L) {
+                    MiltonNative.spatialMapTouchTile(nativePtr, tile.coord.tx, tile.coord.ty, now)
+                }
             }
         }
         return tile

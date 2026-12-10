@@ -672,6 +672,7 @@ class MiltonCanvasView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        gestureDetector.release()
         frontBufferedRenderer?.release(true) {
             renderer.cleanup()
         }

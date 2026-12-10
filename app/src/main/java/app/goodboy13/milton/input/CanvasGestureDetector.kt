@@ -146,6 +146,14 @@ class CanvasGestureDetector(
         }
     }
 
+    fun release() {
+        choreographer.removeFrameCallback(flingCallback)
+        flingCallback.reset()
+        velocityTracker?.recycle()
+        velocityTracker = null
+        state = CanvasGestureState.Idle
+    }
+
     fun startFling(vx: Float, vy: Float) {
         val speed = hypot(vx.toDouble(), vy.toDouble()).toFloat()
         if (speed < 400f) {

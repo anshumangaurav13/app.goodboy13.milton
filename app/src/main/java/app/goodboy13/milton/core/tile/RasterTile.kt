@@ -320,6 +320,7 @@ class RasterTile(
             residenceState = TileResidenceState.VirtualEmpty
         } finally {
             releaseGlInternal()
+            onStateChanged?.invoke(this)
         }
     }
 

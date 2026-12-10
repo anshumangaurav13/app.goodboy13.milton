@@ -32,6 +32,17 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
     val isStrokeActive: Boolean get() = strokeState is StrokeLifecycleState.InProgress
     private val localCompatRing = NativeDabRingBuffer(capacity = 8192)
 
+    // Pre-allocated curve transfer buffers to avoid 9 FloatArray allocations per stroke start
+    private val bufSizeCurve = FloatArray(6)
+    private val bufSizeVelCurve = FloatArray(6)
+    private val bufOpacityCurve = FloatArray(6)
+    private val bufOpacityVelCurve = FloatArray(6)
+    private val bufHardnessCurve = FloatArray(6)
+    private val bufHardnessVelCurve = FloatArray(6)
+    private val bufFlowCurve = FloatArray(6)
+    private val bufFlowVelCurve = FloatArray(6)
+    private val bufTiltCurve = FloatArray(6)
+
     init {
         check(MiltonNative.isLoaded) { "MiltonNative core library must be loaded for BrushEngine" }
         nativeEnginePtr = MiltonNative.createBrushEngine(
@@ -47,21 +58,28 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
             properties.brushMode,
             properties.stabilizer,
             viewportZoom,
-            properties.sizeBezierConfig.toFloatArray(),
-            properties.sizeVelocityBezierConfig.toFloatArray(),
-            properties.opacityBezierConfig.toFloatArray(),
-            properties.opacityVelocityBezierConfig.toFloatArray(),
-            properties.hardnessBezierConfig.toFloatArray(),
-            properties.hardnessVelocityBezierConfig.toFloatArray(),
-            properties.flowBezierConfig.toFloatArray(),
-            properties.flowVelocityBezierConfig.toFloatArray(),
-            properties.tiltBezierConfig.toFloatArray()
+            properties.sizeBezierConfig.fillInto(bufSizeCurve),
+            properties.sizeVelocityBezierConfig.fillInto(bufSizeVelCurve),
+            properties.opacityBezierConfig.fillInto(bufOpacityCurve),
+            properties.opacityVelocityBezierConfig.fillInto(bufOpacityVelCurve),
+            properties.hardnessBezierConfig.fillInto(bufHardnessCurve),
+            properties.hardnessVelocityBezierConfig.fillInto(bufHardnessVelCurve),
+            properties.flowBezierConfig.fillInto(bufFlowCurve),
+            properties.flowVelocityBezierConfig.fillInto(bufFlowVelCurve),
+            properties.tiltBezierConfig.fillInto(bufTiltCurve)
         )
         check(nativeEnginePtr != 0L) { "Failed to create native BrushEngine instance" }
     }
 
-    private fun BezierControlPoints.toFloatArray(): FloatArray =
-        floatArrayOf(cp1x, cp1y, cp2x, cp2y, minPercent, maxPercent)
+    private fun BezierControlPoints.fillInto(out: FloatArray): FloatArray {
+        out[0] = cp1x
+        out[1] = cp1y
+        out[2] = cp2x
+        out[3] = cp2y
+        out[4] = minPercent
+        out[5] = maxPercent
+        return out
+    }
 
     fun syncNativeProperties() {
         if (nativeEnginePtr != 0L) {
@@ -79,15 +97,15 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
                 properties.brushMode,
                 properties.stabilizer,
                 viewportZoom,
-                properties.sizeBezierConfig.toFloatArray(),
-                properties.sizeVelocityBezierConfig.toFloatArray(),
-                properties.opacityBezierConfig.toFloatArray(),
-                properties.opacityVelocityBezierConfig.toFloatArray(),
-                properties.hardnessBezierConfig.toFloatArray(),
-                properties.hardnessVelocityBezierConfig.toFloatArray(),
-                properties.flowBezierConfig.toFloatArray(),
-                properties.flowVelocityBezierConfig.toFloatArray(),
-                properties.tiltBezierConfig.toFloatArray()
+                properties.sizeBezierConfig.fillInto(bufSizeCurve),
+                properties.sizeVelocityBezierConfig.fillInto(bufSizeVelCurve),
+                properties.opacityBezierConfig.fillInto(bufOpacityCurve),
+                properties.opacityVelocityBezierConfig.fillInto(bufOpacityVelCurve),
+                properties.hardnessBezierConfig.fillInto(bufHardnessCurve),
+                properties.hardnessVelocityBezierConfig.fillInto(bufHardnessVelCurve),
+                properties.flowBezierConfig.fillInto(bufFlowCurve),
+                properties.flowVelocityBezierConfig.fillInto(bufFlowVelCurve),
+                properties.tiltBezierConfig.fillInto(bufTiltCurve)
             )
         }
     }
