@@ -153,26 +153,6 @@ impl Default for BrushProperties {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct TrailSample {
-    x: f32,
-    y: f32,
-    raw_p: f32,
-    tilt: f32,
-    vel_norm: f32,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct TipState {
-    size_p: f32,
-    alpha: f32,
-    hardness: f32,
-    flow: f32,
-    raw_p: f32,
-    tilt: f32,
-    tilt_scale: f32,
-}
-
 pub struct BrushEngine {
     pub properties: BrushProperties,
     pub viewport_zoom: f32,
@@ -180,10 +160,6 @@ pub struct BrushEngine {
     last_y: f32,
     raw_last_x: f32,
     raw_last_y: f32,
-    micro_x: f32,
-    micro_y: f32,
-    raw_last_raw_p: f32,
-    raw_last_tilt: f32,
     last_event_time_millis: i64,
     last_size_p: f32,
     last_alpha: f32,
@@ -202,8 +178,6 @@ pub struct BrushEngine {
     tan_x: f32,
     tan_y: f32,
     has_prev_tangent: bool,
-    raw_trail: Vec<TrailSample>,
-    trail_cursor: usize,
 }
 
 impl BrushEngine {
@@ -215,10 +189,6 @@ impl BrushEngine {
             last_y: 0.0,
             raw_last_x: 0.0,
             raw_last_y: 0.0,
-            micro_x: 0.0,
-            micro_y: 0.0,
-            raw_last_raw_p: 0.5,
-            raw_last_tilt: 0.0,
             last_event_time_millis: -1,
             last_size_p: 0.5,
             last_alpha: 1.0,
@@ -237,8 +207,6 @@ impl BrushEngine {
             tan_x: 0.0,
             tan_y: 0.0,
             has_prev_tangent: false,
-            raw_trail: Vec::with_capacity(64),
-            trail_cursor: 0,
         }
     }
 
@@ -333,8 +301,6 @@ impl BrushEngine {
         self.last_y = world_y;
         self.raw_last_x = world_x;
         self.raw_last_y = world_y;
-        self.micro_x = world_x;
-        self.micro_y = world_y;
         self.last_event_time_millis = event_time_millis;
         self.tan_x = 0.0;
         self.tan_y = 0.0;
@@ -344,7 +310,6 @@ impl BrushEngine {
         let clamped_p = if pressure <= 0.001 { 0.05 } else { pressure.clamp(0.01, 1.0) };
         let (eff_size, eff_alpha, eff_hardness, eff_flow) = self.evaluate_dynamics(clamped_p, 0.0);
         self.last_raw_p = clamped_p;
-        self.raw_last_raw_p = clamped_p;
         self.last_size_p = eff_size;
         self.last_alpha = eff_alpha;
         self.last_hardness = eff_hardness;
@@ -356,18 +321,7 @@ impl BrushEngine {
 
         let clamped_tilt = tilt.clamp(0.0, 1.0);
         self.last_tilt = clamped_tilt;
-        self.raw_last_tilt = clamped_tilt;
         self.last_tilt_scale = self.compute_tilt_scale(clamped_tilt);
-
-        self.raw_trail.clear();
-        self.raw_trail.push(TrailSample {
-            x: world_x,
-            y: world_y,
-            raw_p: clamped_p,
-            tilt: clamped_tilt,
-            vel_norm: 0.0,
-        });
-        self.trail_cursor = 0;
 
         let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
 
@@ -502,74 +456,24 @@ impl BrushEngine {
         self.raw_vel_x = self.raw_vel_x + (inst_vx - self.raw_vel_x) * rv_w;
         self.raw_vel_y = self.raw_vel_y + (inst_vy - self.raw_vel_y) * rv_w;
 
-        let raw_sample_p = if pressure <= 0.001 { self.raw_last_raw_p } else { pressure.clamp(0.01, 1.0) };
-        let raw_sample_tilt = tilt.clamp(0.0, 1.0);
-        self.raw_last_raw_p = raw_sample_p;
-        self.raw_last_tilt = raw_sample_tilt;
-
-        // Micro-denoised trajectory sample for faithful curved liftoff
-        if self.properties.stabilizer > 0.001 {
-            let stab = self.properties.stabilizer.clamp(0.001, 1.0);
-            let tau_micro = (stab as f64) * 0.009;
-            let micro_w = if tau_micro > 1e-4 {
-                (1.0 - (-dt_seconds / tau_micro).exp()).clamp(0.35, 1.0) as f32
-            } else {
-                1.0
-            };
-            self.micro_x += (world_x - self.micro_x) * micro_w;
-            self.micro_y += (world_y - self.micro_y) * micro_w;
-
-            let min_sample_step = (1.5 / zoom as f32).clamp(0.8, 3.0);
-            let should_push = match self.raw_trail.last() {
-                Some(prev) => (self.micro_x - prev.x).hypot(self.micro_y - prev.y) >= min_sample_step,
-                None => true,
-            };
-            if should_push {
-                self.raw_trail.push(TrailSample {
-                    x: self.micro_x,
-                    y: self.micro_y,
-                    raw_p: raw_sample_p,
-                    tilt: raw_sample_tilt,
-                    vel_norm: current_v_norm,
-                });
-                if self.raw_trail.len() > 256 {
-                    let drop = self.raw_trail.len() - 192;
-                    self.raw_trail.drain(0..drop);
-                    self.trail_cursor = self.trail_cursor.saturating_sub(drop);
-                }
-            }
-        } else {
-            self.micro_x = world_x;
-            self.micro_y = world_y;
-        }
-
         self.raw_last_x = world_x;
         self.raw_last_y = world_y;
 
         let raw_p = target_raw_p;
-        let prev_state = TipState {
-            size_p: self.last_size_p,
-            alpha: self.last_alpha,
-            hardness: self.last_hardness,
-            flow: self.last_flow,
-            raw_p: self.last_raw_p,
-            tilt: self.last_tilt,
-            tilt_scale: self.last_tilt_scale,
-        };
+        let prev_raw_p = self.last_raw_p;
+        let prev_size_p = self.last_size_p;
+        let prev_alpha = self.last_alpha;
+        let prev_hardness = self.last_hardness;
+        let prev_flow = self.last_flow;
 
         let (current_size_p, current_alpha, current_hardness, current_flow) =
             self.evaluate_dynamics(raw_p, current_v_norm);
-
-        let clamped_tilt = target_tilt;
-        let current_tilt_scale = self.compute_tilt_scale(clamped_tilt);
 
         self.last_raw_p = raw_p;
         self.last_size_p = current_size_p;
         self.last_alpha = current_alpha;
         self.last_hardness = current_hardness;
         self.last_flow = current_flow;
-        self.last_tilt = clamped_tilt;
-        self.last_tilt_scale = current_tilt_scale;
 
         let p1_x = self.last_x;
         let p1_y = self.last_y;
@@ -583,18 +487,14 @@ impl BrushEngine {
             return 0;
         }
 
-        let end_state = TipState {
-            size_p: current_size_p,
-            alpha: current_alpha,
-            hardness: current_hardness,
-            flow: current_flow,
-            raw_p,
-            tilt: clamped_tilt,
-            tilt_scale: current_tilt_scale,
-        };
+        let clamped_tilt = target_tilt;
+        let current_tilt_scale = self.compute_tilt_scale(clamped_tilt);
+        let prev_tilt_scale = self.last_tilt_scale;
+        self.last_tilt = clamped_tilt;
+        self.last_tilt_scale = current_tilt_scale;
 
-        let is_cubic = self.properties.stabilizer > 0.001;
-        let (t1_x, t1_y, t2_x, t2_y) = if is_cubic {
+        // Spline vs Linear setup
+        let (a_x, a_y, b_x, b_y, c_x, c_y, d_x, d_y, seg_dist) = if self.properties.stabilizer > 0.001 {
             let (mut t1_x, mut t1_y) = if self.has_prev_tangent {
                 (self.tan_x, self.tan_y)
             } else {
@@ -602,6 +502,7 @@ impl BrushEngine {
             };
             let (mut t2_x, mut t2_y) = (dx, dy);
 
+            // Monotone tangent tension clamping to prevent overshoot
             let max_tan = 1.25 * chord_dist;
             let t1_len = t1_x.hypot(t1_y);
             if t1_len > max_tan && t1_len > 1e-4 {
@@ -619,106 +520,28 @@ impl BrushEngine {
             self.tan_x = t2_x;
             self.tan_y = t2_y;
             self.has_prev_tangent = true;
-            (t1_x, t1_y, t2_x, t2_y)
-        } else {
-            self.has_prev_tangent = false;
-            (dx, dy, dx, dy)
-        };
 
-        let dabs_written = self.emit_hermite_segment(
-            p1_x,
-            p1_y,
-            p2_x,
-            p2_y,
-            t1_x,
-            t1_y,
-            t2_x,
-            t2_y,
-            is_cubic,
-            &prev_state,
-            &end_state,
-            base_slice,
-            head_index,
-            capacity,
-        );
-
-        self.last_x = target_x;
-        self.last_y = target_y;
-
-        if self.properties.stabilizer > 0.001 {
-            // Advance chronological cursor along raw_trail to stay aligned with stabilized tail
-            while self.trail_cursor + 1 < self.raw_trail.len() {
-                let a = self.raw_trail[self.trail_cursor];
-                let b = self.raw_trail[self.trail_cursor + 1];
-                let vx = b.x - a.x;
-                let vy = b.y - a.y;
-                let len_sq = vx * vx + vy * vy;
-                if len_sq < 1e-6 {
-                    self.trail_cursor += 1;
-                    continue;
-                }
-                let proj = ((self.last_x - a.x) * vx + (self.last_y - a.y) * vy) / len_sq;
-                if proj >= 0.5 {
-                    self.trail_cursor += 1;
-                } else {
-                    break;
-                }
-            }
-        }
-
-        dabs_written
-    }
-
-    fn emit_hermite_segment(
-        &mut self,
-        p1_x: f32,
-        p1_y: f32,
-        p2_x: f32,
-        p2_y: f32,
-        t1_x: f32,
-        t1_y: f32,
-        t2_x: f32,
-        t2_y: f32,
-        is_cubic: bool,
-        start_state: &TipState,
-        end_state: &TipState,
-        base_slice: &mut [f32],
-        head_index: u64,
-        capacity: usize,
-    ) -> usize {
-        let dx = p2_x - p1_x;
-        let dy = p2_y - p1_y;
-        let chord_dist = dx.hypot(dy);
-        if chord_dist < 0.001 || capacity == 0 {
-            return 0;
-        }
-
-        let (a_x, a_y, b_x, b_y, c_x, c_y, d_x, d_y, seg_dist) = if is_cubic {
             let ax = 2.0 * p1_x - 2.0 * p2_x + t1_x + t2_x;
             let ay = 2.0 * p1_y - 2.0 * p2_y + t1_y + t2_y;
             let bx = -3.0 * p1_x + 3.0 * p2_x - 2.0 * t1_x - t2_x;
             let by = -3.0 * p1_y + 3.0 * p2_y - 2.0 * t1_y - t2_y;
             let cx = t1_x;
             let cy = t1_y;
+            let dx_c = p1_x;
+            let dy_c = p1_y;
 
-            let q1_x = ((ax * 0.25 + bx) * 0.25 + cx) * 0.25 + p1_x;
-            let q1_y = ((ay * 0.25 + by) * 0.25 + cy) * 0.25 + p1_y;
-            let mid_x = ((ax * 0.5 + bx) * 0.5 + cx) * 0.5 + p1_x;
-            let mid_y = ((ay * 0.5 + by) * 0.5 + cy) * 0.5 + p1_y;
-            let q3_x = ((ax * 0.75 + bx) * 0.75 + cx) * 0.75 + p1_x;
-            let q3_y = ((ay * 0.75 + by) * 0.75 + cy) * 0.75 + p1_y;
-            let arc_len = (q1_x - p1_x).hypot(q1_y - p1_y)
-                + (mid_x - q1_x).hypot(mid_y - q1_y)
-                + (q3_x - mid_x).hypot(q3_y - mid_y)
-                + (p2_x - q3_x).hypot(p2_y - q3_y);
+            let mid_x = ((ax * 0.5 + bx) * 0.5 + cx) * 0.5 + dx_c;
+            let mid_y = ((ay * 0.5 + by) * 0.5 + cy) * 0.5 + dy_c;
+            let arc_len = (mid_x - p1_x).hypot(mid_y - p1_y) + (p2_x - mid_x).hypot(p2_y - mid_y);
 
-            (ax, ay, bx, by, cx, cy, p1_x, p1_y, chord_dist.max(arc_len))
+            (ax, ay, bx, by, cx, cy, dx_c, dy_c, chord_dist.max(arc_len))
         } else {
+            self.has_prev_tangent = false;
             (0.0, 0.0, 0.0, 0.0, dx, dy, p1_x, p1_y, chord_dist)
         };
 
-        let avg_size_p = (start_state.size_p + end_state.size_p) * 0.5;
-        let avg_tilt_scale = (start_state.tilt_scale + end_state.tilt_scale) * 0.5;
+        let avg_size_p = (prev_size_p + current_size_p) * 0.5;
+        let avg_tilt_scale = (prev_tilt_scale + current_tilt_scale) * 0.5;
         let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * avg_size_p * avg_tilt_scale);
         let step_size = 0.8_f32.max(radius * self.properties.spacing * 2.0);
 
@@ -732,13 +555,12 @@ impl BrushEngine {
             let u = (d / seg_dist).clamp(0.0, 1.0);
             let ix = ((a_x * u + b_x) * u + c_x) * u + d_x;
             let iy = ((a_y * u + b_y) * u + c_y) * u + d_y;
-            let ip_size = start_state.size_p + (end_state.size_p - start_state.size_p) * u;
-            let dab_alpha = start_state.alpha + (end_state.alpha - start_state.alpha) * u;
-            let ip_hardness = start_state.hardness + (end_state.hardness - start_state.hardness) * u;
-            let ip_flow = start_state.flow + (end_state.flow - start_state.flow) * u;
-            let ip_raw_p = start_state.raw_p + (end_state.raw_p - start_state.raw_p) * u;
-            let ip_tilt = start_state.tilt + (end_state.tilt - start_state.tilt) * u;
-            let ip_tilt_scale = start_state.tilt_scale + (end_state.tilt_scale - start_state.tilt_scale) * u;
+            let ip_size = prev_size_p + (current_size_p - prev_size_p) * u;
+            let dab_alpha = prev_alpha + (current_alpha - prev_alpha) * u;
+            let ip_hardness = prev_hardness + (current_hardness - prev_hardness) * u;
+            let ip_flow = prev_flow + (current_flow - prev_flow) * u;
+            let ip_raw_p = prev_raw_p + (raw_p - prev_raw_p) * u;
+            let ip_tilt_scale = prev_tilt_scale + (current_tilt_scale - prev_tilt_scale) * u;
             let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * ip_size * ip_tilt_scale);
 
             if self.properties.brush_mode == 2 && ir >= 3.0 && seg_dist > 0.001 {
@@ -770,7 +592,7 @@ impl BrushEngine {
                         ip_hardness,
                         self.properties.brush_mode,
                         ip_raw_p,
-                        ip_tilt,
+                        clamped_tilt,
                         self.properties.is_eraser,
                         ip_flow,
                         dab_arc,
@@ -783,18 +605,20 @@ impl BrushEngine {
                     let slot1 = (head_index as usize + dabs_written) % capacity;
                     let off1 = slot1 * STRIDE_FLOATS;
                     if off1 + STRIDE_FLOATS <= base_slice.len() {
+                        let lx = ix + norm_x * bristle_spread;
+                        let ly = iy + norm_y * bristle_spread;
                         Self::push_dab_to_slice(
                             base_slice,
                             off1,
-                            ix + norm_x * bristle_spread,
-                            iy + norm_y * bristle_spread,
+                            lx,
+                            ly,
                             filament_r,
                             fil_alpha,
                             self.properties.color_rgb,
                             ip_hardness,
                             self.properties.brush_mode,
                             ip_raw_p,
-                            ip_tilt,
+                            clamped_tilt,
                             self.properties.is_eraser,
                             ip_flow,
                             dab_arc,
@@ -808,18 +632,20 @@ impl BrushEngine {
                     let slot2 = (head_index as usize + dabs_written) % capacity;
                     let off2 = slot2 * STRIDE_FLOATS;
                     if off2 + STRIDE_FLOATS <= base_slice.len() {
+                        let rx = ix - norm_x * bristle_spread;
+                        let ry = iy - norm_y * bristle_spread;
                         Self::push_dab_to_slice(
                             base_slice,
                             off2,
-                            ix - norm_x * bristle_spread,
-                            iy - norm_y * bristle_spread,
+                            rx,
+                            ry,
                             filament_r,
                             fil_alpha,
                             self.properties.color_rgb,
                             ip_hardness,
                             self.properties.brush_mode,
                             ip_raw_p,
-                            ip_tilt,
+                            clamped_tilt,
                             self.properties.is_eraser,
                             ip_flow,
                             dab_arc,
@@ -844,7 +670,7 @@ impl BrushEngine {
                         ip_hardness,
                         self.properties.brush_mode,
                         ip_raw_p,
-                        ip_tilt,
+                        clamped_tilt,
                         self.properties.is_eraser,
                         ip_flow,
                         dab_arc,
@@ -864,6 +690,9 @@ impl BrushEngine {
             self.distance_from_last_dab += seg_dist;
         }
         self.total_arc_length = arc_base + seg_dist;
+
+        self.last_x = target_x;
+        self.last_y = target_y;
 
         dabs_written
     }
@@ -900,203 +729,84 @@ impl BrushEngine {
 
         let mut dabs_written = 0;
         if self.properties.stabilizer > 0.001 {
-            let direct_chord = (self.raw_last_x - self.last_x).hypot(self.raw_last_y - self.last_y);
-            if direct_chord >= 0.8 || self.trail_cursor + 1 < self.raw_trail.len() {
-                // Build curved waypoint path from stabilized tail through recorded micro-trajectory
-                let mut waypoints: Vec<TrailSample> = Vec::with_capacity(16);
-                let start_tip = TrailSample {
-                    x: self.last_x,
-                    y: self.last_y,
-                    raw_p: self.last_raw_p,
-                    tilt: self.last_tilt,
-                    vel_norm: self.last_velocity_norm,
-                };
-                waypoints.push(start_tip);
+            let p1_x = self.last_x;
+            let p1_y = self.last_y;
+            let p2_x = self.raw_last_x;
+            let p2_y = self.raw_last_y;
+            let dx = p2_x - p1_x;
+            let dy = p2_y - p1_y;
+            let chord_len = dx.hypot(dy);
 
-                let start_idx = (self.trail_cursor + 1).min(self.raw_trail.len());
-                let mut remaining_arc = 0.0f32;
-                let mut prev_x = self.last_x;
-                let mut prev_y = self.last_y;
-                for s in &self.raw_trail[start_idx..] {
-                    remaining_arc += (s.x - prev_x).hypot(s.y - prev_y);
-                    prev_x = s.x;
-                    prev_y = s.y;
+            if chord_len >= 0.8 {
+                let mut t1_x = if self.has_prev_tangent { self.tan_x } else { dx };
+                let mut t1_y = if self.has_prev_tangent { self.tan_y } else { dy };
+                let mut t2_x = dx;
+                let mut t2_y = dy;
+
+                let max_tan = 1.25 * chord_len;
+                let t1_len = t1_x.hypot(t1_y);
+                if t1_len > max_tan && t1_len > 1e-4 {
+                    let s = max_tan / t1_len;
+                    t1_x *= s;
+                    t1_y *= s;
                 }
-                remaining_arc += (self.raw_last_x - prev_x).hypot(self.raw_last_y - prev_y);
-
-                let min_wp_step = (remaining_arc / 8.0).clamp(4.0, 20.0);
-                let mut last_kept_x = self.last_x;
-                let mut last_kept_y = self.last_y;
-
-                // Skip early trail samples that are almost behind the stabilized tip direction
-                let final_dir_x = self.raw_last_x - self.last_x;
-                let final_dir_y = self.raw_last_y - self.last_y;
-                for s in &self.raw_trail[start_idx..] {
-                    let dist_from_kept = (s.x - last_kept_x).hypot(s.y - last_kept_y);
-                    let dist_to_end = (self.raw_last_x - s.x).hypot(self.raw_last_y - s.y);
-                    if dist_from_kept >= min_wp_step && dist_to_end >= min_wp_step * 0.5 {
-                        // Guard against tiny initial backward step relative to cursor advance
-                        if waypoints.len() == 1 && direct_chord > 1.0 {
-                            let sx = s.x - self.last_x;
-                            let sy = s.y - self.last_y;
-                            if self.has_prev_tangent {
-                                if sx * self.tan_x + sy * self.tan_y < 0.0 && sx * final_dir_x + sy * final_dir_y < 0.0 {
-                                    continue;
-                                }
-                            }
-                        }
-                        waypoints.push(*s);
-                        last_kept_x = s.x;
-                        last_kept_y = s.y;
-                    }
+                let t2_len = t2_x.hypot(t2_y);
+                if t2_len > max_tan && t2_len > 1e-4 {
+                    let s = max_tan / t2_len;
+                    t2_x *= s;
+                    t2_y *= s;
                 }
 
-                let tail_gap = (self.raw_last_x - last_kept_x).hypot(self.raw_last_y - last_kept_y);
-                if tail_gap >= 0.8 {
-                    waypoints.push(TrailSample {
-                        x: self.raw_last_x,
-                        y: self.raw_last_y,
-                        raw_p: self.raw_last_raw_p,
-                        tilt: self.raw_last_tilt,
-                        vel_norm: self.last_velocity_norm,
-                    });
-                } else if waypoints.len() >= 2 {
-                    if let Some(last) = waypoints.last_mut() {
-                        last.x = self.raw_last_x;
-                        last.y = self.raw_last_y;
-                        last.raw_p = self.raw_last_raw_p;
-                        last.tilt = self.raw_last_tilt;
-                    }
-                }
+                let ax = 2.0 * p1_x - 2.0 * p2_x + t1_x + t2_x;
+                let ay = 2.0 * p1_y - 2.0 * p2_y + t1_y + t2_y;
+                let bx = -3.0 * p1_x + 3.0 * p2_x - 2.0 * t1_x - t2_x;
+                let by = -3.0 * p1_y + 3.0 * p2_y - 2.0 * t1_y - t2_y;
+                let cx = t1_x;
+                let cy = t1_y;
+                let dx_c = p1_x;
+                let dy_c = p1_y;
 
-                // Light Laplacian smoothing on interior waypoints to strip residual raw tremor
-                if waypoints.len() >= 3 {
-                    let orig = waypoints.clone();
-                    for i in 1..(waypoints.len() - 1) {
-                        waypoints[i].x = 0.2 * orig[i - 1].x + 0.6 * orig[i].x + 0.2 * orig[i + 1].x;
-                        waypoints[i].y = 0.2 * orig[i - 1].y + 0.6 * orig[i].y + 0.2 * orig[i + 1].y;
-                    }
-                }
+                let mid_x = ((ax * 0.5 + bx) * 0.5 + cx) * 0.5 + dx_c;
+                let mid_y = ((ay * 0.5 + by) * 0.5 + cy) * 0.5 + dy_c;
+                let arc_len = (mid_x - p1_x).hypot(mid_y - p1_y) + (p2_x - mid_x).hypot(p2_y - mid_y);
+                let seg_len = chord_len.max(arc_len);
 
-                if waypoints.len() >= 2 {
-                    let mut unit_tangents: Vec<(f32, f32)> = Vec::with_capacity(waypoints.len());
-                    let m = waypoints.len() - 1;
+                let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
+                let step_size = 0.8_f32.max(radius * self.properties.spacing * 2.0);
+                let mut d = step_size - self.distance_from_last_dab;
+                let arc_base = self.total_arc_length;
 
-                    for i in 0..=m {
-                        if i == 0 {
-                            let seg_dx = waypoints[1].x - waypoints[0].x;
-                            let seg_dy = waypoints[1].y - waypoints[0].y;
-                            let seg_l = seg_dx.hypot(seg_dy).max(1e-4);
-                            let tan_l = self.tan_x.hypot(self.tan_y);
-                            if self.has_prev_tangent && tan_l > 1e-4 {
-                                let (mut ux, mut uy) = (self.tan_x / tan_l, self.tan_y / tan_l);
-                                let (sx, sy) = (seg_dx / seg_l, seg_dy / seg_l);
-                                // Prevent backwards S-loop if stylus reversed > 90 degrees
-                                if ux * sx + uy * sy < 0.0 {
-                                    ux = ux * 0.25 + sx * 0.75;
-                                    uy = uy * 0.25 + sy * 0.75;
-                                    let nl = ux.hypot(uy).max(1e-4);
-                                    ux /= nl;
-                                    uy /= nl;
-                                }
-                                unit_tangents.push((ux, uy));
-                            } else {
-                                unit_tangents.push((seg_dx / seg_l, seg_dy / seg_l));
-                            }
-                        } else if i == m {
-                            let seg_dx = waypoints[m].x - waypoints[m - 1].x;
-                            let seg_dy = waypoints[m].y - waypoints[m - 1].y;
-                            let seg_l = seg_dx.hypot(seg_dy).max(1e-4);
-                            let (sx, sy) = (seg_dx / seg_l, seg_dy / seg_l);
-                            let rv_len = self.raw_vel_x.hypot(self.raw_vel_y);
-                            if rv_len > 25.0 {
-                                let (vx, vy) = (self.raw_vel_x / rv_len, self.raw_vel_y / rv_len);
-                                if vx * sx + vy * sy > 0.0 {
-                                    let bx = sx * 0.65 + vx * 0.35;
-                                    let by = sy * 0.65 + vy * 0.35;
-                                    let bl = bx.hypot(by).max(1e-4);
-                                    unit_tangents.push((bx / bl, by / bl));
-                                } else {
-                                    unit_tangents.push((sx, sy));
-                                }
-                            } else {
-                                unit_tangents.push((sx, sy));
-                            }
-                        } else {
-                            let d1x = waypoints[i].x - waypoints[i - 1].x;
-                            let d1y = waypoints[i].y - waypoints[i - 1].y;
-                            let l1 = d1x.hypot(d1y).max(1e-4);
-                            let d2x = waypoints[i + 1].x - waypoints[i].x;
-                            let d2y = waypoints[i + 1].y - waypoints[i].y;
-                            let l2 = d2x.hypot(d2y).max(1e-4);
-                            let bx = d1x / l1 + d2x / l2;
-                            let by = d1y / l1 + d2y / l2;
-                            let bl = bx.hypot(by);
-                            if bl > 1e-4 {
-                                unit_tangents.push((bx / bl, by / bl));
-                            } else {
-                                unit_tangents.push((d2x / l2, d2y / l2));
-                            }
-                        }
-                    }
+                while d <= seg_len && dabs_written < capacity {
+                    let dab_arc = arc_base + d;
+                    let u = (d / seg_len).clamp(0.0, 1.0);
+                    let ix = ((ax * u + bx) * u + cx) * u + dx_c;
+                    let iy = ((ay * u + by) * u + cy) * u + dy_c;
+                    let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
 
-                    let mut cur_state = TipState {
-                        size_p: self.last_size_p,
-                        alpha: self.last_alpha,
-                        hardness: self.last_hardness,
-                        flow: self.last_flow,
-                        raw_p: self.last_raw_p,
-                        tilt: self.last_tilt,
-                        tilt_scale: self.last_tilt_scale,
-                    };
-
-                    for i in 0..m {
-                        if dabs_written >= capacity {
-                            break;
-                        }
-                        let a = waypoints[i];
-                        let b = waypoints[i + 1];
-                        let seg_chord = (b.x - a.x).hypot(b.y - a.y);
-                        if seg_chord < 0.25 {
-                            continue;
-                        }
-
-                        // Scale unit entry/exit tangents proportionally to each chord length
-                        let scale = 0.85 * seg_chord;
-                        let (t1_x, t1_y) = (unit_tangents[i].0 * scale, unit_tangents[i].1 * scale);
-                        let (t2_x, t2_y) = (unit_tangents[i + 1].0 * scale, unit_tangents[i + 1].1 * scale);
-
-                        let (next_size_p, next_alpha, next_hardness, next_flow) =
-                            self.evaluate_dynamics(b.raw_p, b.vel_norm);
-                        let next_state = TipState {
-                            size_p: next_size_p,
-                            alpha: next_alpha,
-                            hardness: next_hardness,
-                            flow: next_flow,
-                            raw_p: b.raw_p,
-                            tilt: b.tilt,
-                            tilt_scale: self.compute_tilt_scale(b.tilt),
-                        };
-
-                        let emitted = self.emit_hermite_segment(
-                            a.x,
-                            a.y,
-                            b.x,
-                            b.y,
-                            t1_x,
-                            t1_y,
-                            t2_x,
-                            t2_y,
-                            true,
-                            &cur_state,
-                            &next_state,
+                    let slot = (head_index as usize + dabs_written) % capacity;
+                    let offset = slot * STRIDE_FLOATS;
+                    if offset + STRIDE_FLOATS <= base_slice.len() {
+                        Self::push_dab_to_slice(
                             base_slice,
-                            head_index + dabs_written as u64,
-                            capacity - dabs_written,
+                            offset,
+                            ix,
+                            iy,
+                            ir,
+                            self.last_alpha,
+                            self.properties.color_rgb,
+                            self.last_hardness,
+                            self.properties.brush_mode,
+                            self.last_raw_p,
+                            self.last_tilt,
+                            self.properties.is_eraser,
+                            self.last_flow,
+                            dab_arc,
                         );
-                        dabs_written += emitted;
-                        cur_state = next_state;
+                        dabs_written += 1;
+                    } else {
+                        break;
                     }
+                    d += step_size;
                 }
             }
         }
@@ -1108,8 +818,6 @@ impl BrushEngine {
         self.last_event_time_millis = 0;
         self.has_prev_tangent = false;
         self.last_velocity_norm = 0.0;
-        self.raw_trail.clear();
-        self.trail_cursor = 0;
         dabs_written
     }
 
@@ -1483,67 +1191,5 @@ mod tests {
         assert_eq!(c_high, 1);
         assert!((out[5] - 0.80).abs() < 0.03, "Expected high pressure hardness ~0.80, got {}", out[5]);
         assert!((out[10] - 0.40).abs() < 0.03, "Expected high pressure flow ~0.40 (0.5 * 0.80), got {}", out[10]);
-    }
-
-    #[test]
-    fn test_stabilizer_liftoff_follows_curved_trajectory() {
-        let mut props = BrushProperties::default();
-        props.size = 16.0;
-        props.spacing = 0.15;
-        props.stabilizer = 0.85; // Strong StreamLine
-        let mut engine = BrushEngine::new(props);
-
-        let mut out = [0.0f32; STRIDE_FLOATS * 400];
-        let mut t = 1000i64;
-        engine.start_stroke(0.0, 0.0, 0.9, t, 0.0, &mut out);
-
-        // Sweep quickly in a smooth 90-degree curve: +X up to (160, 0), then turning smoothly into +Y toward (200, 140)
-        let pts = [
-            (30.0f32, 0.0f32),
-            (60.0, 0.0),
-            (95.0, 2.0),
-            (130.0, 8.0),
-            (158.0, 22.0),
-            (178.0, 48.0),
-            (190.0, 80.0),
-            (196.0, 112.0),
-            (200.0, 140.0),
-        ];
-        for (px, py) in pts {
-            t += 8;
-            engine.add_point(px, py, 0.8, t, 0.0, &mut out);
-        }
-
-        // Capture where stabilized head was right before lift
-        let pre_lift_x = engine.last_x;
-        let pre_lift_y = engine.last_y;
-        assert!(pre_lift_x < 170.0 && pre_lift_y < 90.0, "Should still be trailing behind curve ({}, {})", pre_lift_x, pre_lift_y);
-
-        let mut end_out = [0.0f32; STRIDE_FLOATS * 400];
-        let flushed = engine.end_stroke(&mut end_out);
-        assert!(flushed >= 8, "Expected multiple flushed dabs, got {}", flushed);
-
-        // Straight chord midpoint from (pre_lift_x, pre_lift_y) -> (200, 140):
-        let chord_dx = 200.0 - pre_lift_x;
-        let chord_dy = 140.0 - pre_lift_y;
-        let chord_len = chord_dx.hypot(chord_dy);
-        let nx = -chord_dy / chord_len;
-        let ny = chord_dx / chord_len;
-
-        // Check max perpendicular bow outward toward the upper-right bend (+X, -Y side of chord)
-        let mut max_bow = 0.0f32;
-        for i in 0..flushed {
-            let x = end_out[i * STRIDE_FLOATS];
-            let y = end_out[i * STRIDE_FLOATS + 1];
-            let signed_dist = (x - pre_lift_x) * nx + (y - pre_lift_y) * ny;
-            if signed_dist.abs() > max_bow {
-                max_bow = signed_dist.abs();
-            }
-        }
-        assert!(max_bow > 12.0, "Expected curved trajectory liftoff (bow > 12px from straight chord), got {}", max_bow);
-
-        let final_x = end_out[(flushed - 1) * STRIDE_FLOATS];
-        let final_y = end_out[(flushed - 1) * STRIDE_FLOATS + 1];
-        assert!((final_x - 200.0).hypot(final_y - 140.0) < 12.0, "Final dab should approach lift point (200, 140), got ({}, {})", final_x, final_y);
     }
 }
