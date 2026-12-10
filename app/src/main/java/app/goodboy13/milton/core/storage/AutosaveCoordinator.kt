@@ -41,10 +41,15 @@ class AutosaveCoordinator(
         const val MANIFEST_FILE_NAME = "manifest.json"
         const val TILES_DIR_NAME = "tiles"
         val CLEARED_TILE_SENTINEL = ByteArray(0)
-        const val AUTOSAVE_DEBOUNCE_MS = 1200L
+        const val AUTOSAVE_DEBOUNCE_MS = 2000L
     }
 
     private var autosaveJob: Job? = null
+    private val knownSavedTileFiles = ConcurrentHashMap.newKeySet<String>()
+    @Volatile
+    private var needsOrphanPrune: Boolean = true
+    @Volatile
+    private var lastSavedLayerCount: Int = 0
 
     var state: AutosaveState = AutosaveState.InSync
         private set
@@ -84,6 +89,7 @@ class AutosaveCoordinator(
             val key = delta.layerId to (delta.coord.tx to delta.coord.ty)
             if (delta.afterCompressed == null) {
                 pendingCompressedTiles[key] = CLEARED_TILE_SENTINEL
+                needsOrphanPrune = true
             } else {
                 val bytes = delta.forAutosaveCompressed ?: (if (!delta.isSubTile) delta.afterCompressed else null)
                 if (bytes != null && bytes.isNotEmpty()) {
@@ -179,11 +185,15 @@ class AutosaveCoordinator(
             for ((key, compressed) in tilesSnapshot) {
                 val (layerId, coord) = key
                 val (tx, ty) = coord
-                val tileFile = File(autosaveTilesDir, "tile_${layerId}_${tx}_${ty}.bin")
+                val fileName = "tile_${layerId}_${tx}_${ty}.bin"
+                val tileFile = File(autosaveTilesDir, fileName)
                 if (compressed != null && compressed.isNotEmpty()) {
                     tileFile.writeBytes(compressed)
+                    knownSavedTileFiles.add(fileName)
                 } else {
                     tileFile.delete()
+                    knownSavedTileFiles.remove(fileName)
+                    needsOrphanPrune = true
                 }
                 pendingCompressedTiles.remove(key, compressed)
             }
@@ -193,11 +203,17 @@ class AutosaveCoordinator(
                 val layerCacheDir = layer.tileMap.cacheDir
                 for (tile in layer.tileMap.getAllTiles()) {
                     if (tile.hasContent) {
-                        val autoFile = File(autosaveTilesDir, "tile_${layer.id}_${tile.coord.tx}_${tile.coord.ty}.bin")
-                        if (!autoFile.exists() && layerCacheDir != null) {
-                            val swap = File(layerCacheDir, "tile_${tile.coord.tx}_${tile.coord.ty}.bin")
-                            if (swap.exists()) {
-                                swap.copyTo(autoFile, overwrite = true)
+                        val fileName = "tile_${layer.id}_${tile.coord.tx}_${tile.coord.ty}.bin"
+                        if (!knownSavedTileFiles.contains(fileName)) {
+                            val autoFile = File(autosaveTilesDir, fileName)
+                            if (autoFile.exists()) {
+                                knownSavedTileFiles.add(fileName)
+                            } else if (layerCacheDir != null) {
+                                val swap = File(layerCacheDir, "tile_${tile.coord.tx}_${tile.coord.ty}.bin")
+                                if (swap.exists()) {
+                                    swap.copyTo(autoFile, overwrite = true)
+                                    knownSavedTileFiles.add(fileName)
+                                }
                             }
                         }
                     }
@@ -233,18 +249,24 @@ class AutosaveCoordinator(
                 )
             }
 
-            // 4. Clean up any orphaned tile binaries that no longer belong to any active layer
-            val validTileFileNames = mutableSetOf<String>()
-            for (l in metadata.layers) {
-                for ((tx, ty) in l.tiles) {
-                    validTileFileNames.add("tile_${l.id}_${tx}_${ty}.bin")
+            // 4. Prune orphaned tile binaries only when deletions/clears/layer removals happened
+            val currentLayerCount = metadata.layers.size
+            if (needsOrphanPrune || currentLayerCount < lastSavedLayerCount) {
+                val validTileFileNames = HashSet<String>(knownSavedTileFiles.size + 16)
+                for (l in metadata.layers) {
+                    for ((tx, ty) in l.tiles) {
+                        validTileFileNames.add("tile_${l.id}_${tx}_${ty}.bin")
+                    }
                 }
-            }
-            autosaveTilesDir.listFiles()?.forEach { file ->
-                if (file.extension == "bin" && !validTileFileNames.contains(file.name)) {
-                    file.delete()
+                autosaveTilesDir.listFiles()?.forEach { file ->
+                    if (file.extension == "bin" && !validTileFileNames.contains(file.name)) {
+                        file.delete()
+                        knownSavedTileFiles.remove(file.name)
+                    }
                 }
+                needsOrphanPrune = false
             }
+            lastSavedLayerCount = currentLayerCount
 
             // 5. Atomically commit manifest
             val tempManifest = File(autosaveDir, "manifest.json.tmp")
@@ -306,6 +328,9 @@ class AutosaveCoordinator(
 
             // 0. Drain any uncommitted dabs
             renderer.clearPendingDabs()
+            knownSavedTileFiles.clear()
+            needsOrphanPrune = true
+            lastSavedLayerCount = metadata.layers.size
 
             // 1. Restore background color
             canvasView.backgroundColorRgb = metadata.backgroundColorRgb
@@ -348,14 +373,17 @@ class AutosaveCoordinator(
         layerCacheDir?.mkdirs()
 
         for ((tx, ty) in desc.tiles) {
-            val tileFile = File(sourceTilesDir, "tile_${desc.id}_${tx}_${ty}.bin")
+            val fileName = "tile_${desc.id}_${tx}_${ty}.bin"
+            val tileFile = File(sourceTilesDir, fileName)
             if (tileFile.exists() && layerCacheDir != null) {
                 // Copy into layer's disk swap location
                 val swapFile = File(layerCacheDir, "tile_${tx}_${ty}.bin")
                 tileFile.copyTo(swapFile, overwrite = true)
                 val tile = layer.tileMap.getOrCreateTile(tx, ty)
-                tile.hasContent = true
                 tile.isOnDisk = true
+                if (sourceTilesDir == autosaveTilesDir) {
+                    knownSavedTileFiles.add(fileName)
+                }
             }
         }
     }
@@ -371,6 +399,9 @@ class AutosaveCoordinator(
         activeProjectId = null
         hasUnsavedChanges = false
         pendingCompressedTiles.clear()
+        knownSavedTileFiles.clear()
+        needsOrphanPrune = true
+        lastSavedLayerCount = 0
         autosaveTilesDir.listFiles()?.forEach { it.delete() }
         if (autosaveManifestFile.exists()) {
             autosaveManifestFile.delete()
