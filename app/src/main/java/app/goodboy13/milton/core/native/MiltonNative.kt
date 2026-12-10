@@ -1,6 +1,7 @@
 package app.goodboy13.milton.core.native
 
 import android.util.Log
+import java.nio.ByteBuffer
 
 /**
  * Native JNI bridge to libmilton_core.so for accelerated sub-engines:
@@ -585,6 +586,58 @@ object MiltonNative {
         outFloats: FloatArray,
         outInts: IntArray
     ): String?
+
+    @JvmStatic
+    external fun historyPushMergeDown(
+        historyPtr: Long,
+        sourceLayerId: Long,
+        sourceName: String,
+        sourceOpacity: Float,
+        sourceIsVisible: Boolean,
+        sourceStorageIndex: Int,
+        targetLayerId: Long,
+        targetOpacityBefore: Float,
+        targetIsVisibleBefore: Boolean,
+        activeLayerIdBefore: Long
+    )
+
+    @JvmStatic
+    external fun historyAppendMergeDownTargetDelta(
+        historyPtr: Long,
+        layerId: Long,
+        tx: Int,
+        ty: Int,
+        minX: Int,
+        minY: Int,
+        width: Int,
+        height: Int,
+        beforePatch: ByteArray?,
+        afterPatch: ByteArray?
+    )
+
+    @JvmStatic
+    external fun historyGetUndoMergeTargetMeta(
+        historyPtr: Long,
+        outTargetId: LongArray,
+        outOpacity: FloatArray,
+        outVisible: IntArray
+    ): Boolean
+
+    @JvmStatic
+    external fun historyGetRedoMergeTargetMeta(
+        historyPtr: Long,
+        outTargetId: LongArray,
+        outOpacity: FloatArray,
+        outVisible: IntArray
+    ): Boolean
+
+    @JvmStatic
+    external fun compositeTileOverDirect(
+        dstBufDirect: ByteBuffer,
+        srcBufDirect: ByteBuffer,
+        dstOpacity: Float,
+        srcOpacity: Float
+    ): Boolean
 
     // ========================================================================
     // #11 VIEWPORT & CAMERA TRANSFORMATION ENGINE

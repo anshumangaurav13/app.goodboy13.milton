@@ -392,6 +392,107 @@ class UndoManager(val maxHistorySize: Int = 30) {
         onStateChangedListener?.invoke()
     }
 
+    /**
+     * Records an atomic Merge Down operation: source layer snapshot + target layer tile deltas
+     * and pre-merge opacity/visibility state.
+     */
+    fun pushMergeDown(
+        sourceLayerId: Long,
+        sourceName: String,
+        sourceOpacity: Float,
+        sourceIsVisible: Boolean,
+        sourceStorageIndex: Int,
+        sourceTilesSnapshot: Map<TileCoord, ByteArray>,
+        targetLayerId: Long,
+        targetOpacityBefore: Float,
+        targetIsVisibleBefore: Boolean,
+        activeLayerIdBefore: Long,
+        targetDeltas: List<TileDelta>
+    ) {
+        if (nativeHistoryPtr != 0L) {
+            MiltonNative.historyPushMergeDown(
+                nativeHistoryPtr,
+                sourceLayerId,
+                sourceName,
+                sourceOpacity,
+                sourceIsVisible,
+                sourceStorageIndex,
+                targetLayerId,
+                targetOpacityBefore,
+                targetIsVisibleBefore,
+                activeLayerIdBefore
+            )
+            for ((coord, bytes) in sourceTilesSnapshot) {
+                MiltonNative.historyAppendDeleteLayerTile(
+                    nativeHistoryPtr,
+                    coord.tx,
+                    coord.ty,
+                    bytes
+                )
+            }
+            for (delta in targetDeltas) {
+                MiltonNative.historyAppendMergeDownTargetDelta(
+                    nativeHistoryPtr,
+                    delta.layerId,
+                    delta.coord.tx,
+                    delta.coord.ty,
+                    delta.minX,
+                    delta.minY,
+                    delta.patchWidth,
+                    delta.patchHeight,
+                    delta.beforeCompressed,
+                    delta.afterCompressed
+                )
+            }
+        }
+        onStateChangedListener?.invoke()
+    }
+
+    private fun applyLayerTileDeltas(
+        layerManager: LayerManager,
+        count: Int,
+        isUndo: Boolean
+    ): List<TileDelta> {
+        val meta = IntArray(8)
+        val layerIdBuf = LongArray(1)
+        val deltasForAutosave = mutableListOf<TileDelta>()
+
+        for (i in 0 until count) {
+            val ok = if (isUndo) {
+                MiltonNative.historyGetUndoDeltaMetadata(nativeHistoryPtr, i, meta, layerIdBuf)
+            } else {
+                MiltonNative.historyGetRedoDeltaMetadata(nativeHistoryPtr, i, meta, layerIdBuf)
+            }
+            if (!ok) continue
+
+            val layerId = layerIdBuf[0]
+            val tx = meta[0]
+            val ty = meta[1]
+            val layer = layerManager.getLayer(layerId) ?: continue
+            val tile = layer.tileMap.getOrCreateTile(tx, ty)
+            tile.ensureResident(layer.tileMap.cacheDir)
+            DirectBufferPool.useBuffer { directBuf ->
+                tile.readPixelsDirect(directBuf)
+                val hasContent = if (isUndo) {
+                    MiltonNative.historyApplyUndoTileDirect(nativeHistoryPtr, i, directBuf)
+                } else {
+                    MiltonNative.historyApplyRedoTileDirect(nativeHistoryPtr, i, directBuf)
+                }
+                if (hasContent) {
+                    tile.writePixelsDirect(directBuf)
+                    tile.hasContent = true
+                    val autosaveBytes = compress(directBuf)
+                    deltasForAutosave.add(TileDelta(layerId, TileCoord(tx, ty), null, autosaveBytes))
+                } else {
+                    tile.clear()
+                    tile.deleteDiskSwap(layer.tileMap.cacheDir)
+                    deltasForAutosave.add(TileDelta(layerId, TileCoord(tx, ty), null, null))
+                }
+            }
+        }
+        return deltasForAutosave
+    }
+
     @Deprecated("Use native pushAddLayer or pushDeleteLayer directly")
     fun pushCustomCommand(command: UndoCommand) {
         when (command) {
@@ -427,34 +528,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
             1 -> {
                 // Stroke command
                 val count = MiltonNative.historyGetUndoDeltasCount(nativeHistoryPtr)
-                val meta = IntArray(8)
-                val layerIdBuf = LongArray(1)
-                val deltasForAutosave = mutableListOf<TileDelta>()
-
-                for (i in 0 until count) {
-                    if (MiltonNative.historyGetUndoDeltaMetadata(nativeHistoryPtr, i, meta, layerIdBuf)) {
-                        val layerId = layerIdBuf[0]
-                        val tx = meta[0]
-                        val ty = meta[1]
-                        val layer = layerManager.getLayer(layerId) ?: continue
-                        val tile = layer.tileMap.getOrCreateTile(tx, ty)
-                        tile.ensureResident(layer.tileMap.cacheDir)
-                        DirectBufferPool.useBuffer { directBuf ->
-                            tile.readPixelsDirect(directBuf)
-                            val hasContent = MiltonNative.historyApplyUndoTileDirect(nativeHistoryPtr, i, directBuf)
-                            if (hasContent) {
-                                tile.writePixelsDirect(directBuf)
-                                tile.hasContent = true
-                                val autosaveBytes = compress(directBuf)
-                                deltasForAutosave.add(TileDelta(layerId, TileCoord(tx, ty), null, autosaveBytes))
-                            } else {
-                                tile.clear()
-                                tile.deleteDiskSwap(layer.tileMap.cacheDir)
-                                deltasForAutosave.add(TileDelta(layerId, TileCoord(tx, ty), null, null))
-                            }
-                        }
-                    }
-                }
+                val deltasForAutosave = applyLayerTileDeltas(layerManager, count, isUndo = true)
                 MiltonNative.historyCommitUndo(nativeHistoryPtr)
                 onStateChangedListener?.invoke()
                 onTilesCommittedListener?.invoke(deltasForAutosave)
@@ -526,6 +600,61 @@ class UndoManager(val maxHistorySize: Int = 30) {
                 onTilesCommittedListener?.invoke(restoredDeltas)
                 return true
             }
+            4 -> {
+                // MergeDown command: revert target pixels/opacity, restore deleted source layer
+                val outIds = LongArray(2)
+                val outFloats = FloatArray(1)
+                val outInts = IntArray(2)
+                val sourceName = MiltonNative.historyGetUndoLayerMeta(nativeHistoryPtr, outIds, outFloats, outInts) ?: "Layer"
+                val sourceLayerId = outIds[0]
+                val activeBefore = outIds[1]
+                val sourceOpacity = outFloats[0]
+                val sourceVisible = outInts[0] == 1
+                val sourceStorageIndex = outInts[1]
+
+                val targetIdBuf = LongArray(1)
+                val targetOpBuf = FloatArray(1)
+                val targetVisBuf = IntArray(1)
+                MiltonNative.historyGetUndoMergeTargetMeta(nativeHistoryPtr, targetIdBuf, targetOpBuf, targetVisBuf)
+                val targetLayerId = targetIdBuf[0]
+
+                val count = MiltonNative.historyGetUndoDeltasCount(nativeHistoryPtr)
+                val deltasForAutosave = applyLayerTileDeltas(layerManager, count, isUndo = true).toMutableList()
+                layerManager.setLayerOpacity(targetLayerId, targetOpBuf[0])
+                layerManager.setLayerVisibility(targetLayerId, targetVisBuf[0] == 1)
+
+                val restoredSource = layerManager.restoreLayer(
+                    id = sourceLayerId,
+                    name = sourceName,
+                    opacity = sourceOpacity,
+                    isVisible = sourceVisible,
+                    storageIndex = sourceStorageIndex,
+                    thumbnail = null
+                )
+                val tileCount = MiltonNative.historyGetUndoDeleteLayerTilesCount(nativeHistoryPtr)
+                val coordsBuf = IntArray(2)
+                for (i in 0 until tileCount) {
+                    val compressed = MiltonNative.historyGetUndoDeleteLayerTile(nativeHistoryPtr, i, coordsBuf) ?: continue
+                    val tx = coordsBuf[0]
+                    val ty = coordsBuf[1]
+                    val tile = restoredSource.tileMap.getOrCreateTile(tx, ty)
+                    DirectBufferPool.useBuffer { decompressedBuf ->
+                        if (decompressDirect(compressed, decompressedBuf)) {
+                            tile.writePixelsDirect(decompressedBuf)
+                        } else {
+                            tile.writePixels(decompress(compressed))
+                        }
+                    }
+                    tile.hasContent = true
+                    deltasForAutosave.add(TileDelta(sourceLayerId, TileCoord(tx, ty), null, compressed))
+                }
+
+                layerManager.selectLayer(activeBefore)
+                MiltonNative.historyCommitUndo(nativeHistoryPtr)
+                onStateChangedListener?.invoke()
+                onTilesCommittedListener?.invoke(deltasForAutosave)
+                return true
+            }
             else -> return false
         }
     }
@@ -586,34 +715,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
             1 -> {
                 // Stroke command
                 val count = MiltonNative.historyGetRedoDeltasCount(nativeHistoryPtr)
-                val meta = IntArray(8)
-                val layerIdBuf = LongArray(1)
-                val deltasForAutosave = mutableListOf<TileDelta>()
-
-                for (i in 0 until count) {
-                    if (MiltonNative.historyGetRedoDeltaMetadata(nativeHistoryPtr, i, meta, layerIdBuf)) {
-                        val layerId = layerIdBuf[0]
-                        val tx = meta[0]
-                        val ty = meta[1]
-                        val layer = layerManager.getLayer(layerId) ?: continue
-                        val tile = layer.tileMap.getOrCreateTile(tx, ty)
-                        tile.ensureResident(layer.tileMap.cacheDir)
-                        DirectBufferPool.useBuffer { directBuf ->
-                            tile.readPixelsDirect(directBuf)
-                            val hasContent = MiltonNative.historyApplyRedoTileDirect(nativeHistoryPtr, i, directBuf)
-                            if (hasContent) {
-                                tile.writePixelsDirect(directBuf)
-                                tile.hasContent = true
-                                val autosaveBytes = compress(directBuf)
-                                deltasForAutosave.add(TileDelta(layerId, TileCoord(tx, ty), null, autosaveBytes))
-                            } else {
-                                tile.clear()
-                                tile.deleteDiskSwap(layer.tileMap.cacheDir)
-                                deltasForAutosave.add(TileDelta(layerId, TileCoord(tx, ty), null, null))
-                            }
-                        }
-                    }
-                }
+                val deltasForAutosave = applyLayerTileDeltas(layerManager, count, isUndo = false)
                 MiltonNative.historyCommitRedo(nativeHistoryPtr)
                 onStateChangedListener?.invoke()
                 onTilesCommittedListener?.invoke(deltasForAutosave)
@@ -658,6 +760,42 @@ class UndoManager(val maxHistorySize: Int = 30) {
                 layerManager.selectLayer(activeBefore)
                 MiltonNative.historyCommitRedo(nativeHistoryPtr)
                 onStateChangedListener?.invoke()
+                return true
+            }
+            4 -> {
+                // MergeDown command: reapply target pixels, flatten opacity/visibility, remove source layer
+                val outIds = LongArray(2)
+                val outFloats = FloatArray(1)
+                val outInts = IntArray(2)
+                MiltonNative.historyGetRedoLayerMeta(nativeHistoryPtr, outIds, outFloats, outInts)
+                val sourceLayerId = outIds[0]
+
+                val targetIdBuf = LongArray(1)
+                val targetOpBuf = FloatArray(1)
+                val targetVisBuf = IntArray(1)
+                MiltonNative.historyGetRedoMergeTargetMeta(nativeHistoryPtr, targetIdBuf, targetOpBuf, targetVisBuf)
+                val targetLayerId = targetIdBuf[0]
+
+                val count = MiltonNative.historyGetRedoDeltasCount(nativeHistoryPtr)
+                val deltasForAutosave = applyLayerTileDeltas(layerManager, count, isUndo = false).toMutableList()
+                layerManager.setLayerOpacity(targetLayerId, 1.0f)
+                layerManager.setLayerVisibility(targetLayerId, true)
+
+                val sourceLayer = layerManager.getLayer(sourceLayerId)
+                if (sourceLayer != null) {
+                    for (tile in sourceLayer.tileMap.getAllTiles()) {
+                        if (tile.hasContent) {
+                            deltasForAutosave.add(TileDelta(sourceLayerId, tile.coord, null, null))
+                        }
+                    }
+                    sourceLayer.tileMap.releaseAll()
+                    layerManager.removeLayer(sourceLayerId)
+                }
+
+                layerManager.selectLayer(targetLayerId)
+                MiltonNative.historyCommitRedo(nativeHistoryPtr)
+                onStateChangedListener?.invoke()
+                onTilesCommittedListener?.invoke(deltasForAutosave)
                 return true
             }
             else -> return false

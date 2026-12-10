@@ -51,6 +51,19 @@ pub enum HistoryCommand {
         active_layer_id_before: i64,
         tiles_snapshot: Vec<(i32, i32, Vec<u8>)>,
     },
+    MergeDown {
+        source_layer_id: i64,
+        source_name: String,
+        source_opacity: f32,
+        source_is_visible: bool,
+        source_storage_index: i32,
+        source_tiles_snapshot: Vec<(i32, i32, Vec<u8>)>,
+        target_layer_id: i64,
+        target_opacity_before: f32,
+        target_is_visible_before: bool,
+        active_layer_id_before: i64,
+        target_deltas: Vec<TileDelta>,
+    },
 }
 
 impl HistoryCommand {
@@ -66,7 +79,45 @@ impl HistoryCommand {
                 let snap_bytes: usize = tiles_snapshot.iter().map(|(_, _, b)| b.len()).sum();
                 name.len() + snap_bytes + std::mem::size_of::<Self>()
             }
+            Self::MergeDown { source_name, source_tiles_snapshot, target_deltas, .. } => {
+                let snap_bytes: usize = source_tiles_snapshot.iter().map(|(_, _, b)| b.len()).sum();
+                let delta_bytes: usize = target_deltas.iter().map(|d| d.memory_bytes()).sum();
+                source_name.len() + snap_bytes + delta_bytes + std::mem::size_of::<Self>()
+            }
         }
+    }
+}
+
+/// Composites a premultiplied RGBA8 source tile over a premultiplied RGBA8 destination tile.
+/// Effective opacity factors (`0.0..=1.0`) are baked into both layers so the merged result
+/// can be displayed at opacity `1.0` without changing rendered appearance.
+pub fn composite_premultiplied_tile_over(
+    dst_rgba: &mut [u8],
+    src_rgba: &[u8],
+    dst_opacity: f32,
+    src_opacity: f32,
+) {
+    let dst_scale = dst_opacity.clamp(0.0, 1.0);
+    let src_scale = src_opacity.clamp(0.0, 1.0);
+    let pixel_count = dst_rgba.len().min(src_rgba.len()) / 4;
+
+    for i in 0..pixel_count {
+        let base = i * 4;
+        let sr = (src_rgba[base] as f32) * src_scale;
+        let sg = (src_rgba[base + 1] as f32) * src_scale;
+        let sb = (src_rgba[base + 2] as f32) * src_scale;
+        let sa = (src_rgba[base + 3] as f32) * src_scale;
+
+        let inv_sa = 1.0 - (sa / 255.0).clamp(0.0, 1.0);
+        let dr = (dst_rgba[base] as f32) * dst_scale;
+        let dg = (dst_rgba[base + 1] as f32) * dst_scale;
+        let db = (dst_rgba[base + 2] as f32) * dst_scale;
+        let da = (dst_rgba[base + 3] as f32) * dst_scale;
+
+        dst_rgba[base] = (sr + dr * inv_sa).round().clamp(0.0, 255.0) as u8;
+        dst_rgba[base + 1] = (sg + dg * inv_sa).round().clamp(0.0, 255.0) as u8;
+        dst_rgba[base + 2] = (sb + db * inv_sa).round().clamp(0.0, 255.0) as u8;
+        dst_rgba[base + 3] = (sa + da * inv_sa).round().clamp(0.0, 255.0) as u8;
     }
 }
 
@@ -127,18 +178,18 @@ impl HistoryManager {
     }
 
     pub fn peek_undo_stroke(&self) -> Option<&Vec<TileDelta>> {
-        if let Some(HistoryCommand::Stroke(deltas)) = self.undo_stack.back() {
-            Some(deltas)
-        } else {
-            None
+        match self.undo_stack.back() {
+            Some(HistoryCommand::Stroke(deltas)) => Some(deltas),
+            Some(HistoryCommand::MergeDown { target_deltas, .. }) => Some(target_deltas),
+            _ => None,
         }
     }
 
     pub fn peek_redo_stroke(&self) -> Option<&Vec<TileDelta>> {
-        if let Some(HistoryCommand::Stroke(deltas)) = self.redo_stack.back() {
-            Some(deltas)
-        } else {
-            None
+        match self.redo_stack.back() {
+            Some(HistoryCommand::Stroke(deltas)) => Some(deltas),
+            Some(HistoryCommand::MergeDown { target_deltas, .. }) => Some(target_deltas),
+            _ => None,
         }
     }
 
@@ -242,8 +293,75 @@ impl HistoryManager {
     }
 
     pub fn append_delete_layer_tile(&mut self, tx: i32, ty: i32, tile_bytes: Vec<u8>) {
-        if let Some(HistoryCommand::DeleteLayer { tiles_snapshot, .. }) = self.undo_stack.back_mut() {
-            tiles_snapshot.push((tx, ty, tile_bytes));
+        match self.undo_stack.back_mut() {
+            Some(HistoryCommand::DeleteLayer { tiles_snapshot, .. }) => {
+                tiles_snapshot.push((tx, ty, tile_bytes));
+            }
+            Some(HistoryCommand::MergeDown { source_tiles_snapshot, .. }) => {
+                source_tiles_snapshot.push((tx, ty, tile_bytes));
+            }
+            _ => {}
+        }
+    }
+
+    pub fn push_merge_down(
+        &mut self,
+        source_layer_id: i64,
+        source_name: String,
+        source_opacity: f32,
+        source_is_visible: bool,
+        source_storage_index: i32,
+        target_layer_id: i64,
+        target_opacity_before: f32,
+        target_is_visible_before: bool,
+        active_layer_id_before: i64,
+    ) {
+        self.redo_stack.clear();
+        self.undo_stack.push_back(HistoryCommand::MergeDown {
+            source_layer_id,
+            source_name,
+            source_opacity,
+            source_is_visible,
+            source_storage_index,
+            source_tiles_snapshot: Vec::new(),
+            target_layer_id,
+            target_opacity_before,
+            target_is_visible_before,
+            active_layer_id_before,
+            target_deltas: Vec::new(),
+        });
+        while self.undo_stack.len() > self.max_history_size {
+            self.undo_stack.pop_front();
+        }
+    }
+
+    pub fn append_merge_down_target_delta(&mut self, delta: TileDelta) {
+        if let Some(HistoryCommand::MergeDown { target_deltas, .. }) = self.undo_stack.back_mut() {
+            target_deltas.push(delta);
+        }
+    }
+
+    pub fn peek_undo_merge_target_meta(&self) -> Option<(i64, f32, bool)> {
+        match self.undo_stack.back() {
+            Some(HistoryCommand::MergeDown {
+                target_layer_id,
+                target_opacity_before,
+                target_is_visible_before,
+                ..
+            }) => Some((*target_layer_id, *target_opacity_before, *target_is_visible_before)),
+            _ => None,
+        }
+    }
+
+    pub fn peek_redo_merge_target_meta(&self) -> Option<(i64, f32, bool)> {
+        match self.redo_stack.back() {
+            Some(HistoryCommand::MergeDown {
+                target_layer_id,
+                target_opacity_before,
+                target_is_visible_before,
+                ..
+            }) => Some((*target_layer_id, *target_opacity_before, *target_is_visible_before)),
+            _ => None,
         }
     }
 
@@ -278,6 +396,7 @@ impl HistoryManager {
             Some(HistoryCommand::Stroke(_)) => 1,
             Some(HistoryCommand::AddLayer { .. }) => 2,
             Some(HistoryCommand::DeleteLayer { .. }) => 3,
+            Some(HistoryCommand::MergeDown { .. }) => 4,
         }
     }
 
@@ -287,6 +406,7 @@ impl HistoryManager {
             Some(HistoryCommand::Stroke(_)) => 1,
             Some(HistoryCommand::AddLayer { .. }) => 2,
             Some(HistoryCommand::DeleteLayer { .. }) => 3,
+            Some(HistoryCommand::MergeDown { .. }) => 4,
         }
     }
 
@@ -297,6 +417,9 @@ impl HistoryManager {
             }
             Some(HistoryCommand::DeleteLayer { layer_id, name, opacity, is_visible, storage_index, active_layer_id_before, .. }) => {
                 Some((*layer_id, name.clone(), *opacity, *is_visible, *storage_index, *active_layer_id_before))
+            }
+            Some(HistoryCommand::MergeDown { source_layer_id, source_name, source_opacity, source_is_visible, source_storage_index, active_layer_id_before, .. }) => {
+                Some((*source_layer_id, source_name.clone(), *source_opacity, *source_is_visible, *source_storage_index, *active_layer_id_before))
             }
             _ => None,
         }
@@ -310,6 +433,9 @@ impl HistoryManager {
             Some(HistoryCommand::DeleteLayer { layer_id, name, opacity, is_visible, storage_index, active_layer_id_before, .. }) => {
                 Some((*layer_id, name.clone(), *opacity, *is_visible, *storage_index, *active_layer_id_before))
             }
+            Some(HistoryCommand::MergeDown { source_layer_id, source_name, source_opacity, source_is_visible, source_storage_index, active_layer_id_before, .. }) => {
+                Some((*source_layer_id, source_name.clone(), *source_opacity, *source_is_visible, *source_storage_index, *active_layer_id_before))
+            }
             _ => None,
         }
     }
@@ -317,6 +443,7 @@ impl HistoryManager {
     pub fn peek_undo_delete_layer_tiles(&self) -> Option<&Vec<(i32, i32, Vec<u8>)>> {
         match self.undo_stack.back() {
             Some(HistoryCommand::DeleteLayer { tiles_snapshot, .. }) => Some(tiles_snapshot),
+            Some(HistoryCommand::MergeDown { source_tiles_snapshot, .. }) => Some(source_tiles_snapshot),
             _ => None,
         }
     }
@@ -324,6 +451,7 @@ impl HistoryManager {
     pub fn peek_redo_delete_layer_tiles(&self) -> Option<&Vec<(i32, i32, Vec<u8>)>> {
         match self.redo_stack.back() {
             Some(HistoryCommand::DeleteLayer { tiles_snapshot, .. }) => Some(tiles_snapshot),
+            Some(HistoryCommand::MergeDown { source_tiles_snapshot, .. }) => Some(source_tiles_snapshot),
             _ => None,
         }
     }
@@ -499,5 +627,40 @@ mod tests {
         assert!(committed);
         assert!(!history.can_undo());
         assert!(history.can_redo());
+    }
+
+    #[test]
+    fn test_merge_down_history_and_premul_composite() {
+        let mut dst = [0u8, 0, 255, 255]; // Opaque blue
+        let src = [200u8, 0, 0, 255]; // Red at 1.0 opacity -> with 0.5 opacity -> src=(100,0,0,128)
+        composite_premultiplied_tile_over(&mut dst, &src, 1.0, 0.5);
+        assert!((dst[0] as i32 - 100).abs() <= 2);
+        assert_eq!(dst[1], 0);
+        assert!((dst[2] as i32 - 127).abs() <= 2);
+        assert_eq!(dst[3], 255);
+
+        let mut history = HistoryManager::new(5);
+        history.push_merge_down(11, "Top".into(), 0.5, true, 1, 10, 0.8, true, 11);
+        history.append_delete_layer_tile(0, 0, vec![1, 2]);
+        history.append_merge_down_target_delta(TileDelta {
+            layer_id: 10,
+            tx: 0,
+            ty: 0,
+            min_x: 0,
+            min_y: 0,
+            width: 512,
+            height: 512,
+            before_patch: None,
+            after_patch: Some(vec![3, 4]),
+        });
+
+        assert_eq!(history.peek_undo_command_type(), 4);
+        assert_eq!(history.peek_undo_merge_target_meta(), Some((10, 0.8, true)));
+        assert_eq!(history.undo_delete_layer_tiles_count(), 1);
+        assert_eq!(history.peek_undo_stroke().map(|v| v.len()), Some(1));
+
+        assert!(history.commit_undo());
+        assert_eq!(history.peek_redo_command_type(), 4);
+        assert_eq!(history.peek_redo_merge_target_meta(), Some((10, 0.8, true)));
     }
 }

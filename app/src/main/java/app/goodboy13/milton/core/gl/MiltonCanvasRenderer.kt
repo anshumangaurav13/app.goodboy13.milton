@@ -177,6 +177,17 @@ class MiltonCanvasRenderer(
         canvasView.requestRedraw()
     }
 
+    fun mergeDownLayer(canvasView: MiltonCanvasView, layerId: Long) {
+        val idx = layerManager.layers.indexOfFirst { it.id == layerId }
+        if (idx <= 0) return
+        engine.enqueueCommand(
+            GlRenderCommand.MergeDown(layerId) {
+                canvasView.post { canvasView.requestRedraw() }
+            }
+        )
+        canvasView.requestRedraw()
+    }
+
     fun clearLayer(canvasView: MiltonCanvasView, layerId: Long) {
         engine.enqueueCommand(
             GlRenderCommand.ClearLayer(layerId) {

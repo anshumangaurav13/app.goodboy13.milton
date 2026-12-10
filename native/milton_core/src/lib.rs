@@ -2166,6 +2166,162 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_histor
     }
 }
 
+#[no_mangle]
+pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_historyPushMergeDown<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    history_ptr: jlong,
+    source_layer_id: jlong,
+    source_name: JString<'local>,
+    source_opacity: jfloat,
+    source_is_visible: jboolean,
+    source_storage_index: jint,
+    target_layer_id: jlong,
+    target_opacity_before: jfloat,
+    target_is_visible_before: jboolean,
+    active_layer_id_before: jlong,
+) {
+    if history_ptr == 0 { return; }
+    let mgr = unsafe { &mut *(history_ptr as *mut history::HistoryManager) };
+    let name_str: String = match env.get_string(&source_name) {
+        Ok(s) => s.into(),
+        Err(_) => String::from("Layer"),
+    };
+    mgr.push_merge_down(
+        source_layer_id,
+        name_str,
+        source_opacity,
+        source_is_visible == JNI_TRUE,
+        source_storage_index,
+        target_layer_id,
+        target_opacity_before,
+        target_is_visible_before == JNI_TRUE,
+        active_layer_id_before,
+    );
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_historyAppendMergeDownTargetDelta<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    history_ptr: jlong,
+    layer_id: jlong,
+    tx: jint,
+    ty: jint,
+    min_x: jint,
+    min_y: jint,
+    width: jint,
+    height: jint,
+    before_patch: JByteArray<'local>,
+    after_patch: JByteArray<'local>,
+) {
+    if history_ptr == 0 { return; }
+    let mgr = unsafe { &mut *(history_ptr as *mut history::HistoryManager) };
+
+    let before_vec = if !before_patch.as_raw().is_null() {
+        env.convert_byte_array(&before_patch).ok()
+    } else {
+        None
+    };
+
+    let after_vec = if !after_patch.as_raw().is_null() {
+        env.convert_byte_array(&after_patch).ok()
+    } else {
+        None
+    };
+
+    mgr.append_merge_down_target_delta(history::TileDelta {
+        layer_id,
+        tx,
+        ty,
+        min_x,
+        min_y,
+        width,
+        height,
+        before_patch: before_vec,
+        after_patch: after_vec,
+    });
+}
+
+fn fill_merge_target_meta<'local>(
+    env: &JNIEnv<'local>,
+    meta: Option<(i64, f32, bool)>,
+    out_target_id: &JLongArray<'local>,
+    out_opacity: &JFloatArray<'local>,
+    out_visible: &JIntArray<'local>,
+) -> jboolean {
+    if let Some((tid, op, vis)) = meta {
+        let _ = env.set_long_array_region(out_target_id, 0, &[tid]);
+        let _ = env.set_float_array_region(out_opacity, 0, &[op]);
+        let _ = env.set_int_array_region(out_visible, 0, &[if vis { 1 } else { 0 }]);
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_historyGetUndoMergeTargetMeta<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    history_ptr: jlong,
+    out_target_id: JLongArray<'local>,
+    out_opacity: JFloatArray<'local>,
+    out_visible: JIntArray<'local>,
+) -> jboolean {
+    if history_ptr == 0 { return JNI_FALSE; }
+    let mgr = unsafe { &*(history_ptr as *mut history::HistoryManager) };
+    fill_merge_target_meta(&env, mgr.peek_undo_merge_target_meta(), &out_target_id, &out_opacity, &out_visible)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_historyGetRedoMergeTargetMeta<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    history_ptr: jlong,
+    out_target_id: JLongArray<'local>,
+    out_opacity: JFloatArray<'local>,
+    out_visible: JIntArray<'local>,
+) -> jboolean {
+    if history_ptr == 0 { return JNI_FALSE; }
+    let mgr = unsafe { &*(history_ptr as *mut history::HistoryManager) };
+    fill_merge_target_meta(&env, mgr.peek_redo_merge_target_meta(), &out_target_id, &out_opacity, &out_visible)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_compositeTileOverDirect<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    dst_buf_direct: JByteBuffer<'local>,
+    src_buf_direct: JByteBuffer<'local>,
+    dst_opacity: jfloat,
+    src_opacity: jfloat,
+) -> jboolean {
+    let dst_ptr = match env.get_direct_buffer_address(&dst_buf_direct) {
+        Ok(p) => p,
+        Err(_) => return JNI_FALSE,
+    };
+    let dst_cap = match env.get_direct_buffer_capacity(&dst_buf_direct) {
+        Ok(c) => c,
+        Err(_) => return JNI_FALSE,
+    };
+    let src_ptr = match env.get_direct_buffer_address(&src_buf_direct) {
+        Ok(p) => p,
+        Err(_) => return JNI_FALSE,
+    };
+    let src_cap = match env.get_direct_buffer_capacity(&src_buf_direct) {
+        Ok(c) => c,
+        Err(_) => return JNI_FALSE,
+    };
+    if dst_ptr.is_null() || src_ptr.is_null() || dst_cap < constants::TILE_BYTES || src_cap < constants::TILE_BYTES {
+        return JNI_FALSE;
+    }
+    let dst_slice = unsafe { std::slice::from_raw_parts_mut(dst_ptr, constants::TILE_BYTES) };
+    let src_slice = unsafe { std::slice::from_raw_parts(src_ptr, constants::TILE_BYTES) };
+    history::composite_premultiplied_tile_over(dst_slice, src_slice, dst_opacity, src_opacity);
+    JNI_TRUE
+}
+
 // ============================================================================
 // #11 VIEWPORT & CAMERA TRANSFORMATION JNI BINDINGS
 // ============================================================================

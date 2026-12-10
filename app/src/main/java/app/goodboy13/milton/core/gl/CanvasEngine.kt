@@ -260,6 +260,13 @@ class CanvasEngine(
                     executeDeleteLayerInternal(cmd.layerId)
                     cmd.onDone()
                 }
+                is GlRenderCommand.MergeDown -> {
+                    val targetId = executeMergeDownInternal(cmd.layerId)
+                    if (targetId != 0L) {
+                        hadUndo = true // trigger fresh thumbnail capture of merged target layer
+                    }
+                    cmd.onDone()
+                }
                 is GlRenderCommand.ClearLayer -> {
                     executeClearLayerInternal(cmd.layerId)
                     cmd.onDone()
@@ -466,6 +473,130 @@ class CanvasEngine(
 
         undoManager.pushStroke(deltas)
         undoManager.onTilesCommittedListener?.invoke(deltas)
+    }
+
+    private fun executeMergeDownInternal(sourceLayerId: Long): Long {
+        val layers = layerManager.layers
+        val sourceIdx = layers.indexOfFirst { it.id == sourceLayerId }
+        if (sourceIdx <= 0) return 0L
+
+        val sourceLayer = layers[sourceIdx]
+        val targetLayer = layers[sourceIdx - 1]
+        val activeBefore = layerManager.activeLayerId
+        val effSrcOpacity = if (sourceLayer.isVisible) sourceLayer.opacity else 0f
+        val effDstOpacity = if (targetLayer.isVisible) targetLayer.opacity else 0f
+
+        val sourceTilesSnapshot = mutableMapOf<TileCoord, ByteArray>()
+        val sourceTileMap = mutableMapOf<TileCoord, app.goodboy13.milton.core.tile.RasterTile>()
+        for (tile in sourceLayer.tileMap.getAllTiles()) {
+            if (tile.hasContent) {
+                tile.ensureResident(sourceLayer.tileMap.cacheDir)
+                sourceTileMap[tile.coord] = tile
+                sourceTilesSnapshot[tile.coord] = UndoManager.compress(tile.readPixels())
+            }
+        }
+
+        val targetTileMap = targetLayer.tileMap.getAllTiles()
+            .filter { it.hasContent }
+            .associateBy { it.coord }
+
+        val allCoords = (sourceTileMap.keys + targetTileMap.keys)
+        val targetDeltas = mutableListOf<TileDelta>()
+        val autosaveDeltas = mutableListOf<TileDelta>()
+
+        for (coord in allCoords) {
+            val srcTile = sourceTileMap[coord]
+            val dstTile = targetTileMap[coord]
+
+            // Optimization: target-only tile at full opacity & visibility doesn't change pixels
+            if (srcTile == null && effDstOpacity >= 0.9999f) continue
+
+            val beforeCompressed = if (dstTile != null) {
+                dstTile.ensureResident(targetLayer.tileMap.cacheDir)
+                UndoManager.compress(dstTile.readPixels())
+            } else {
+                null
+            }
+
+            if (effSrcOpacity <= 0f && effDstOpacity <= 0f) {
+                if (dstTile != null) {
+                    dstTile.clear()
+                    dstTile.deleteDiskSwap(targetLayer.tileMap.cacheDir)
+                    val delta = TileDelta(targetLayer.id, coord, beforeCompressed, null)
+                    targetDeltas.add(delta)
+                    autosaveDeltas.add(delta)
+                }
+                continue
+            }
+
+            val mergedTile = targetLayer.tileMap.getOrCreateTile(coord.tx, coord.ty)
+            mergedTile.ensureResident(targetLayer.tileMap.cacheDir)
+
+            app.goodboy13.milton.core.memory.DirectBufferPool.useBuffer { dstBuf ->
+                if (dstTile != null) {
+                    mergedTile.readPixelsDirect(dstBuf)
+                } else {
+                    dstBuf.clear()
+                    while (dstBuf.hasRemaining()) dstBuf.putInt(0)
+                    dstBuf.rewind()
+                }
+
+                app.goodboy13.milton.core.memory.DirectBufferPool.useBuffer { srcBuf ->
+                    if (srcTile != null) {
+                        srcTile.readPixelsDirect(srcBuf)
+                    } else {
+                        srcBuf.clear()
+                        while (srcBuf.hasRemaining()) srcBuf.putInt(0)
+                        srcBuf.rewind()
+                    }
+                    app.goodboy13.milton.core.native.MiltonNative.compositeTileOverDirect(
+                        dstBuf,
+                        srcBuf,
+                        effDstOpacity,
+                        effSrcOpacity
+                    )
+                }
+
+                mergedTile.writePixelsDirect(dstBuf)
+                mergedTile.hasContent = true
+                val afterCompressed = UndoManager.compress(dstBuf)
+                val delta = TileDelta(targetLayer.id, coord, beforeCompressed, afterCompressed)
+                targetDeltas.add(delta)
+                autosaveDeltas.add(delta)
+            }
+        }
+
+        val targetOpacityBefore = targetLayer.opacity
+        val targetVisibleBefore = targetLayer.isVisible
+
+        // Bake effective opacity into merged pixels cleanly
+        layerManager.setLayerOpacity(targetLayer.id, 1.0f)
+        layerManager.setLayerVisibility(targetLayer.id, true)
+        sourceLayer.tileMap.releaseAll()
+        layerManager.removeLayer(sourceLayerId)
+        layerManager.selectLayer(targetLayer.id)
+
+        undoManager.pushMergeDown(
+            sourceLayerId = sourceLayerId,
+            sourceName = sourceLayer.name,
+            sourceOpacity = sourceLayer.opacity,
+            sourceIsVisible = sourceLayer.isVisible,
+            sourceStorageIndex = sourceIdx,
+            sourceTilesSnapshot = sourceTilesSnapshot,
+            targetLayerId = targetLayer.id,
+            targetOpacityBefore = targetOpacityBefore,
+            targetIsVisibleBefore = targetVisibleBefore,
+            activeLayerIdBefore = activeBefore,
+            targetDeltas = targetDeltas
+        )
+
+        for ((coord, _) in sourceTilesSnapshot) {
+            autosaveDeltas.add(TileDelta(sourceLayerId, coord, null, null))
+        }
+        if (autosaveDeltas.isNotEmpty()) {
+            undoManager.onTilesCommittedListener?.invoke(autosaveDeltas)
+        }
+        return targetLayer.id
     }
 
     fun markStrokeFinished() {

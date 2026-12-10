@@ -70,6 +70,14 @@ sealed interface GlRenderCommand {
     ) : GlRenderCommand
 
     /**
+     * Composites a layer onto the layer directly beneath it and deletes the source layer.
+     */
+    data class MergeDown(
+        val layerId: Long,
+        val onDone: () -> Unit = {}
+    ) : GlRenderCommand
+
+    /**
      * Clear all tile contents on a layer with full tile snapshotting for history.
      */
     data class ClearLayer(
