@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
@@ -66,6 +67,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,7 +122,9 @@ fun LayersFloatingWindow(
     onToggleTransformLayer: (Long) -> Unit = {},
     onSelectLayer: (Long) -> Unit,
     onAddLayer: () -> Unit,
+    onImportImage: () -> Unit = {},
     onDeleteLayer: (Long) -> Unit,
+    onMergeDownLayer: (Long) -> Unit = {},
     onClearLayer: (Long) -> Unit = {},
     onRenameLayer: (Long, String) -> Unit = { _, _ -> },
     onToggleVisibility: (Long, Boolean) -> Unit,
@@ -147,7 +152,7 @@ fun LayersFloatingWindow(
     var listHeightPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val edgeThreshold = with(density) { 40.dp.toPx() }
-    val cardHeightPx = with(density) { 40.dp.toPx() }
+    val cardHeightPx = with(density) { 46.dp.toPx() }
 
     var draggingLayerId by remember { mutableStateOf<Long?>(null) }
     var dragTouchYInList by remember { mutableFloatStateOf(0f) }
@@ -195,25 +200,44 @@ fun LayersFloatingWindow(
     }
 
     DraggableFloatingWindow(
-        title = "Layers (${layers.size}/${LayerManager.MAX_LAYERS})",
+        title = "Layers",
         onClose = onClose,
         containerWidth = containerWidth,
         containerHeight = containerHeight,
         state = state,
         onBringToFront = onBringToFront,
         onDragFinished = onDragFinished,
-        modifier = modifier.width(216.dp),
+        modifier = modifier.width(232.dp),
         headerActions = {
+            Text(
+                text = "${layers.size}/${LayerManager.MAX_LAYERS}",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiltonUiTokens.TextMuted,
+                modifier = Modifier.padding(end = 3.dp)
+            )
+            IconButton(
+                onClick = onImportImage,
+                enabled = canAdd,
+                modifier = Modifier.size(22.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AddPhotoAlternate,
+                    contentDescription = "Import Image",
+                    tint = if (canAdd) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
             IconButton(
                 onClick = onAddLayer,
                 enabled = canAdd,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(22.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Add Layer",
                     tint = if (canAdd) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextDisabled,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -228,7 +252,7 @@ fun LayersFloatingWindow(
                         .onGloballyPositioned { coords ->
                             listHeightPx = coords.size.height.toFloat()
                         },
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     itemsIndexed(
                         items = reversedLayers,
@@ -239,68 +263,79 @@ fun LayersFloatingWindow(
                         val isBottommost = (indexInReversed == reversedLayers.size - 1)
                         val isBeingDragged = (layer.id == draggingLayerId)
 
-                        LayerCard(
-                            layer = layer,
-                            isActive = isActive,
-                            isDimmed = isBeingDragged,
-                            isTransformMode = isTransformMode,
-                            isTransformChecked = selectedTransformLayerIds.contains(layer.id),
-                            onToggleTransformCheck = { onToggleTransformLayer(layer.id) },
-                            canDelete = canDelete,
-                            canMoveUp = !isTopmost,
-                            canMoveDown = !isBottommost,
-                            onSelect = { onSelectLayer(layer.id) },
-                            onToggleVisibility = { onToggleVisibility(layer.id, !layer.isVisible) },
-                            onOpacityChange = { onOpacityChange(layer.id, it) },
-                            onRename = { newName -> onRenameLayer(layer.id, newName) },
-                            onClear = { onClearLayer(layer.id) },
-                            onDelete = { onDeleteLayer(layer.id) },
-                            onMoveUp = { onMoveLayerUp(layer.id) },
-                            onMoveDown = { onMoveLayerDown(layer.id) },
-                            onTextInputActiveChanged = onTextInputActiveChanged,
-                            onDragStart = { startOffset ->
-                                draggingLayerId = layer.id
-                                val itemInfo = listState.layoutInfo.visibleItemsInfo.find { it.key == layer.id }
-                                val initialY = (itemInfo?.offset?.toFloat() ?: 0f) + startOffset.y
-                                dragTouchYInList = initialY
-                                dragGrabOffsetInCard = startOffset.y
-                                dropSlotIndex = computeClosestSlot(initialY, reversedLayers.size)
-                            },
-                            onDrag = { dragDelta ->
-                                dragTouchYInList += dragDelta.y
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            LayerCard(
+                                layer = layer,
+                                isActive = isActive,
+                                isDimmed = isBeingDragged,
+                                isTransformMode = isTransformMode,
+                                isTransformChecked = selectedTransformLayerIds.contains(layer.id),
+                                onToggleTransformCheck = { onToggleTransformLayer(layer.id) },
+                                canDelete = canDelete,
+                                canMergeDown = !isBottommost,
+                                canMoveUp = !isTopmost,
+                                canMoveDown = !isBottommost,
+                                onSelect = { onSelectLayer(layer.id) },
+                                onToggleVisibility = { onToggleVisibility(layer.id, !layer.isVisible) },
+                                onOpacityChange = { onOpacityChange(layer.id, it) },
+                                onRename = { newName -> onRenameLayer(layer.id, newName) },
+                                onMergeDown = { onMergeDownLayer(layer.id) },
+                                onClear = { onClearLayer(layer.id) },
+                                onDelete = { onDeleteLayer(layer.id) },
+                                onMoveUp = { onMoveLayerUp(layer.id) },
+                                onMoveDown = { onMoveLayerDown(layer.id) },
+                                onTextInputActiveChanged = onTextInputActiveChanged,
+                                onDragStart = { startOffset ->
+                                    draggingLayerId = layer.id
+                                    val itemInfo = listState.layoutInfo.visibleItemsInfo.find { it.key == layer.id }
+                                    val initialY = (itemInfo?.offset?.toFloat() ?: 0f) + startOffset.y
+                                    dragTouchYInList = initialY
+                                    dragGrabOffsetInCard = startOffset.y
+                                    dropSlotIndex = computeClosestSlot(initialY, reversedLayers.size)
+                                },
+                                onDrag = { dragDelta ->
+                                    dragTouchYInList += dragDelta.y
 
-                                if (dragTouchYInList < edgeThreshold) {
-                                    val proximity = ((edgeThreshold - dragTouchYInList) / edgeThreshold).coerceIn(0.2f, 1.0f)
-                                    autoScrollSpeed = -proximity * 14f
-                                } else if (listHeightPx > 0f && dragTouchYInList > listHeightPx - edgeThreshold) {
-                                    val proximity = ((dragTouchYInList - (listHeightPx - edgeThreshold)) / edgeThreshold).coerceIn(0.2f, 1.0f)
-                                    autoScrollSpeed = proximity * 14f
-                                } else {
+                                    if (dragTouchYInList < edgeThreshold) {
+                                        val proximity = ((edgeThreshold - dragTouchYInList) / edgeThreshold).coerceIn(0.2f, 1.0f)
+                                        autoScrollSpeed = -proximity * 14f
+                                    } else if (listHeightPx > 0f && dragTouchYInList > listHeightPx - edgeThreshold) {
+                                        val proximity = ((dragTouchYInList - (listHeightPx - edgeThreshold)) / edgeThreshold).coerceIn(0.2f, 1.0f)
+                                        autoScrollSpeed = proximity * 14f
+                                    } else {
+                                        autoScrollSpeed = 0f
+                                    }
+
+                                    dropSlotIndex = computeClosestSlot(dragTouchYInList, reversedLayers.size)
+                                },
+                                onDragEnd = {
                                     autoScrollSpeed = 0f
+                                    val fromReversedIdx = reversedLayers.indexOfFirst { it.id == draggingLayerId }
+                                    val targetSlot = dropSlotIndex
+                                    if (fromReversedIdx >= 0 && targetSlot >= 0) {
+                                        val visualList = reversedLayers.map { it.id }.toMutableList()
+                                        val item = visualList.removeAt(fromReversedIdx)
+                                        val insertIdx = if (targetSlot > fromReversedIdx) targetSlot - 1 else targetSlot
+                                        visualList.add(insertIdx.coerceIn(0, visualList.size), item)
+                                        onReorderLayers(visualList.reversed())
+                                    }
+                                    draggingLayerId = null
+                                    dropSlotIndex = -1
+                                },
+                                onDragCancel = {
+                                    autoScrollSpeed = 0f
+                                    draggingLayerId = null
+                                    dropSlotIndex = -1
                                 }
-
-                                dropSlotIndex = computeClosestSlot(dragTouchYInList, reversedLayers.size)
-                            },
-                            onDragEnd = {
-                                autoScrollSpeed = 0f
-                                val fromReversedIdx = reversedLayers.indexOfFirst { it.id == draggingLayerId }
-                                val targetSlot = dropSlotIndex
-                                if (fromReversedIdx >= 0 && targetSlot >= 0) {
-                                    val visualList = reversedLayers.map { it.id }.toMutableList()
-                                    val item = visualList.removeAt(fromReversedIdx)
-                                    val insertIdx = if (targetSlot > fromReversedIdx) targetSlot - 1 else targetSlot
-                                    visualList.add(insertIdx.coerceIn(0, visualList.size), item)
-                                    onReorderLayers(visualList.reversed())
-                                }
-                                draggingLayerId = null
-                                dropSlotIndex = -1
-                            },
-                            onDragCancel = {
-                                autoScrollSpeed = 0f
-                                draggingLayerId = null
-                                dropSlotIndex = -1
+                            )
+                            if (!isBottommost) {
+                                HorizontalDivider(
+                                    color = MiltonUiTokens.DividerSubtle,
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(start = 8.dp, end = 6.dp)
+                                )
                             }
-                        )
+                        }
                     }
                 }
 
@@ -399,62 +434,52 @@ private fun CanvasBackgroundButton(
     val density = LocalDensity.current
 
     Box(modifier = Modifier.fillMaxWidth()) {
-        Surface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                .background(if (showMenu) MiltonUiTokens.SurfaceControl else Color.Transparent)
                 .clickable { showMenu = !showMenu }
-                .background(MiltonUiTokens.SurfaceControl)
-                .border(
-                    width = 1.dp,
-                    color = if (showMenu) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
-                    shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
-                )
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            color = Color.Transparent
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color(currentColorRgb))
-                            .border(1.dp, MiltonUiTokens.BorderStrong, CircleShape)
-                    )
-                    Text(
-                        text = "Background",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiltonUiTokens.TextPrimary
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(Color(currentColorRgb))
+                        .border(1.dp, MiltonUiTokens.BorderDefault, CircleShape)
+                )
+                Text(
+                    text = "Background",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiltonUiTokens.TextPrimary
+                )
+            }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = String.format("#%06X", 0xFFFFFF and currentColorRgb),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = MiltonUiTokens.TextMuted
-                    )
-                    Icon(
-                        imageVector = if (showMenu) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        tint = MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = String.format("#%06X", 0xFFFFFF and currentColorRgb),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MiltonUiTokens.TextMuted
+                )
+                Icon(
+                    imageVector = if (showMenu) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = if (showMenu) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
+                    modifier = Modifier.size(15.dp)
+                )
             }
         }
 
@@ -607,12 +632,14 @@ private fun LayerCard(
     isTransformChecked: Boolean = false,
     onToggleTransformCheck: () -> Unit = {},
     canDelete: Boolean,
+    canMergeDown: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onSelect: () -> Unit,
     onToggleVisibility: () -> Unit,
     onOpacityChange: (Float) -> Unit,
     onRename: (String) -> Unit,
+    onMergeDown: () -> Unit = {},
     onClear: () -> Unit = {},
     onDelete: () -> Unit,
     onMoveUp: () -> Unit,
@@ -623,12 +650,12 @@ private fun LayerCard(
     onDragEnd: () -> Unit = {},
     onDragCancel: () -> Unit = {}
 ) {
-    val cardBg = if (isActive) MiltonUiTokens.SurfaceCardSelected else MiltonUiTokens.SurfaceCard
-    val borderColor = if (isActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle
+    val rowBg = if (isActive) MiltonUiTokens.SurfaceCardSelected else Color.Transparent
 
     var showActionsMenu by remember { mutableStateOf(false) }
     var isRenaming by remember { mutableStateOf(false) }
     var renameDraft by remember(layer.name) { mutableStateOf(layer.name) }
+    var isOpacityDragging by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
     DisposableEffect(Unit) {
@@ -644,23 +671,32 @@ private fun LayerCard(
         }
     }
 
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = if (isDimmed) 0.35f else 1.0f }
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .border(width = 1.dp, color = borderColor, shape = RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .clickable { onSelect() },
-        color = cardBg,
-        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+            .background(rowBg)
+            .clickable { onSelect() }
+            .padding(top = 5.dp, bottom = 4.dp, start = 2.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // Left active layer indicator bar (replaces nested card border)
+        Box(
+            modifier = Modifier
+                .width(2.5.dp)
+                .height(26.dp)
+                .clip(RoundedCornerShape(1.5.dp))
+                .background(if (isActive) MiltonUiTokens.AccentPrimary else Color.Transparent)
+        )
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                .weight(1f)
+                .padding(start = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // Top Row: [Transform Checkbox], Eye, Thumbnail, Layer Name (or Rename), Drag Handle, Overflow Menu
+            // Top Row: [Transform Checkbox], Eye, Thumbnail, Layer Name + Opacity %, Drag Handle, 3-Dot Menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -669,7 +705,7 @@ private fun LayerCard(
                 if (isTransformMode) {
                     Box(
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(16.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(if (isTransformChecked) MiltonUiTokens.AccentPrimaryContainer else Color(0x28FFFFFF))
                             .border(
@@ -685,7 +721,7 @@ private fun LayerCard(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Layer Selected for Transform",
                                 tint = Color.White,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                         }
                     }
@@ -698,7 +734,7 @@ private fun LayerCard(
                     Icon(
                         imageVector = if (layer.isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                         contentDescription = if (layer.isVisible) "Hide Layer" else "Show Layer",
-                        tint = if (layer.isVisible) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                        tint = if (layer.isVisible) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -707,9 +743,10 @@ private fun LayerCard(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
+                        .alpha(if (layer.isVisible) 1f else 0.45f)
                         .clip(RoundedCornerShape(4.dp))
                         .background(MiltonUiTokens.SurfaceInset)
-                        .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(4.dp)),
+                        .border(0.5.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(4.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     val thumb = layer.thumbnailBitmap
@@ -727,11 +764,21 @@ private fun LayerCard(
                     Text(
                         text = layer.name,
                         fontSize = 11.5.sp,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isActive) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextPrimary,
+                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                        color = when {
+                            !layer.isVisible -> MiltonUiTokens.TextDisabled
+                            isActive -> MiltonUiTokens.TextPrimary
+                            else -> MiltonUiTokens.TextSecondary
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${(layer.opacity.coerceIn(0f, 1f) * 100f).roundToInt()}%",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isOpacityDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted
                     )
                 } else {
                     Row(
@@ -745,7 +792,7 @@ private fun LayerCard(
                             singleLine = true,
                             textStyle = TextStyle(
                                 color = MiltonUiTokens.TextPrimary,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
@@ -782,7 +829,7 @@ private fun LayerCard(
                 // Reorder Drag Handle
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(22.dp)
                         .pointerInput(layer.id) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -808,11 +855,11 @@ private fun LayerCard(
                         imageVector = Icons.Default.DragHandle,
                         contentDescription = "Drag to reorder",
                         tint = if (isDimmed) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
-                // Consolidated Layer Actions Overflow Menu
+                // Consolidated Layer Actions Context Menu
                 Box {
                     IconButton(
                         onClick = { showActionsMenu = true },
@@ -821,7 +868,7 @@ private fun LayerCard(
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Layer options",
-                            tint = MiltonUiTokens.TextSecondary,
+                            tint = if (showActionsMenu) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -829,22 +876,42 @@ private fun LayerCard(
                     DropdownMenu(
                         expanded = showActionsMenu,
                         onDismissRequest = { showActionsMenu = false },
+                        offset = DpOffset(x = (-130).dp, y = 4.dp),
                         containerColor = MiltonUiTokens.SurfacePopover,
                         border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
                         shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
-                        modifier = Modifier.width(134.dp)
+                        modifier = Modifier.width(156.dp)
                     ) {
                         CompactLayerMenuItem(
                             text = "Rename",
                             textColor = MiltonUiTokens.TextPrimary,
                             icon = {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = MiltonUiTokens.TextSecondary, modifier = Modifier.size(13.dp))
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = MiltonUiTokens.TextSecondary, modifier = Modifier.size(14.dp))
                             },
                             onClick = {
                                 showActionsMenu = false
                                 renameDraft = layer.name
                                 isRenaming = true
                             }
+                        )
+                        CompactLayerMenuItem(
+                            text = "Merge Down",
+                            textColor = if (canMergeDown) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                            enabled = canMergeDown,
+                            icon = {
+                                MergeDownIcon(
+                                    tint = if (canMergeDown) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            },
+                            onClick = {
+                                showActionsMenu = false
+                                onMergeDown()
+                            }
+                        )
+                        HorizontalDivider(
+                            color = MiltonUiTokens.DividerSubtle,
+                            modifier = Modifier.padding(vertical = 3.dp, horizontal = 8.dp)
                         )
                         CompactLayerMenuItem(
                             text = "Move Up",
@@ -855,7 +922,7 @@ private fun LayerCard(
                                     Icons.Default.ArrowUpward,
                                     contentDescription = null,
                                     tint = if (canMoveUp) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             },
                             onClick = {
@@ -872,7 +939,7 @@ private fun LayerCard(
                                     Icons.Default.ArrowDownward,
                                     contentDescription = null,
                                     tint = if (canMoveDown) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             },
                             onClick = {
@@ -882,13 +949,13 @@ private fun LayerCard(
                         )
                         HorizontalDivider(
                             color = MiltonUiTokens.DividerSubtle,
-                            modifier = Modifier.padding(vertical = 2.dp, horizontal = 6.dp)
+                            modifier = Modifier.padding(vertical = 3.dp, horizontal = 8.dp)
                         )
                         CompactLayerMenuItem(
-                            text = "Clear Layer",
+                            text = "Clear",
                             textColor = MiltonUiTokens.AccentCaution,
                             icon = {
-                                ClearLayerIcon(tint = MiltonUiTokens.AccentCaution, modifier = Modifier.size(13.dp))
+                                ClearLayerIcon(tint = MiltonUiTokens.AccentCaution, modifier = Modifier.size(14.dp))
                             },
                             onClick = {
                                 showActionsMenu = false
@@ -896,7 +963,7 @@ private fun LayerCard(
                             }
                         )
                         CompactLayerMenuItem(
-                            text = "Delete Layer",
+                            text = "Delete",
                             textColor = if (canDelete) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextDisabled,
                             enabled = canDelete,
                             icon = {
@@ -904,7 +971,7 @@ private fun LayerCard(
                                     Icons.Default.DeleteOutline,
                                     contentDescription = null,
                                     tint = if (canDelete) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextDisabled,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             },
                             onClick = {
@@ -916,13 +983,15 @@ private fun LayerCard(
                 }
             }
 
-            // Sleek Compact Opacity Bar (matches ValueDragControl visual language)
+            // Borderless slim opacity scrubber track (zero card-in-card borders, 14dp hit zone)
             LayerOpacityBar(
                 opacity = layer.opacity,
                 onOpacityChange = onOpacityChange,
+                isDragging = isOpacityDragging,
+                onDraggingChange = { isOpacityDragging = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 26.dp, end = 2.dp)
+                    .padding(start = 54.dp, end = 6.dp)
             )
         }
     }
@@ -932,22 +1001,17 @@ private fun LayerCard(
 private fun LayerOpacityBar(
     opacity: Float,
     onOpacityChange: (Float) -> Unit,
+    isDragging: Boolean,
+    onDraggingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var isDragging by remember { mutableStateOf(false) }
     val currentOpacity = rememberUpdatedState(opacity)
     val onChangeState = rememberUpdatedState(onOpacityChange)
+    val onDragState = rememberUpdatedState(onDraggingChange)
 
     BoxWithConstraints(
         modifier = modifier
-            .height(18.dp)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-            .background(MiltonUiTokens.SurfaceInset)
-            .border(
-                width = 1.dp,
-                color = if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
-            )
+            .height(14.dp)
             .pointerInput(Unit) {
                 val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -966,10 +1030,11 @@ private fun LayerOpacityBar(
                             if (!lockedHorizontal) {
                                 if (hypot(totalDx, totalDy) > touchSlop) {
                                     if (abs(totalDy) > abs(totalDx) * 1.25f) {
+                                        onDragState.value(false)
                                         return@awaitEachGesture
                                     }
                                     lockedHorizontal = true
-                                    isDragging = true
+                                    onDragState.value(true)
                                 }
                             }
                             if (lockedHorizontal) {
@@ -986,47 +1051,40 @@ private fun LayerOpacityBar(
                             onChangeState.value(tapped)
                         }
                     }
-                    isDragging = false
+                    onDragState.value(false)
                 }
-            }
+            },
+        contentAlignment = Alignment.CenterStart
     ) {
         val frac = opacity.coerceIn(0f, 1f)
+        // Slim 3.5dp track
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(frac)
-                .background(MiltonUiTokens.AccentPrimary.copy(alpha = if (isDragging) 0.34f else 0.22f))
-        )
-
-        val tickX = ((maxWidth * frac) - 2.dp).coerceIn(0.dp, (maxWidth - 2.dp).coerceAtLeast(0.dp))
-        Box(
-            modifier = Modifier
-                .offset(x = tickX)
-                .fillMaxHeight()
-                .width(2.dp)
-                .background(MiltonUiTokens.AccentPrimary.copy(alpha = if (isDragging) 0.95f else 0.65f))
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxWidth()
+                .height(3.5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MiltonUiTokens.SurfaceInset)
         ) {
-            Text(
-                text = "Opacity",
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MiltonUiTokens.TextMuted
-            )
-            Text(
-                text = "${(frac * 100).roundToInt()}%",
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(frac)
+                    .background(
+                        if (isDragging) MiltonUiTokens.AccentPrimary
+                        else MiltonUiTokens.AccentPrimary.copy(alpha = 0.65f)
+                    )
             )
         }
+
+        val thumbSize = if (isDragging) 9.dp else 7.dp
+        val thumbOffset = ((maxWidth * frac) - (thumbSize / 2)).coerceIn(0.dp, (maxWidth - thumbSize).coerceAtLeast(0.dp))
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(thumbSize)
+                .clip(CircleShape)
+                .background(if (isDragging) Color.White else MiltonUiTokens.AccentPrimarySoft)
+        )
     }
 }
 
@@ -1041,15 +1099,16 @@ private fun CompactLayerMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(32.dp)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         icon()
         Text(
             text = text,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.Medium,
             color = textColor,
             maxLines = 1
@@ -1063,23 +1122,23 @@ private fun FloatingLayerCardPreview(layer: Layer) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .border(1.5.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusControl)),
-        color = MiltonUiTokens.SurfaceCard,
+            .border(1.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusControl)),
+        color = MiltonUiTokens.SurfacePopover,
         shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
                     .size(24.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(MiltonUiTokens.SurfaceInset)
-                    .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(4.dp)),
+                    .border(0.5.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(4.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 val thumb = layer.thumbnailBitmap
@@ -1096,8 +1155,8 @@ private fun FloatingLayerCardPreview(layer: Layer) {
             Text(
                 text = layer.name,
                 fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = MiltonUiTokens.AccentPrimarySoft,
+                fontWeight = FontWeight.SemiBold,
+                color = MiltonUiTokens.TextPrimary,
                 modifier = Modifier.weight(1f)
             )
 
@@ -1105,7 +1164,7 @@ private fun FloatingLayerCardPreview(layer: Layer) {
                 imageVector = Icons.Default.DragHandle,
                 contentDescription = null,
                 tint = MiltonUiTokens.AccentPrimary,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
     }

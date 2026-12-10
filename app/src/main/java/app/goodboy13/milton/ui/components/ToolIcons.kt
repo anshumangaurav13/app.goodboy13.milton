@@ -512,6 +512,65 @@ fun ClearLayerIcon(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /**
+ * Custom vector icon for Merge Down:
+ * Two stacked horizontal planes with a crisp downward merge arrow.
+ */
+@Composable
+fun MergeDownIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(24.dp)) {
+        val scale = size.width / 24f
+        fun pt(x: Float, y: Float) = Offset(x * scale, y * scale)
+
+        // Bottom target layer plane
+        val bottomPlane = Path().apply {
+            moveTo(4f * scale, 15.5f * scale)
+            lineTo(12f * scale, 19.5f * scale)
+            lineTo(20f * scale, 15.5f * scale)
+        }
+        drawPath(
+            bottomPlane,
+            color = tint.copy(alpha = 0.55f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 1.6f * scale,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+
+        // Top source layer wing + center merge arrow downward
+        val topLeftWing = Path().apply {
+            moveTo(4f * scale, 8.5f * scale)
+            lineTo(9.5f * scale, 11.2f * scale)
+        }
+        val topRightWing = Path().apply {
+            moveTo(20f * scale, 8.5f * scale)
+            lineTo(14.5f * scale, 11.2f * scale)
+        }
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 1.6f * scale,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        drawPath(topLeftWing, color = tint, style = stroke)
+        drawPath(topRightWing, color = tint, style = stroke)
+
+        drawLine(
+            color = tint,
+            start = pt(12f, 4.5f),
+            end = pt(12f, 15.0f),
+            strokeWidth = 1.7f * scale,
+            cap = StrokeCap.Round
+        )
+        val arrowHead = Path().apply {
+            moveTo(8.8f * scale, 11.8f * scale)
+            lineTo(12f * scale, 15.2f * scale)
+            lineTo(15.2f * scale, 11.8f * scale)
+        }
+        drawPath(arrowHead, color = tint, style = stroke)
+    }
+}
+
+/**
  * Custom vector icon for Liquify Tool (sinusoidal water ripple / fluid wave).
  */
 @Composable
