@@ -429,6 +429,17 @@ private fun evaluatePreviewPaperGrain(x: Float, y: Float, grainType: Int, grainS
     }
 }
 
+private class StrokePreviewScratch(width: Int, height: Int) {
+    private val count = width * height
+    val pixels = IntArray(count)
+    val alphaAccum = FloatArray(count)
+    val baseAlpha = FloatArray(count)
+    val basePremulR = FloatArray(count)
+    val basePremulG = FloatArray(count)
+    val basePremulB = FloatArray(count)
+    val grainCache = FloatArray(count)
+}
+
 private fun renderStrokePreviewBitmap(
     width: Int,
     height: Int,
@@ -454,14 +465,23 @@ private fun renderStrokePreviewBitmap(
     grainDepth: Float,
     particleNoise: Float,
     wetness: Float,
-    multiply: Float = 0f
+    multiply: Float = 0f,
+    scratch: StrokePreviewScratch = StrokePreviewScratch(width, height)
 ): Bitmap {
-    val pixels = IntArray(width * height) { bgColorInt }
-    val alphaAccum = FloatArray(width * height)
-    val baseAlpha = FloatArray(width * height)
-    val basePremulR = FloatArray(width * height)
-    val basePremulG = FloatArray(width * height)
-    val basePremulB = FloatArray(width * height)
+    val pixels = scratch.pixels
+    val alphaAccum = scratch.alphaAccum
+    val baseAlpha = scratch.baseAlpha
+    val basePremulR = scratch.basePremulR
+    val basePremulG = scratch.basePremulG
+    val basePremulB = scratch.basePremulB
+    val grainCache = scratch.grainCache
+    pixels.fill(bgColorInt)
+    alphaAccum.fill(0f)
+    baseAlpha.fill(0f)
+    basePremulR.fill(0f)
+    basePremulG.fill(0f)
+    basePremulB.fill(0f)
+    grainCache.fill(-1f)
 
     val sr = (strokeColorInt ushr 16) and 0xFF
     val sg = (strokeColorInt ushr 8) and 0xFF
@@ -542,15 +562,23 @@ private fun renderStrokePreviewBitmap(
         val y0 = floor(cy - radius - 1f).toInt().coerceIn(0, height - 1)
         val y1 = floor(cy + radius + 1f).toInt().coerceIn(0, height - 1)
 
+        val rSq = radius * radius
         for (py in y0..y1) {
             val rowIdx = py * width
             val dy = (py + 0.5f) - cy
+            val dySq = dy * dy
             for (px in x0..x1) {
                 val dx = (px + 0.5f) - cx
-                val dist = hypot(dx, dy) / radius
-                if (dist >= 1.0f) continue
+                val dSq = dx * dx + dySq
+                if (dSq >= rSq) continue
+                val dist = kotlin.math.sqrt(dSq) / radius
 
-                val tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale)
+                val idx = rowIdx + px
+                var tooth = grainCache[idx]
+                if (tooth < 0f) {
+                    tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale)
+                    grainCache[idx] = tooth
+                }
                 val wetBleed = (tooth - 0.5f) * 0.22f * wetness * (0.40f + 0.60f * grainDepth)
                 val wSmooth = previewSmoothstep(0.35f, 0.95f, dist)
                 val effDist = dist + (previewClamp01(dist + wetBleed) - dist) * wSmooth
@@ -568,7 +596,6 @@ private fun renderStrokePreviewBitmap(
                 }
 
                 if (coverage > 0.002f) {
-                    val idx = rowIdx + px
                     val prevA = alphaAccum[idx]
                     val targetCap = dabAlpha
                     if (prevA < targetCap) {
@@ -693,6 +720,7 @@ fun StrokePreviewBox(
     val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
     val previewBgInt = if (luminance > 0.72f) 0xFF14171E.toInt() else 0xFFE9E5DD.toInt()
 
+    val previewScratch = remember { StrokePreviewScratch(width = 224, height = 48) }
     val previewBitmap = remember(
         brushType,
         brushSize,
@@ -743,7 +771,8 @@ fun StrokePreviewBox(
             grainDepth = grainDepth,
             particleNoise = particleNoise,
             wetness = wetness,
-            multiply = multiply
+            multiply = multiply,
+            scratch = previewScratch
         ).asImageBitmap()
     }
 
