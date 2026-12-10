@@ -62,6 +62,7 @@ class Viewport(
 
     @Volatile var screenWidth: Int = max(1, initialWidth)
     @Volatile var screenHeight: Int = max(1, initialHeight)
+    @Volatile var hasRestoredState: Boolean = false
 
     private val tempBounds = FloatArray(4)
     private val panBuf = FloatArray(2)
@@ -195,6 +196,7 @@ class Viewport(
     }
 
     fun reset() {
+        hasRestoredState = false
         if (nativePtr != 0L) {
             MiltonNative.viewportReset(nativePtr)
             synchronized(panBuf) {

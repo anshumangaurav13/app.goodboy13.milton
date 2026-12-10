@@ -683,7 +683,7 @@ class MiltonCanvasView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         renderer.viewport.preserveCenterOnResize(w, h, oldw, oldh)
-        if (oldw == 0 && oldh == 0) {
+        if (oldw == 0 && oldh == 0 && !renderer.viewport.hasRestoredState) {
             renderer.viewport.reset()
         }
         frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())

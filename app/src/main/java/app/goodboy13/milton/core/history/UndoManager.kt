@@ -9,6 +9,7 @@ import app.goodboy13.milton.core.tile.TileCoord
 import app.goodboy13.milton.core.tile.TileMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
@@ -113,6 +114,13 @@ class UndoManager(val maxHistorySize: Int = 30) {
 
     // Dedicated background coroutine scope for asynchronous tile delta compression
     private val undoScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    @Volatile
+    private var activeCommitJob: Job? = null
+
+    suspend fun awaitPendingCommits() {
+        activeCommitJob?.join()
+    }
 
     // Tiles touched in the currently active stroke before stamping:
     private val pendingPreStrokeRaw = mutableMapOf<Pair<Long, TileCoord>, ByteArray?>()
@@ -224,7 +232,9 @@ class UndoManager(val maxHistorySize: Int = 30) {
         }
 
         transactionState = HistoryTransactionState.BackgroundCompressing(workItems.size)
-        undoScope.launch(Dispatchers.Default) {
+        val prevJob = activeCommitJob
+        activeCommitJob = undoScope.launch(Dispatchers.Default) {
+            prevJob?.join()
             val deltas = mutableListOf<TileDelta>()
 
             for (item in workItems) {

@@ -153,11 +153,14 @@ class CanvasViewModel : ViewModel() {
         }
 
         canvasView.layerManager.onLayersChangedListener = {
+            val wasRestoring = storageManager.autosaveCoordinator.isRestoringSession
             viewModelScope.launch(Dispatchers.Main) {
-                markUnsavedChanges()
+                if (!wasRestoring) {
+                    markUnsavedChanges()
+                    storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+                }
                 canvasView.requestRedraw()
                 updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId)
-                storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
             }
         }
 
@@ -279,8 +282,29 @@ class CanvasViewModel : ViewModel() {
                 val restored = storageManager.restoreAutosave(canvasView)
                 if (restored != null) {
                     _hasUnsavedChanges.value = restored.hasUnsavedChanges
+                    canvasView.renderer.runOnGlThread {
+                        val visibleBounds = canvasView.renderer.viewport.getVisibleWorldBounds()
+                        for (layer in canvasView.layerManager.layers) {
+                            if (layer.tileMap.getAllTiles().any { it.hasContent }) {
+                                val thumb = canvasView.renderer.sceneRenderer.captureThumbnail(
+                                    layer = layer,
+                                    visibleBounds = visibleBounds,
+                                    restoreFboId = 0,
+                                    restoreWidth = canvasView.width.coerceAtLeast(1),
+                                    restoreHeight = canvasView.height.coerceAtLeast(1)
+                                )
+                                canvasView.layerManager.updateLayerThumbnail(layer.id, thumb)
+                            }
+                        }
+                        canvasView.post {
+                            canvasView.layerManager.notifyThumbnailsChanged()
+                            updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId)
+                            canvasView.requestRedraw()
+                        }
+                    }
                     withContext(Dispatchers.Main) {
                         applyDocumentMetadata(restored, canvasView)
+                        canvasView.requestRedraw()
                     }
                 }
             } else {

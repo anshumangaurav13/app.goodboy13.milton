@@ -612,10 +612,32 @@ class SelectionTransformManager {
                 patch = patch,
                 tiles = candidateTiles
             )
+            var hasAnyContent = false
             for (tile in candidateTiles) {
-                canvasView.renderer.undoManager.registerPreModifiedTile(layer.id, tile.coord, null)
+                var tileHasAlpha = false
+                app.goodboy13.milton.core.memory.DirectBufferPool.useBuffer { directBuf ->
+                    tile.readPixelsDirect(directBuf)
+                    val totalBytes = TileCoord.TILE_SIZE * TileCoord.TILE_SIZE * 4
+                    var idx = 3
+                    while (idx < totalBytes) {
+                        if (directBuf.get(idx) != 0.toByte()) {
+                            tileHasAlpha = true
+                            break
+                        }
+                        idx += 4
+                    }
+                }
+                if (tileHasAlpha) {
+                    tile.hasContent = true
+                    hasAnyContent = true
+                    canvasView.renderer.undoManager.registerPreModifiedTile(layer.id, tile.coord, null)
+                } else {
+                    tile.hasContent = false
+                }
             }
-            canvasView.renderer.undoManager.commitMultiLayerStroke(listOf(layer.id to layer.tileMap))
+            if (hasAnyContent) {
+                canvasView.renderer.undoManager.commitMultiLayerStroke(listOf(layer.id to layer.tileMap))
+            }
         }
 
         val visibleBounds = canvasView.renderer.viewport.getVisibleWorldBounds()

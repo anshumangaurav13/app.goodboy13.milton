@@ -144,6 +144,7 @@ class AutosaveCoordinator(
         autosaveJob?.cancel()
         autosaveJob = scope.launch {
             delay(AUTOSAVE_DEBOUNCE_MS)
+            canvasView.renderer.undoManager.awaitPendingCommits()
             performAutosave(documentTitle, canvasView)
         }
     }
@@ -156,6 +157,7 @@ class AutosaveCoordinator(
         canvasView: MiltonCanvasView
     ) = withContext(Dispatchers.IO) {
         autosaveJob?.cancel()
+        canvasView.renderer.undoManager.awaitPendingCommits()
         performAutosave(documentTitle, canvasView)
     }
 
@@ -309,7 +311,8 @@ class AutosaveCoordinator(
             canvasView.backgroundColorRgb = metadata.backgroundColorRgb
             renderer.backgroundColorRgb = metadata.backgroundColorRgb
 
-            // 2. Restore viewport
+            // 2. Restore viewport (mark restored so initial layout onSizeChanged preserves saved camera)
+            viewport.hasRestoredState = true
             viewport.panX = metadata.viewportPanX
             viewport.panY = metadata.viewportPanY
             viewport.zoom = metadata.viewportZoom
@@ -325,10 +328,10 @@ class AutosaveCoordinator(
                 restoreLayerTiles(layer, desc, sourceTilesDir)
             }
 
-            // 4. Clear undo history
+            // 4. Clear undo history and redraw on main UI thread
             renderer.undoManager.clear()
-            canvasView.requestRedraw()
             canvasView.post {
+                canvasView.requestRedraw()
                 canvasView.onViewportChanged?.invoke(viewport.zoom, viewport.rotationDegrees)
             }
         } finally {

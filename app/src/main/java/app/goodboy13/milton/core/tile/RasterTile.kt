@@ -89,9 +89,13 @@ class RasterTile(
         get() = residenceState is TileResidenceState.SwappedToDisk
         set(value) {
             if (value) {
-                residenceState = TileResidenceState.SwappedToDisk
+                if (residenceState !is TileResidenceState.SwappedToDisk) {
+                    residenceState = TileResidenceState.SwappedToDisk
+                    onStateChanged?.invoke(this)
+                }
             } else if (residenceState is TileResidenceState.SwappedToDisk) {
                 residenceState = TileResidenceState.VirtualEmpty
+                onStateChanged?.invoke(this)
             }
         }
 
