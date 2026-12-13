@@ -21,6 +21,9 @@ interface KeyboardShortcutActions {
     fun onCycleEraser()
     fun onToggleEyedropper()
     fun onSelectLasso()
+    fun onSelectLiquify() {}
+    fun onConfirmActiveMode() {}
+    fun onCancelActiveMode() {}
 
     // Brush Parameters & Color
     fun onStepBrushSize(increase: Boolean)
@@ -156,7 +159,7 @@ class KeyboardShortcutHandler(
             actions.onUndo()
             return true
         }
-        if ((ctrl && shift && keyCode == KeyEvent.KEYCODE_Z) || (ctrl && !shift && !alt && keyCode == KeyEvent.KEYCODE_Y)) {
+        if ((ctrl && shift && !alt && keyCode == KeyEvent.KEYCODE_Z) || (ctrl && !shift && !alt && keyCode == KeyEvent.KEYCODE_Y)) {
             actions.onRedo()
             return true
         }
@@ -216,6 +219,18 @@ class KeyboardShortcutHandler(
         }
         if (!ctrl && !shift && !alt && keyCode == KeyEvent.KEYCODE_L) {
             actions.onSelectLasso()
+            return true
+        }
+        if (!ctrl && !shift && !alt && keyCode == KeyEvent.KEYCODE_Q) {
+            actions.onSelectLiquify()
+            return true
+        }
+        if (!ctrl && !shift && !alt && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            actions.onConfirmActiveMode()
+            return true
+        }
+        if (!ctrl && !shift && !alt && keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            actions.onCancelActiveMode()
             return true
         }
 

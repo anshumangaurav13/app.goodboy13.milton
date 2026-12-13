@@ -5,9 +5,22 @@ import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.model.BezierControlPoints
-import app.goodboy13.milton.core.model.PressureCurveDefaults
+import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.storage.SavedProjectSummary
 import app.goodboy13.milton.ui.EyedropperReticleState
+
+/**
+ * Live brush stamp indicator state shown when adjusting size, opacity, hardness, or flow.
+ */
+data class BrushStampPreviewState(
+    val isActive: Boolean = false,
+    val activeParameter: String = "",
+    val sizePx: Float = 0f,
+    val opacity: Float = 0f,
+    val hardness: Float = 0.85f,
+    val colorRgb: Int = PaletteDefaults.DEFAULT_BRUSH_COLOR,
+    val brushType: BrushType = BrushType.PENCIL
+)
 
 /**
  * State representing the active stylus brush, color, and stroke dynamics.
@@ -44,14 +57,15 @@ data class ToolUiState(
     val isEyedropperActive: Boolean = false,
     val isStrokePredictionEnabled: Boolean = false,
     val recentColors: List<Int> = PaletteDefaults.DEFAULT_RECENT_COLORS,
-    val eyedropperReticleState: EyedropperReticleState = EyedropperReticleState()
+    val eyedropperReticleState: EyedropperReticleState = EyedropperReticleState(),
+    val stampPreview: BrushStampPreviewState = BrushStampPreviewState()
 ) {
     val allGraphitePresets: List<app.goodboy13.milton.core.constants.GraphitePreset>
         get() = BrushDefaults.GRAPHITE_PRESETS + customPresets
 }
 
 /**
- * State representing open floating utility windows in standard layout mode.
+ * State representing open anchored utility popovers in standard layout mode.
  */
 data class WorkspaceWindowsState(
     val toolParameters: Boolean = false,
@@ -60,8 +74,8 @@ data class WorkspaceWindowsState(
 )
 
 /**
- * State machine representing workspace layout: Standard workspace with configurable floating windows,
- * or Zen mode (immersive distraction-free canvas) that tucks windows away while saving previous layout.
+ * State machine representing workspace layout: Standard workspace with anchored popovers,
+ * or Zen mode (immersive distraction-free canvas) that tucks chrome away while saving previous layout.
  */
 sealed interface WorkspaceLayoutMode {
     data class Standard(val windows: WorkspaceWindowsState = WorkspaceWindowsState()) : WorkspaceLayoutMode
@@ -69,7 +83,32 @@ sealed interface WorkspaceLayoutMode {
 }
 
 /**
+ * Exclusive active canvas interaction mode derived from tool & selection state so incompatible
+ * modes cannot overlap.
+ */
+sealed interface CanvasMode {
+    data class Drawing(val brushType: BrushType) : CanvasMode
+    object Eyedropper : CanvasMode
+    data class LassoSelecting(val forLiquify: Boolean) : CanvasMode
+    data class Transforming(val isImagePlacement: Boolean, val layerCount: Int) : CanvasMode
+    data class Liquifying(val layerCount: Int) : CanvasMode
+}
+
+/**
+ * Single exclusive modal dialog state.
+ */
+sealed interface CanvasModalDialog {
+    object None : CanvasModalDialog
+    object ConfirmNewProject : CanvasModalDialog
+    data class ConfirmLoadProject(val projectId: String, val projectTitle: String) : CanvasModalDialog
+    data class ConfirmDeleteProject(val projectId: String, val projectTitle: String) : CanvasModalDialog
+    data class ConfirmDeleteLayer(val layerId: Long, val layerName: String) : CanvasModalDialog
+    object KeyboardShortcuts : CanvasModalDialog
+}
+
+/**
  * State representing camera viewport transform, locks, and history availability.
+ * [viewportRevision] increments on every pan/zoom/rotate/flip change so overlays stay locked to GL frames.
  */
 data class ViewportUiState(
     val zoomLevel: Float = 0.5f,
@@ -80,7 +119,9 @@ data class ViewportUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val layoutMode: WorkspaceLayoutMode = WorkspaceLayoutMode.Standard(),
-    val isModifierHeld: Boolean = false
+    val isModifierHeld: Boolean = false,
+    val activeModifierHint: String? = null,
+    val viewportRevision: Long = 0L
 ) {
     val isZenMode: Boolean get() = layoutMode is WorkspaceLayoutMode.Zen
 
@@ -93,7 +134,8 @@ data class ViewportUiState(
         canUndo: Boolean = false,
         canRedo: Boolean = false,
         isZenMode: Boolean,
-        isModifierHeld: Boolean = false
+        isModifierHeld: Boolean = false,
+        viewportRevision: Long = 0L
     ) : this(
         zoomLevel = zoomLevel,
         rotationDegrees = rotationDegrees,
@@ -103,7 +145,8 @@ data class ViewportUiState(
         canUndo = canUndo,
         canRedo = canRedo,
         layoutMode = if (isZenMode) WorkspaceLayoutMode.Zen() else WorkspaceLayoutMode.Standard(),
-        isModifierHeld = isModifierHeld
+        isModifierHeld = isModifierHeld,
+        viewportRevision = viewportRevision
     )
 }
 
@@ -113,6 +156,7 @@ data class ViewportUiState(
 data class DocumentUiState(
     val documentTitle: String = "Untitled Artwork",
     val activeProjectId: String? = null,
+    val hasUnsavedChanges: Boolean = false,
     val canvasBackgroundColor: Int = PaletteDefaults.CANVAS_BACKGROUND_DEFAULT,
     val savedProjects: List<SavedProjectSummary> = emptyList(),
     val totalSavedProjectsSize: String = "0 KB",
@@ -136,6 +180,23 @@ data class CanvasUiState(
     val viewport: ViewportUiState = ViewportUiState(),
     val document: DocumentUiState = DocumentUiState(),
     val layers: LayersUiState = LayersUiState(),
-    val selectionState: app.goodboy13.milton.core.selection.SelectionState = app.goodboy13.milton.core.selection.SelectionState.Idle,
-    val selectedTransformLayerIds: Set<Long> = emptySet()
-)
+    val selectionState: SelectionState = SelectionState.Idle,
+    val selectedTransformLayerIds: Set<Long> = emptySet(),
+    val modalDialog: CanvasModalDialog = CanvasModalDialog.None
+) {
+    val canvasMode: CanvasMode
+        get() = when {
+            tool.isEyedropperActive -> CanvasMode.Eyedropper
+            selectionState is SelectionState.ActiveTransform -> CanvasMode.Transforming(
+                isImagePlacement = selectionState.session.isImagePlacement,
+                layerCount = selectionState.session.targetLayerIds.size
+            )
+            selectionState is SelectionState.ActiveLiquify -> CanvasMode.Liquifying(
+                layerCount = selectionState.session.targetLayerIds.size
+            )
+            selectionState is SelectionState.DrawingLasso -> CanvasMode.LassoSelecting(
+                forLiquify = tool.brushType == BrushType.LIQUIFY
+            )
+            else -> CanvasMode.Drawing(tool.brushType)
+        }
+}

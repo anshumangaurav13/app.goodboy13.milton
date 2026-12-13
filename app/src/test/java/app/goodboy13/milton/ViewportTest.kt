@@ -252,4 +252,33 @@ class ViewportTest {
         assertEquals(oldCenterWorld.x, newCenterWorld.x, 0.01f)
         assertEquals(oldCenterWorld.y, newCenterWorld.y, 0.01f)
     }
+
+    @Test
+    fun testCenterPivotedZoomAndRotationCyclePreserveScreenCenter() {
+        val viewport = Viewport().apply {
+            updateScreenSize(1200, 800)
+            panX = 240f
+            panY = 180f
+            zoom = 0.72f
+            rotationDegrees = 12f
+        }
+        val cx = 600f
+        val cy = 400f
+        val initialCenterWorld = viewport.screenToWorld(cx, cy)
+
+        // Zoom pivot around screen center without translating to world origin
+        val factor = 0.5f / viewport.zoom
+        viewport.applyGesture(cx, cy, cx, cy, factor, 0f)
+        assertEquals(0.5f, viewport.zoom, 0.001f)
+        val afterZoomWorld = viewport.screenToWorld(cx, cy)
+        assertEquals(initialCenterWorld.x, afterZoomWorld.x, 0.05f)
+        assertEquals(initialCenterWorld.y, afterZoomWorld.y, 0.05f)
+
+        // Rotation pivot around screen center to 90 degrees
+        viewport.applyGesture(cx, cy, cx, cy, 1.0f, 78f)
+        assertEquals(90f, viewport.rotationDegrees, 0.01f)
+        val afterRotWorld = viewport.screenToWorld(cx, cy)
+        assertEquals(initialCenterWorld.x, afterRotWorld.x, 0.05f)
+        assertEquals(initialCenterWorld.y, afterRotWorld.y, 0.05f)
+    }
 }

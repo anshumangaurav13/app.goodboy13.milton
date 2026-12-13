@@ -179,9 +179,6 @@ data class BrushProperties(
         spacing = preset.spacing
         brushMode = preset.brushMode
         isEraser = preset.isEraser
-        if (type == BrushType.PEN) {
-            hardness = preset.hardness
-        }
     }
 
     fun loadPreferences(context: android.content.Context) {
@@ -226,37 +223,12 @@ data class BrushProperties(
         val active = app.goodboy13.milton.core.preferences.ToolPreferences.loadActiveBrushType(context)
 
         if (loadedPreset !in validPresetNames) {
-            val defaultSketch = BrushDefaults.GRAPHITE_PRESETS.first()
-            applyGraphitePreset(defaultSketch)
-            savedSizes[BrushType.PENCIL] = size
-            savedOpacities[BrushType.PENCIL] = opacity
-            savedHardnesses[BrushType.PENCIL] = hardness
-            savedParticleNoises[BrushType.PENCIL] = particleNoise
-            savedGrainDepths[BrushType.PENCIL] = grainDepth
-            savedGrainTypes[BrushType.PENCIL] = grainType
-            savedGrainScales[BrushType.PENCIL] = grainScale
-            savedMinDensities[BrushType.PENCIL] = minDensity
-            savedMaxDensities[BrushType.PENCIL] = maxDensity
-            savedWetnesses[BrushType.PENCIL] = wetness
-            savedMultiplies[BrushType.PENCIL] = multiply
-            savedTilts[BrushType.PENCIL] = tilt
-            savedFlows[BrushType.PENCIL] = flow
-            savedStabilizers[BrushType.PENCIL] = stabilizer
-            savedSizeBeziers[BrushType.PENCIL] = sizeBezierConfig
-            savedSizeVelocityBeziers[BrushType.PENCIL] = sizeVelocityBezierConfig
-            savedOpacityBeziers[BrushType.PENCIL] = opacityBezierConfig
-            savedOpacityVelocityBeziers[BrushType.PENCIL] = opacityVelocityBezierConfig
-            savedHardnessBeziers[BrushType.PENCIL] = hardnessBezierConfig
-            savedHardnessVelocityBeziers[BrushType.PENCIL] = hardnessVelocityBezierConfig
-            savedFlowBeziers[BrushType.PENCIL] = flowBezierConfig
-            savedFlowVelocityBeziers[BrushType.PENCIL] = flowVelocityBezierConfig
-            savedTiltBeziers[BrushType.PENCIL] = tiltBezierConfig
-            applyPreset(active, saveCurrentFirst = false)
-            savePreferences(context)
+            activePreset = BrushDefaults.DEFAULT_GRAPHITE_PRESET
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
         } else {
             activePreset = loadedPreset
-            applyPreset(active, saveCurrentFirst = false)
         }
+        applyPreset(active, saveCurrentFirst = false)
     }
 
     fun savePreferences(context: android.content.Context) {

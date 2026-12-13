@@ -9,9 +9,6 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * Handles multi-touch gestures: single-finger pan, 2-finger pinch-zoom, and 2-finger rotation with fling inertia.
- */
-/**
  * Formal states for multi-touch gesture detection and velocity fling inertia.
  */
 sealed interface CanvasGestureState {
@@ -22,7 +19,8 @@ sealed interface CanvasGestureState {
         var initialX: Float,
         var initialY: Float,
         var maxPointers: Int = 1,
-        var maxMovement: Float = 0f
+        var maxMovement: Float = 0f,
+        var lastPointerLiftTimeMs: Long = 0L
     ) : CanvasGestureState
 
     data class Panning(
@@ -47,10 +45,11 @@ sealed interface CanvasGestureState {
 
 /**
  * Handles multi-touch gestures: single-finger pan, 2-finger pinch-zoom, and 2-finger rotation with fling inertia.
- * Governed by an explicit [CanvasGestureState] finite state machine.
+ * Governed by an explicit [CanvasGestureState] finite state machine with density-scaled thresholds.
  */
 class CanvasGestureDetector(
-    private val listener: GestureListener
+    private val listener: GestureListener,
+    density: Float = 1.0f
 ) {
     interface GestureListener {
         fun onPanZoomRotate(
@@ -68,6 +67,13 @@ class CanvasGestureDetector(
         fun onRedo()
     }
 
+    private val scale = density.coerceAtLeast(1.0f)
+    private val panSlopPx = 6f * scale
+    private val multiPanSlopPx = 8f * scale
+    private val pinchSpanSlopPx = 8f * scale
+    private val tapMaxDisplacementPx = 18f * scale
+    private val minFlingSpeedPx = 320f * scale
+
     var isZoomLocked: Boolean = false
     var isRotationLocked: Boolean = false
 
@@ -84,10 +90,10 @@ class CanvasGestureDetector(
     private var previousY: Float = 0f
     private var previousSpan: Float = 0f
     private var previousAngle: Float = 0f
+    private var activePanPointerId: Int = MotionEvent.INVALID_POINTER_ID
 
     private var velocityTracker: VelocityTracker? = null
 
-    // Fling inertia animation
     private val flingVelocities = FloatArray(2)
     private val flingDeltas = FloatArray(2)
     private val gestureResults = FloatArray(8)
@@ -151,12 +157,13 @@ class CanvasGestureDetector(
         flingCallback.reset()
         velocityTracker?.recycle()
         velocityTracker = null
+        activePanPointerId = MotionEvent.INVALID_POINTER_ID
         state = CanvasGestureState.Idle
     }
 
     fun startFling(vx: Float, vy: Float) {
         val speed = hypot(vx.toDouble(), vy.toDouble()).toFloat()
-        if (speed < 400f) {
+        if (speed < minFlingSpeedPx) {
             if (isGesturing) {
                 listener.onGestureEnd()
             }
@@ -173,6 +180,17 @@ class CanvasGestureDetector(
         choreographer.postFrameCallback(flingCallback)
     }
 
+    fun cancelActiveGesture() {
+        stopFling()
+        if (isGesturing) {
+            listener.onGestureEnd()
+        }
+        state = CanvasGestureState.Idle
+        activePanPointerId = MotionEvent.INVALID_POINTER_ID
+        velocityTracker?.recycle()
+        velocityTracker = null
+    }
+
     fun onTouchEvent(event: MotionEvent): Boolean {
         if (velocityTracker == null) {
             velocityTracker = VelocityTracker.obtain()
@@ -184,6 +202,7 @@ class CanvasGestureDetector(
                 stopFling()
                 previousX = event.x
                 previousY = event.y
+                activePanPointerId = event.getPointerId(0)
                 state = CanvasGestureState.TapEvaluating(
                     startTimeMs = System.currentTimeMillis(),
                     initialX = event.x,
@@ -219,6 +238,10 @@ class CanvasGestureDetector(
                         previousSpan = hypot((p1x - p0x).toDouble(), (p1y - p0y).toDouble()).toFloat()
                         previousAngle = Math.toDegrees(atan2((p1y - p0y).toDouble(), (p1x - p0x).toDouble())).toFloat()
                     }
+                    if (tapEval != null) {
+                        tapEval.initialX = previousX
+                        tapEval.initialY = previousY
+                    }
                 }
             }
 
@@ -227,18 +250,23 @@ class CanvasGestureDetector(
                 if (count == 1) {
                     val curX = event.x
                     val curY = event.y
+                    activePanPointerId = event.getPointerId(0)
                     val dx = curX - previousX
                     val dy = curY - previousY
                     val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
 
                     when (val s = state) {
                         is CanvasGestureState.TapEvaluating -> {
-                            s.maxMovement += dist
-                            if (s.maxMovement > 10f) {
+                            val netDist = hypot((curX - s.initialX).toDouble(), (curY - s.initialY).toDouble()).toFloat()
+                            s.maxMovement = maxOf(s.maxMovement, netDist)
+                            // Guard multi-finger tap sequential release against false panning
+                            val recentMultiLift = s.maxPointers >= 2 &&
+                                (System.currentTimeMillis() - s.lastPointerLiftTimeMs) < 90L
+                            if (!recentMultiLift && netDist > panSlopPx) {
                                 state = CanvasGestureState.Panning(
                                     previousX = previousX,
                                     previousY = previousY,
-                                    totalMovement = s.maxMovement
+                                    totalMovement = netDist
                                 )
                                 listener.onGestureStart()
                                 listener.onPanZoomRotate(previousX, previousY, curX, curY, 1.0f, 0f)
@@ -310,14 +338,15 @@ class CanvasGestureDetector(
 
                     when (val s = state) {
                         is CanvasGestureState.TapEvaluating -> {
-                            s.maxMovement += moveDist
-                            if (s.maxMovement > 12f || zoomDelta > 14f || abs(angleDelta) > 2.5f) {
+                            val netDist = hypot((curX - s.initialX).toDouble(), (curY - s.initialY).toDouble()).toFloat()
+                            s.maxMovement = maxOf(s.maxMovement, netDist)
+                            if (netDist > multiPanSlopPx || zoomDelta > pinchSpanSlopPx || abs(angleDelta) > 2.5f) {
                                 state = CanvasGestureState.PinchZoomRotating(
                                     previousX = curX,
                                     previousY = curY,
                                     previousSpan = curSpan,
                                     previousAngle = curAngle,
-                                    totalMovement = s.maxMovement
+                                    totalMovement = netDist
                                 )
                                 listener.onGestureStart()
                                 listener.onPanZoomRotate(previousX, previousY, curX, curY, zoomFactor, appliedAngle)
@@ -354,6 +383,9 @@ class CanvasGestureDetector(
             MotionEvent.ACTION_POINTER_UP -> {
                 val liftedIndex = event.actionIndex
                 val remainingCount = event.pointerCount - 1
+                (state as? CanvasGestureState.TapEvaluating)?.let {
+                    it.lastPointerLiftTimeMs = System.currentTimeMillis()
+                }
                 if (remainingCount >= 2) {
                     var idx0 = 0
                     if (idx0 == liftedIndex) idx0++
@@ -378,10 +410,16 @@ class CanvasGestureDetector(
                         previousSpan = hypot((p1x - p0x).toDouble(), (p1y - p0y).toDouble()).toFloat()
                         previousAngle = Math.toDegrees(atan2((p1y - p0y).toDouble(), (p1x - p0x).toDouble())).toFloat()
                     }
+                    activePanPointerId = event.getPointerId(idx0)
                 } else if (remainingCount == 1) {
                     val remainingIdx = if (liftedIndex == 0) 1 else 0
                     previousX = event.getX(remainingIdx)
                     previousY = event.getY(remainingIdx)
+                    activePanPointerId = event.getPointerId(remainingIdx)
+                    (state as? CanvasGestureState.TapEvaluating)?.let {
+                        it.initialX = previousX
+                        it.initialY = previousY
+                    }
                 }
             }
 
@@ -391,7 +429,7 @@ class CanvasGestureDetector(
 
                 if (tapEval != null) {
                     val duration = System.currentTimeMillis() - tapEval.startTimeMs
-                    val isTap = duration < 320L && tapEval.maxMovement < 28f
+                    val isTap = duration < 320L && tapEval.maxMovement < tapMaxDisplacementPx
                     if (isTap) {
                         if (tapEval.maxPointers == 2) {
                             listener.onUndo()
@@ -402,25 +440,21 @@ class CanvasGestureDetector(
                     state = CanvasGestureState.Idle
                 } else if (wasGesturing) {
                     velocityTracker?.computeCurrentVelocity(1000)
-                    val vx = velocityTracker?.xVelocity ?: 0f
-                    val vy = velocityTracker?.yVelocity ?: 0f
+                    val pid = if (activePanPointerId != MotionEvent.INVALID_POINTER_ID) activePanPointerId else event.getPointerId(0)
+                    val vx = velocityTracker?.getXVelocity(pid) ?: 0f
+                    val vy = velocityTracker?.getYVelocity(pid) ?: 0f
                     startFling(vx, vy)
                 } else {
                     state = CanvasGestureState.Idle
                 }
 
+                activePanPointerId = MotionEvent.INVALID_POINTER_ID
                 velocityTracker?.recycle()
                 velocityTracker = null
             }
 
             MotionEvent.ACTION_CANCEL -> {
-                stopFling()
-                if (isGesturing) {
-                    listener.onGestureEnd()
-                }
-                state = CanvasGestureState.Idle
-                velocityTracker?.recycle()
-                velocityTracker = null
+                cancelActiveGesture()
             }
         }
         return true

@@ -10,19 +10,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -30,26 +30,29 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
-import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.storage.CanvasExportEngine
 import app.goodboy13.milton.core.storage.DocumentStorageManager
 import app.goodboy13.milton.ui.CanvasViewModel
 import app.goodboy13.milton.ui.MiltonCanvasView
 import app.goodboy13.milton.ui.MiltonTabletUi
+import app.goodboy13.milton.ui.state.CanvasModalDialog
 import app.goodboy13.milton.ui.state.CanvasUiActions
 import app.goodboy13.milton.ui.state.DocumentActions
 import app.goodboy13.milton.ui.state.LayerActions
 import app.goodboy13.milton.ui.state.ToolActions
 import app.goodboy13.milton.ui.state.ViewportActions
+import app.goodboy13.milton.ui.theme.MiltonTheme
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "MainActivity"
 
 /**
  * Host Activity for Milton Canvas.
- * Follows MVI/UDF pattern: delegates business logic, storage coordination, and state management
- * to [CanvasViewModel] while managing system window insets, Android view hierarchies, and intents.
+ * Delegates business logic, storage coordination, and state management to [CanvasViewModel]
+ * while wrapping Compose chrome in [MiltonTheme] (Material 3 dark color scheme).
  */
 class MainActivity : ComponentActivity() {
 
@@ -63,10 +66,8 @@ class MainActivity : ComponentActivity() {
         storageManager = DocumentStorageManager(applicationContext)
         viewModel = ViewModelProvider(this)[CanvasViewModel::class.java]
 
-        // Clear window background so SurfaceView is directly visible
         window.setBackgroundDrawable(null)
 
-        // Immersive sticky fullscreen for full drawing surface
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -77,7 +78,6 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            loadToolPreferences(applicationContext)
             isFocusable = true
             isFocusableInTouchMode = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -94,7 +94,15 @@ class MainActivity : ComponentActivity() {
                 isShiftHeld: Boolean
             ) {
                 canvasView.setModifierState(isSpaceHeld, isCtrlHeld, isAltHeld, isRHeld, isShiftHeld)
-                viewModel.setModifierHeld(isSpaceHeld || isCtrlHeld || isAltHeld || isRHeld)
+                val hint = when {
+                    isCtrlHeld && isAltHeld -> "Ctrl+Alt · Drag to Resize Brush"
+                    isCtrlHeld && isSpaceHeld -> "Ctrl+Space · Drag to Zoom"
+                    isSpaceHeld -> "Space · Drag to Pan"
+                    isRHeld -> "R · Drag to Rotate"
+                    isAltHeld -> "Alt · Tap/Drag Eyedropper"
+                    else -> null
+                }
+                viewModel.setModifierHeld(isSpaceHeld || isCtrlHeld || isAltHeld || isRHeld, hint)
             }
 
             override fun onToggleCanvasFlip() {
@@ -106,11 +114,11 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onToggleZoom50or100() {
-                canvasView.toggleZoom50or100()
+                viewModel.toggleZoom50or100(canvasView)
             }
 
             override fun onResetRotation() {
-                canvasView.resetRotation()
+                viewModel.resetRotation(canvasView)
             }
 
             override fun onSelectPaintbrush() {
@@ -133,12 +141,26 @@ class MainActivity : ComponentActivity() {
                 viewModel.selectLasso(canvasView)
             }
 
+            override fun onSelectLiquify() {
+                viewModel.selectLiquify(canvasView)
+            }
+
+            override fun onConfirmActiveMode() {
+                viewModel.confirmActiveMode(canvasView)
+            }
+
+            override fun onCancelActiveMode() {
+                viewModel.cancelActiveMode(canvasView)
+            }
+
             override fun onStepBrushSize(increase: Boolean) {
                 canvasView.stepBrushSize(increase)
+                viewModel.flashBrushStampPreview("Size")
             }
 
             override fun onSetBrushOpacity(opacity: Float) {
                 viewModel.setBrushOpacity(opacity, canvasView)
+                viewModel.flashBrushStampPreview("Opacity")
             }
 
             override fun onSwapRecentColor() {
@@ -185,14 +207,10 @@ class MainActivity : ComponentActivity() {
         })
 
         setContent {
-            MaterialTheme {
+            MiltonTheme {
                 val uiState by viewModel.uiState.collectAsState()
-                val showNewProjectDialog by viewModel.showNewProjectDialog.collectAsState()
-                val showLoadProjectConfirmationDialog by viewModel.showLoadProjectConfirmationDialog.collectAsState()
-                val pendingLoadProjectTitle by viewModel.pendingLoadProjectTitle.collectAsState()
                 val layerManager = canvasView.layerManager
 
-                // Import .milton project archive launcher
                 val importMiltonLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.OpenDocument()
                 ) { uri ->
@@ -218,7 +236,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Import image into an editable tracing layer
                 val importImageLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.GetContent()
                 ) { uri ->
@@ -234,7 +251,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Bind canvas engine and events to ViewModel
                 LaunchedEffect(canvasView) {
                     viewModel.bindCanvasEvents(canvasView, storageManager)
                 }
@@ -268,22 +284,24 @@ class MainActivity : ComponentActivity() {
                         onBrushMultiplyChange = { viewModel.setBrushMultiply(it, canvasView) },
                         onSelectGraphitePreset = { viewModel.selectGraphitePreset(it, canvasView) },
                         onSaveCustomPreset = { viewModel.saveCurrentAsPreset(it, canvasView) },
-                        onDeleteCustomPreset = { viewModel.deleteCustomPreset(it) },
+                        onDeleteCustomPreset = { viewModel.deleteCustomPreset(it, canvasView) },
                         onToggleEyedropper = { viewModel.toggleEyedropper(canvasView) },
-                        onToggleStrokePrediction = { viewModel.toggleStrokePrediction(canvasView) }
+                        onToggleStrokePrediction = { viewModel.toggleStrokePrediction(canvasView) },
+                        onBrushAdjustmentActiveChange = { active, label ->
+                            viewModel.setBrushStampAdjustmentPreview(active, label)
+                        }
                     ),
                     viewport = ViewportActions(
                         onUndo = { canvasView.undo() },
                         onRedo = { canvasView.redo() },
                         onToggleFlipCanvas = { viewModel.toggleCanvasFlip(canvasView) },
+                        onToggleZoom50or100 = { viewModel.toggleZoom50or100(canvasView) },
                         onToggleZoomLock = { viewModel.toggleZoomLock(canvasView) },
+                        onCycleRotation90 = { viewModel.cycleRotation90(canvasView) },
                         onToggleRotationLock = { viewModel.toggleRotationLock(canvasView) },
                         onResetCanvas = { viewModel.resetCanvas(canvasView) },
                         onToggleZenMode = { viewModel.setZenMode(it) },
-                        onTrimBudget = {
-                            canvasView.renderer.requestTrimBudget()
-                            canvasView.requestRedraw()
-                        }
+                        onSetWindowsState = { viewModel.setWorkspaceWindows(it) }
                     ),
                     document = DocumentActions(
                         onTitleChange = { viewModel.setDocumentTitle(it, canvasView, storageManager) },
@@ -306,9 +324,13 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onDeleteSavedProject = { projId ->
-                            viewModel.deleteProjectFromLibrary(storageManager, projId) {
-                                Toast.makeText(this@MainActivity, "Project deleted", Toast.LENGTH_SHORT).show()
-                            }
+                            val target = storageManager.listSavedProjects().find { it.id == projId }
+                            viewModel.setModalDialog(
+                                CanvasModalDialog.ConfirmDeleteProject(
+                                    projectId = projId,
+                                    projectTitle = target?.title ?: "Project"
+                                )
+                            )
                         },
                         onMenuOpened = { viewModel.refreshProjectMetrics(storageManager) },
                         onExportMilton = {
@@ -355,21 +377,15 @@ class MainActivity : ComponentActivity() {
                         },
                         onImportMilton = { importMiltonLauncher.launch(arrayOf("*/*")) },
                         onImportImage = { importImageLauncher.launch("image/*") },
-                        onTextInputActiveChanged = { viewModel.setTextInputActive(it) }
+                        onTextInputActiveChanged = { token, active -> viewModel.setTextInputActive(token, active) },
+                        onShowKeyboardShortcuts = { viewModel.setModalDialog(CanvasModalDialog.KeyboardShortcuts) },
+                        onDismissModalDialog = { viewModel.dismissModalDialog() }
                     ),
                     layers = LayerActions(
-                        onSelectLayer = { id ->
-                            viewModel.selectLayer(id, canvasView)
-                        },
-                        onAddLayer = {
-                            viewModel.addNewLayer(canvasView)
-                        },
-                        onDeleteLayer = { id ->
-                            viewModel.deleteLayer(id, canvasView)
-                        },
-                        onMergeDownLayer = { id ->
-                            viewModel.mergeDownLayer(id, canvasView)
-                        },
+                        onSelectLayer = { id -> viewModel.selectLayer(id, canvasView) },
+                        onAddLayer = { viewModel.addNewLayer(canvasView) },
+                        onDeleteLayer = { id -> viewModel.deleteLayer(id, canvasView) },
+                        onMergeDownLayer = { id -> viewModel.mergeDownLayer(id, canvasView) },
                         onClearLayer = { id ->
                             canvasView.clearLayer(id)
                             viewModel.markUnsavedChanges()
@@ -395,17 +411,11 @@ class MainActivity : ComponentActivity() {
                             layerManager.moveLayerDown(id)
                             viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
                         },
-                        onReorderLayer = { from, to ->
-                            layerManager.moveLayer(from, to)
-                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
-                        },
                         onReorderLayers = { newOrderIds ->
                             layerManager.reorderLayersById(newOrderIds)
                             viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
                         },
-                        onToggleTransformLayer = { id ->
-                            viewModel.toggleTransformLayer(id, canvasView)
-                        },
+                        onToggleTransformLayer = { id -> viewModel.toggleTransformLayer(id, canvasView) },
                         onLayersPanelVisibleChanged = { visible ->
                             canvasView.renderer.setLayersPanelVisible(canvasView, visible)
                         }
@@ -442,111 +452,152 @@ class MainActivity : ComponentActivity() {
                         viewport = canvasView.renderer.viewport
                     )
 
-                    if (showNewProjectDialog) {
-                        AlertDialog(
-                            onDismissRequest = { viewModel.setShowNewProjectDialog(false) },
-                            title = {
-                                Text("Start New Project?", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
-                            },
-                            text = {
-                                Text(
-                                    "Do you want to save the current artwork before starting a new project, or discard changes?",
-                                    color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextSecondary
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        viewModel.setShowNewProjectDialog(false)
-                                        viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
-                                            viewModel.createNewBlankProject(canvasView, storageManager) {
-                                                Toast.makeText(this@MainActivity, "Saved and created new project", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Text("Save & New", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentPrimary, fontWeight = FontWeight.Bold)
-                                }
-                            },
-                            dismissButton = {
-                                Row {
-                                    TextButton(
-                                        onClick = { viewModel.setShowNewProjectDialog(false) }
-                                    ) {
-                                        Text("Cancel", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextMuted)
-                                    }
+                    when (val modal = uiState.modalDialog) {
+                        is CanvasModalDialog.ConfirmNewProject -> {
+                            AlertDialog(
+                                onDismissRequest = { viewModel.dismissModalDialog() },
+                                title = {
+                                    Text("Start New Project?", color = MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
+                                },
+                                text = {
+                                    Text(
+                                        "Do you want to save the current artwork before starting a new project, or discard unsaved changes?",
+                                        color = MiltonUiTokens.TextSecondary
+                                    )
+                                },
+                                confirmButton = {
                                     TextButton(
                                         onClick = {
-                                            viewModel.setShowNewProjectDialog(false)
-                                            viewModel.createNewBlankProject(canvasView, storageManager) {
-                                                Toast.makeText(this@MainActivity, "Created new project", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    ) {
-                                        Text("Discard & New", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentDestructive)
-                                    }
-                                }
-                            },
-                            containerColor = app.goodboy13.milton.ui.theme.MiltonUiTokens.SurfaceDialog,
-                            shape = RoundedCornerShape(app.goodboy13.milton.ui.theme.MiltonUiTokens.RadiusDialog)
-                        )
-                    }
-
-                    if (showLoadProjectConfirmationDialog) {
-                        val pendingTitle = pendingLoadProjectTitle ?: "Project"
-                        AlertDialog(
-                            onDismissRequest = { viewModel.setShowLoadProjectConfirmationDialog(false) },
-                            title = {
-                                Text("Open Project?", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
-                            },
-                            text = {
-                                Text(
-                                    "Do you want to save the current artwork before opening '$pendingTitle', or discard changes?",
-                                    color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextSecondary
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        val targetId = viewModel.pendingLoadProjectId.value
-                                        viewModel.setShowLoadProjectConfirmationDialog(false)
-                                        if (targetId != null) {
+                                            viewModel.dismissModalDialog()
                                             viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
-                                                viewModel.loadProjectFromLibrary(canvasView, storageManager, targetId) { loadedTitle ->
+                                                viewModel.createNewBlankProject(canvasView, storageManager) {
+                                                    Toast.makeText(this@MainActivity, "Saved and created new project", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimary)
+                                    ) {
+                                        Text("Save & New", fontWeight = FontWeight.Bold)
+                                    }
+                                },
+                                dismissButton = {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = { viewModel.dismissModalDialog() },
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.TextMuted)
+                                        ) {
+                                            Text("Cancel")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                viewModel.dismissModalDialog()
+                                                viewModel.createNewBlankProject(canvasView, storageManager) {
+                                                    Toast.makeText(this@MainActivity, "Created new project", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
+                                        ) {
+                                            Text("Discard & New")
+                                        }
+                                    }
+                                },
+                                containerColor = MiltonUiTokens.SurfaceDialog,
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
+                            )
+                        }
+
+                        is CanvasModalDialog.ConfirmLoadProject -> {
+                            AlertDialog(
+                                onDismissRequest = { viewModel.dismissModalDialog() },
+                                title = {
+                                    Text("Open Project?", color = MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
+                                },
+                                text = {
+                                    Text(
+                                        "Save current artwork before opening '${modal.projectTitle}', or discard unsaved changes?",
+                                        color = MiltonUiTokens.TextSecondary
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.dismissModalDialog()
+                                            viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
+                                                viewModel.loadProjectFromLibrary(canvasView, storageManager, modal.projectId) { loadedTitle ->
                                                     Toast.makeText(this@MainActivity, "Saved and loaded '$loadedTitle'", Toast.LENGTH_SHORT).show()
                                                 }
                                             }
-                                        }
-                                    }
-                                ) {
-                                    Text("Save & Open", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentPrimary, fontWeight = FontWeight.Bold)
-                                }
-                            },
-                            dismissButton = {
-                                Row {
-                                    TextButton(
-                                        onClick = { viewModel.setShowLoadProjectConfirmationDialog(false) }
+                                        },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimary)
                                     ) {
-                                        Text("Cancel", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.TextMuted)
+                                        Text("Save & Open", fontWeight = FontWeight.Bold)
                                     }
-                                    TextButton(
-                                        onClick = {
-                                            val targetId = viewModel.pendingLoadProjectId.value
-                                            viewModel.setShowLoadProjectConfirmationDialog(false)
-                                            if (targetId != null) {
-                                                viewModel.loadProjectFromLibrary(canvasView, storageManager, targetId) { loadedTitle ->
+                                },
+                                dismissButton = {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = { viewModel.dismissModalDialog() },
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.TextMuted)
+                                        ) {
+                                            Text("Cancel")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                viewModel.dismissModalDialog()
+                                                viewModel.loadProjectFromLibrary(canvasView, storageManager, modal.projectId) { loadedTitle ->
                                                     Toast.makeText(this@MainActivity, "Loaded '$loadedTitle'", Toast.LENGTH_SHORT).show()
                                                 }
-                                            }
+                                            },
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
+                                        ) {
+                                            Text("Discard & Open")
                                         }
-                                    ) {
-                                        Text("Discard & Open", color = app.goodboy13.milton.ui.theme.MiltonUiTokens.AccentDestructive)
                                     }
-                                }
-                            },
-                            containerColor = app.goodboy13.milton.ui.theme.MiltonUiTokens.SurfaceDialog,
-                            shape = RoundedCornerShape(app.goodboy13.milton.ui.theme.MiltonUiTokens.RadiusDialog)
-                        )
+                                },
+                                containerColor = MiltonUiTokens.SurfaceDialog,
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
+                            )
+                        }
+
+                        is CanvasModalDialog.ConfirmDeleteProject -> {
+                            AlertDialog(
+                                onDismissRequest = { viewModel.dismissModalDialog() },
+                                title = {
+                                    Text("Delete Project?", color = MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
+                                },
+                                text = {
+                                    Text(
+                                        "Permanently delete '${modal.projectTitle}' from library? This cannot be undone.",
+                                        color = MiltonUiTokens.TextSecondary
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.dismissModalDialog()
+                                            viewModel.deleteProjectFromLibrary(storageManager, modal.projectId) {
+                                                Toast.makeText(this@MainActivity, "Deleted '${modal.projectTitle}'", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
+                                    ) {
+                                        Text("Delete", fontWeight = FontWeight.Bold)
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(
+                                        onClick = { viewModel.dismissModalDialog() },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.TextSecondary)
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                },
+                                containerColor = MiltonUiTokens.SurfaceDialog,
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
+                            )
+                        }
+
+                        else -> {}
                     }
                 }
             }
@@ -554,8 +605,17 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (::viewModel.isInitialized && viewModel.isTextInputActive.value) {
-            return super.dispatchKeyEvent(event)
+        if (::viewModel.isInitialized) {
+            if (viewModel.isTextInputActive.value) {
+                return super.dispatchKeyEvent(event)
+            }
+            if (viewModel.uiState.value.modalDialog != CanvasModalDialog.None) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+                    viewModel.dismissModalDialog()
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
         }
 
         if (::shortcutHandler.isInitialized) {
@@ -589,7 +649,9 @@ class MainActivity : ComponentActivity() {
         }
         if (::canvasView.isInitialized && ::storageManager.isInitialized && ::viewModel.isInitialized) {
             runBlocking(Dispatchers.IO) {
-                storageManager.flushAutosaveNow(viewModel.uiState.value.document.documentTitle, canvasView)
+                withTimeoutOrNull(1500L) {
+                    storageManager.flushAutosaveNow(viewModel.uiState.value.document.documentTitle, canvasView)
+                }
             }
         }
     }

@@ -119,7 +119,6 @@ class CanvasEngine(
         dabsToCommit.clear()
         ringDabsToCommit.clear()
         commitPhase = StrokeCommitPhase.Idle
-        sceneRenderer.resetSmudgeCarrier()
     }
 
     /**
@@ -166,12 +165,8 @@ class CanvasEngine(
         if (!activeLayer.isVisible || activeLayer.opacity <= 0.001f) return
 
         commitPhase = StrokeCommitPhase.FrontBufferStreaming
-        val isEraserOrSmudge = if (count > 0) {
-            ringBuffer.isEraser(startHead) || ringBuffer.getBrushMode(startHead) == 3
-        } else {
-            false
-        }
-        val useLiveComposite = !isEraserOrSmudge && (
+        val isEraser = if (count > 0) ringBuffer.isEraser(startHead) else false
+        val useLiveComposite = !isEraser && (
             sceneRenderer.dabShader.wetness > 0.005f ||
                 sceneRenderer.dabShader.multiply > 0.005f ||
                 prediction != null ||
@@ -346,7 +341,6 @@ class CanvasEngine(
                 commitPhase = StrokeCommitPhase.Committed
                 undoManager.commitStroke(activeLayer.id, activeLayer.tileMap)
                 pendingTrimBudget.set(true)
-                sceneRenderer.resetSmudgeCarrier()
             }
         } else if (dabsToCommit.isNotEmpty()) {
             commitPhase = StrokeCommitPhase.Stamping(dabsToCommit.size)

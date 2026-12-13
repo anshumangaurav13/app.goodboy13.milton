@@ -114,4 +114,32 @@ class CanvasViewModelTest {
         assertFalse(vm.showLoadProjectConfirmationDialog.value)
         assertEquals(null, vm.pendingLoadProjectId.value)
     }
+
+    @Test
+    fun testViewportRevisionIncrementsOnPurePanAndStampPreviewUpdates() {
+        val vm = CanvasViewModel()
+        val rev0 = vm.uiState.value.viewport.viewportRevision
+        vm.onViewportChanged(0.5f, 0f)
+        assertEquals(rev0 + 1L, vm.uiState.value.viewport.viewportRevision)
+
+        vm.setBrushStampAdjustmentPreview(true, "Size")
+        assertTrue(vm.uiState.value.tool.stampPreview.isActive)
+        assertEquals("Size", vm.uiState.value.tool.stampPreview.activeParameter)
+        vm.setBrushStampAdjustmentPreview(false, "")
+        assertFalse(vm.uiState.value.tool.stampPreview.isActive)
+    }
+
+    @Test
+    fun testTokenizedTextInputDoesNotClobberActiveFocus() {
+        val vm = CanvasViewModel()
+        vm.setTextInputActive("title", true)
+        vm.setTextInputActive("layer_rename", true)
+        assertTrue(vm.isTextInputActive.value)
+
+        vm.setTextInputActive("title", false)
+        assertTrue(vm.isTextInputActive.value)
+
+        vm.setTextInputActive("layer_rename", false)
+        assertFalse(vm.isTextInputActive.value)
+    }
 }

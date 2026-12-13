@@ -435,4 +435,14 @@ class BrushEngineTest {
         shader.setMultiply(0.88f)
         assertEquals(0.88f, shader.multiply, 0.001f)
     }
+
+    @Test
+    fun testPenHardnessPersistence() {
+        val props = BrushProperties()
+        props.applyPreset(BrushType.PEN)
+        props.hardness = 0.55f
+        props.applyPreset(BrushType.PENCIL)
+        props.applyPreset(BrushType.PEN)
+        assertEquals(0.55f, props.hardness, 0.001f)
+    }
 }

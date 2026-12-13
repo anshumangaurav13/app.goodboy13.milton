@@ -24,7 +24,8 @@ data class EyedropperReticleState(
     val screenX: Float = 0f,
     val screenY: Float = 0f,
     val color: Int = 0,
-    val isVisible: Boolean = false
+    val isVisible: Boolean = false,
+    val isTouching: Boolean = false
 )
 
 /**
@@ -84,51 +85,54 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.setMultiply(brushEngine.properties.multiply)
     }
 
-    private val gestureDetector = CanvasGestureDetector(object : CanvasGestureDetector.GestureListener {
-        override fun onPanZoomRotate(
-            prevFocalX: Float,
-            prevFocalY: Float,
-            curFocalX: Float,
-            curFocalY: Float,
-            zoomFactor: Float,
-            angleDelta: Float
-        ) {
-            renderer.viewport.applyGesture(
-                prevFocalX, prevFocalY,
-                curFocalX, curFocalY,
-                zoomFactor, angleDelta
-            )
-            frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - lastViewportPostTime > 64L) {
-                lastViewportPostTime = now
-                post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+    private val gestureDetector = CanvasGestureDetector(
+        listener = object : CanvasGestureDetector.GestureListener {
+            override fun onPanZoomRotate(
+                prevFocalX: Float,
+                prevFocalY: Float,
+                curFocalX: Float,
+                curFocalY: Float,
+                zoomFactor: Float,
+                angleDelta: Float
+            ) {
+                renderer.viewport.applyGesture(
+                    prevFocalX, prevFocalY,
+                    curFocalX, curFocalY,
+                    zoomFactor, angleDelta
+                )
+                frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastViewportPostTime > 16L) {
+                    lastViewportPostTime = now
+                    post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+                }
             }
-        }
 
-        override fun onGestureStart() {
-            // Optional: gesture start hook
-        }
+            override fun onGestureStart() {
+                // Optional: gesture start hook
+            }
 
-        override fun onGestureEnd() {
-            lastViewportPostTime = android.os.SystemClock.uptimeMillis()
-            post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
-            renderer.requestTrimBudget()
-            frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
-        }
+            override fun onGestureEnd() {
+                lastViewportPostTime = android.os.SystemClock.uptimeMillis()
+                post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+                renderer.requestTrimBudget()
+                frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
+            }
 
-        override fun onFling(vx: Float, vy: Float) {
-            // Fling updates handled via onPanZoomRotate callbacks
-        }
+            override fun onFling(vx: Float, vy: Float) {
+                // Fling updates handled via onPanZoomRotate callbacks
+            }
 
-        override fun onUndo() {
-            undo()
-        }
+            override fun onUndo() {
+                undo()
+            }
 
-        override fun onRedo() {
-            redo()
-        }
-    })
+            override fun onRedo() {
+                redo()
+            }
+        },
+        density = context.resources.displayMetrics.density
+    )
 
     var onViewportChanged: ((zoom: Float, rotationDegrees: Float) -> Unit)? = null
 
@@ -361,7 +365,7 @@ class MiltonCanvasView @JvmOverloads constructor(
 
     private fun dispatchFrontBufferUpdate(startHead: Long, isEraser: Boolean, pressure: Float) {
         val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
-        val canPredict = isStrokePredictionEnabled && !isEraser && brushEngine.properties.brushMode != 3
+        val canPredict = isStrokePredictionEnabled && !isEraser
         val prediction = if (canPredict && brushEngine.getPredictionState(predictionStateBuffer)) {
             app.goodboy13.milton.core.brush.StrokePredictor.buildPrediction(
                 state = predictionStateBuffer,
@@ -569,6 +573,8 @@ class MiltonCanvasView @JvmOverloads constructor(
     }
 
     var onBrushSizeChangedInteractively: ((Float) -> Unit)? = null
+    var onBrushResizePreviewStateChanged: ((Boolean, Float) -> Unit)? = null
+    private var lastStylusLiftTimeMs: Long = 0L
 
     private var activeSpringMode: SpringLoadedMode = SpringLoadedMode.NONE
     private var springStartScreenX: Float = 0f
@@ -594,13 +600,44 @@ class MiltonCanvasView @JvmOverloads constructor(
     }
 
     fun resetRotation() {
-        renderer.viewport.rotationDegrees = 0f
+        val cx = renderer.viewport.screenWidth * 0.5f
+        val cy = renderer.viewport.screenHeight * 0.5f
+        val cur = ((renderer.viewport.rotationDegrees % 360f) + 360f) % 360f
+        var delta = -cur
+        if (delta < -180f) delta += 360f
+        if (delta > 180f) delta -= 360f
+        renderer.viewport.applyGesture(cx, cy, cx, cy, 1.0f, delta)
         requestRedraw()
-        post { onViewportChanged?.invoke(renderer.viewport.zoom, 0f) }
+        post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
     }
 
+    /**
+     * Cycles canvas rotation cleanly through [0, 90, 180, 270] degrees pivoted around screen center
+     * without translating back to the world origin.
+     */
+    fun cycleRotation90() {
+        val cx = renderer.viewport.screenWidth * 0.5f
+        val cy = renderer.viewport.screenHeight * 0.5f
+        val cur = ((renderer.viewport.rotationDegrees % 360f) + 360f) % 360f
+        val targetDeg = when {
+            cur < 1.5f || cur > 358.5f -> 90f
+            kotlin.math.abs(cur - 90f) <= 1.5f -> 180f
+            kotlin.math.abs(cur - 180f) <= 1.5f -> 270f
+            else -> 0f
+        }
+        var delta = targetDeg - cur
+        while (delta > 180f) delta -= 360f
+        while (delta <= -180f) delta += 360f
+        renderer.viewport.applyGesture(cx, cy, cx, cy, 1.0f, delta)
+        requestRedraw()
+        post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+    }
+
+    /**
+     * Cycles zoom between 50% and 100% pivoted around screen center without translating to world origin.
+     */
     fun toggleZoom50or100() {
-        val targetZoom = if (kotlin.math.abs(renderer.viewport.zoom - 1.0f) < 0.08f) 0.5f else 1.0f
+        val targetZoom = if (kotlin.math.abs(renderer.viewport.zoom - 0.5f) < 0.04f) 1.0f else 0.5f
         val cx = renderer.viewport.screenWidth * 0.5f
         val cy = renderer.viewport.screenHeight * 0.5f
         val factor = targetZoom / renderer.viewport.zoom
@@ -661,7 +698,8 @@ class MiltonCanvasView @JvmOverloads constructor(
                             screenX = lastEyedropperScreenX,
                             screenY = lastEyedropperScreenY,
                             color = color,
-                            isVisible = true
+                            isVisible = true,
+                            isTouching = isEyedropperTouching
                         )
                     )
                 }
@@ -735,7 +773,8 @@ class MiltonCanvasView @JvmOverloads constructor(
                         screenX = event.x,
                         screenY = event.y,
                         color = lastSampledColor,
-                        isVisible = true
+                        isVisible = true,
+                        isTouching = false
                     )
                 )
                 return true
@@ -784,7 +823,8 @@ class MiltonCanvasView @JvmOverloads constructor(
                             screenX = event.x,
                             screenY = event.y,
                             color = lastSampledColor,
-                            isVisible = true
+                            isVisible = true,
+                            isTouching = true
                         )
                     )
                 }
@@ -835,31 +875,40 @@ class MiltonCanvasView @JvmOverloads constructor(
         val px = if (stylusIndex != -1) event.getX(stylusIndex) else event.x
         val py = if (stylusIndex != -1) event.getY(stylusIndex) else event.y
 
-        // Dynamically activate spring mode if modifier is held (works on ACTION_DOWN, ACTION_POINTER_DOWN, or drag)
-        if (desiredSpringMode != SpringLoadedMode.NONE && activeSpringMode == SpringLoadedMode.NONE) {
-            activeSpringMode = desiredSpringMode
-            currentInputMode = CanvasInputMode.SpringLoaded(desiredSpringMode)
-            springStartScreenX = px
-            springStartScreenY = py
-            springLastScreenX = px
-            springLastScreenY = py
-            springStartBrushSize = brushSize
-            val cx = renderer.viewport.screenWidth * 0.5f
-            val cy = renderer.viewport.screenHeight * 0.5f
-            springLastAngle = Math.toDegrees(kotlin.math.atan2((py - cy).toDouble(), (px - cx).toDouble())).toFloat()
-        } else if (desiredSpringMode == SpringLoadedMode.NONE && activeSpringMode != SpringLoadedMode.NONE) {
-            // Modifier was released mid-stroke
-            if (activeSpringMode == SpringLoadedMode.PAN || activeSpringMode == SpringLoadedMode.SCRUBBY_ZOOM || activeSpringMode == SpringLoadedMode.ROTATE) {
-                renderer.requestTrimBudget()
-                frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
-                post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
-            } else if (activeSpringMode == SpringLoadedMode.EYEDROPPER) {
+        // Dynamically activate or transition spring mode cleanly (handles combo release like Ctrl+Space -> Space)
+        if (desiredSpringMode != activeSpringMode) {
+            if (activeSpringMode == SpringLoadedMode.EYEDROPPER && desiredSpringMode != SpringLoadedMode.EYEDROPPER) {
                 eyedropperInteractionState = EyedropperInteractionState.Inactive
                 onEyedropperReticleChanged?.invoke(EyedropperReticleState(isVisible = false))
                 onColorPicked?.invoke(lastSampledColor)
             }
-            activeSpringMode = SpringLoadedMode.NONE
-            currentInputMode = CanvasInputMode.Idle
+            if (activeSpringMode == SpringLoadedMode.BRUSH_RESIZE && desiredSpringMode != SpringLoadedMode.BRUSH_RESIZE) {
+                onBrushResizePreviewStateChanged?.invoke(false, brushSize)
+            }
+            if ((activeSpringMode == SpringLoadedMode.PAN || activeSpringMode == SpringLoadedMode.SCRUBBY_ZOOM || activeSpringMode == SpringLoadedMode.ROTATE) &&
+                desiredSpringMode == SpringLoadedMode.NONE
+            ) {
+                renderer.requestTrimBudget()
+                frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
+                post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+            }
+            activeSpringMode = desiredSpringMode
+            if (desiredSpringMode == SpringLoadedMode.NONE) {
+                currentInputMode = CanvasInputMode.Idle
+            } else {
+                currentInputMode = CanvasInputMode.SpringLoaded(desiredSpringMode)
+                springStartScreenX = px
+                springStartScreenY = py
+                springLastScreenX = px
+                springLastScreenY = py
+                springStartBrushSize = brushSize
+                val cx = renderer.viewport.screenWidth * 0.5f
+                val cy = renderer.viewport.screenHeight * 0.5f
+                springLastAngle = Math.toDegrees(kotlin.math.atan2((py - cy).toDouble(), (px - cx).toDouble())).toFloat()
+                if (desiredSpringMode == SpringLoadedMode.BRUSH_RESIZE) {
+                    onBrushResizePreviewStateChanged?.invoke(true, brushSize)
+                }
+            }
         }
 
         if (activeSpringMode != SpringLoadedMode.NONE || desiredSpringMode != SpringLoadedMode.NONE) {
@@ -874,16 +923,23 @@ class MiltonCanvasView @JvmOverloads constructor(
 
             when (currentMode) {
                 SpringLoadedMode.PAN -> {
+                    val isPointerSwap = action == MotionEvent.ACTION_POINTER_UP && stylusIndex == -1
                     when {
                         action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN -> {
                             springLastScreenX = px
                             springLastScreenY = py
                         }
+                        isPointerSwap -> {
+                            val lifted = event.actionIndex
+                            val remain = if (lifted == 0 && pointerCount > 1) 1 else 0
+                            springLastScreenX = event.getX(remain)
+                            springLastScreenY = event.getY(remain)
+                        }
                         action == MotionEvent.ACTION_MOVE -> {
                             renderer.viewport.applyGesture(springLastScreenX, springLastScreenY, px, py, 1.0f, 0f)
                             frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
                             val now = android.os.SystemClock.uptimeMillis()
-                            if (now - lastViewportPostTime > 32L) {
+                            if (now - lastViewportPostTime > 16L) {
                                 lastViewportPostTime = now
                                 post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
                             }
@@ -966,6 +1022,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                         action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN -> {
                             springStartScreenX = px
                             springStartBrushSize = brushSize
+                            onBrushResizePreviewStateChanged?.invoke(true, brushSize)
                         }
                         action == MotionEvent.ACTION_MOVE -> {
                             val dx = px - springStartScreenX
@@ -973,9 +1030,11 @@ class MiltonCanvasView @JvmOverloads constructor(
                             val newSize = (springStartBrushSize + dx * factor).coerceIn(1.0f, 1000f)
                             brushSize = newSize
                             onBrushSizeChangedInteractively?.invoke(newSize)
+                            onBrushResizePreviewStateChanged?.invoke(true, newSize)
                         }
                         isGestureEnding -> {
                             onBrushSizeChangedInteractively?.invoke(brushSize)
+                            onBrushResizePreviewStateChanged?.invoke(false, brushSize)
                             activeSpringMode = SpringLoadedMode.NONE
                             currentInputMode = CanvasInputMode.Idle
                         }
@@ -995,7 +1054,8 @@ class MiltonCanvasView @JvmOverloads constructor(
                                     screenX = px,
                                     screenY = py,
                                     color = lastSampledColor,
-                                    isVisible = true
+                                    isVisible = true,
+                                    isTouching = true
                                 )
                             )
                         }
@@ -1017,6 +1077,11 @@ class MiltonCanvasView @JvmOverloads constructor(
 
         // 3. Pure touch / fingers: Never draw! Route exclusively to gesture detector
         if (stylusIndex == -1) {
+            val nowMs = android.os.SystemClock.uptimeMillis()
+            // Grace window after stylus lift prevents resting palm from panning immediately
+            if (nowMs - lastStylusLiftTimeMs < 160L) {
+                return true
+            }
             currentInputMode = CanvasInputMode.MultiTouchGesturing
             val handled = gestureDetector.onTouchEvent(event)
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -1025,9 +1090,22 @@ class MiltonCanvasView @JvmOverloads constructor(
             return handled
         }
 
-        // 4. Hardware Stylus: Pure drawing
-        gestureDetector.stopFling()
+        // 4. Hardware Stylus: Pure drawing (normalize ACTION_POINTER_DOWN/UP when palm rests first)
+        gestureDetector.cancelActiveGesture()
         parent?.requestDisallowInterceptTouchEvent(true)
+
+        val isFlagCanceled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            (event.flags and MotionEvent.FLAG_CANCELED) != 0
+        val effectiveStylusAction = when {
+            action == MotionEvent.ACTION_POINTER_DOWN && event.actionIndex == stylusIndex -> MotionEvent.ACTION_DOWN
+            action == MotionEvent.ACTION_POINTER_UP && event.actionIndex == stylusIndex ->
+                if (isFlagCanceled) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP
+            action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP -> MotionEvent.ACTION_MOVE
+            else -> action
+        }
+        if (effectiveStylusAction == MotionEvent.ACTION_UP || effectiveStylusAction == MotionEvent.ACTION_CANCEL) {
+            lastStylusLiftTimeMs = android.os.SystemClock.uptimeMillis()
+        }
 
         val sx = event.getX(stylusIndex)
         val sy = event.getY(stylusIndex)
@@ -1038,7 +1116,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         // 4a. Active Liquify Mode: stylus drags deform the mesh
         if (selectionManager.state.value is SelectionState.ActiveLiquify) {
             currentInputMode = CanvasInputMode.StylusLiquifyDeforming(liquifyManager.currentMode)
-            when (action) {
+            when (effectiveStylusAction) {
                 MotionEvent.ACTION_DOWN -> {
                     liquifyManager.onStylusDown(worldPos)
                 }
@@ -1069,8 +1147,7 @@ class MiltonCanvasView @JvmOverloads constructor(
 
         // 4c. Lasso Selection Mode (Stylus only!)
         if (brushType == app.goodboy13.milton.core.brush.BrushType.LASSO) {
-
-            when (action) {
+            when (effectiveStylusAction) {
                 MotionEvent.ACTION_DOWN -> {
                     currentInputMode = CanvasInputMode.StylusLasso(forLiquify = false)
                     selectionManager.startLasso(worldPos)
@@ -1099,9 +1176,9 @@ class MiltonCanvasView @JvmOverloads constructor(
             return true
         }
 
-        // 4c. Liquify Tool initial lasso definition (strictly on lasso-selected region!)
+        // 4d. Liquify Tool initial lasso definition (strictly on lasso-selected region!)
         if (brushType == app.goodboy13.milton.core.brush.BrushType.LIQUIFY) {
-            when (action) {
+            when (effectiveStylusAction) {
                 MotionEvent.ACTION_DOWN -> {
                     currentInputMode = CanvasInputMode.StylusLasso(forLiquify = true)
                     selectionManager.startLasso(worldPos)
@@ -1140,7 +1217,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         val tilt = if (rawTilt > 0.05f) (rawTilt / 1.5707963f).coerceIn(0f, 1f) else 0f
         val orientation = event.getAxisValue(MotionEvent.AXIS_ORIENTATION, stylusIndex)
 
-        when (action) {
+        when (effectiveStylusAction) {
             MotionEvent.ACTION_DOWN -> {
                 brushEngine.properties.isEraser = isEraserMode || isHardwareEraser
                 val isEraser = brushEngine.properties.isEraser

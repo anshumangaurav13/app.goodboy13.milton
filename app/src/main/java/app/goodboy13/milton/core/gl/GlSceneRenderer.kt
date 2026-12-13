@@ -40,11 +40,6 @@ class GlSceneRenderer {
     val liveWetCompositeShader = LiveWetCompositeShader()
     val patchBlitShader = PatchBlitShader()
 
-
-    fun resetSmudgeCarrier() {
-        // Maintained for backward compatibility; GPU SmudgeShader advects tile pixels directly
-    }
-
     private var scratchFboId: Int = 0
     private var scratchTextureId: Int = 0
     private var scratchBaseTexId: Int = 0
@@ -225,7 +220,7 @@ class GlSceneRenderer {
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
         dabShader.beginBatch(mvp)
         for (dab in dabs) {
-            if (dab.isEraser || dab.brushMode == 3) continue // Eraser and Smudge are never drawn into front buffer overlay
+            if (dab.isEraser) continue // Eraser is never drawn into front buffer overlay
 
             dabShader.renderDabFast(
                 centerX = dab.x,
@@ -278,7 +273,7 @@ class GlSceneRenderer {
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
         dabShader.beginBatch(mvp)
         ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
-            if (!isEraser && brushMode != 3) {
+            if (!isEraser) {
                 dabShader.renderDabFast(
                     centerX = x,
                     centerY = y,
@@ -584,8 +579,8 @@ class GlSceneRenderer {
         dirtyUnionBounds[3] = -Float.MAX_VALUE
 
         if (count > 0) {
-            ringBuffer.forEachDab(startHead, count) { _, x, y, radius, _, _, _, brushMode, _, _, isEraser ->
-                if (!isEraser && brushMode != 3) {
+            ringBuffer.forEachDab(startHead, count) { _, x, y, radius, _, _, _, _, _, _, isEraser ->
+                if (!isEraser) {
                     expandScreenBounds(x, y, radius, mvp, wF, hF, dirtyUnionBounds)
                 }
             }
@@ -674,7 +669,7 @@ class GlSceneRenderer {
 
             dabShader.beginBatch(mvp, useMaxEnvelope = isWetOrMultiply, useSelfMultiplyMrt = useSelfMultiplyMrt)
             ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
-                if (!isEraser && brushMode != 3) {
+                if (!isEraser) {
                     dabShader.renderDabFast(
                         centerX = x,
                         centerY = y,

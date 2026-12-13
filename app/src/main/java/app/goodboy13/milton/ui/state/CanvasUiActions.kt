@@ -36,7 +36,8 @@ data class ToolActions(
     val onSaveCustomPreset: (String) -> Unit = {},
     val onDeleteCustomPreset: (String) -> Unit = {},
     val onToggleEyedropper: () -> Unit = {},
-    val onToggleStrokePrediction: () -> Unit = {}
+    val onToggleStrokePrediction: () -> Unit = {},
+    val onBrushAdjustmentActiveChange: (isActive: Boolean, parameterLabel: String) -> Unit = { _, _ -> }
 )
 
 /**
@@ -46,11 +47,13 @@ data class ViewportActions(
     val onUndo: () -> Unit = {},
     val onRedo: () -> Unit = {},
     val onToggleFlipCanvas: () -> Unit = {},
+    val onToggleZoom50or100: () -> Unit = {},
     val onToggleZoomLock: () -> Unit = {},
+    val onCycleRotation90: () -> Unit = {},
     val onToggleRotationLock: () -> Unit = {},
     val onResetCanvas: () -> Unit = {},
     val onToggleZenMode: (Boolean) -> Unit = {},
-    val onTrimBudget: () -> Unit = {}
+    val onSetWindowsState: (WorkspaceWindowsState) -> Unit = {}
 )
 
 /**
@@ -69,7 +72,9 @@ data class DocumentActions(
     val onExportJpg: () -> Unit = {},
     val onImportMilton: () -> Unit = {},
     val onImportImage: () -> Unit = {},
-    val onTextInputActiveChanged: (Boolean) -> Unit = {}
+    val onTextInputActiveChanged: (String, Boolean) -> Unit = { _, _ -> },
+    val onShowKeyboardShortcuts: () -> Unit = {},
+    val onDismissModalDialog: () -> Unit = {}
 )
 
 /**
@@ -86,7 +91,6 @@ data class LayerActions(
     val onLayerOpacityChange: (Long, Float) -> Unit = { _, _ -> },
     val onMoveLayerUp: (Long) -> Unit = {},
     val onMoveLayerDown: (Long) -> Unit = {},
-    val onReorderLayer: (Int, Int) -> Unit = { _, _ -> },
     val onReorderLayers: (List<Long>) -> Unit = {},
     val onToggleTransformLayer: (Long) -> Unit = {},
     val onLayersPanelVisibleChanged: (Boolean) -> Unit = {}
@@ -135,4 +139,3 @@ data class CanvasUiActions(
     val transform: TransformActions = TransformActions(),
     val liquify: LiquifyActions = LiquifyActions()
 )
-

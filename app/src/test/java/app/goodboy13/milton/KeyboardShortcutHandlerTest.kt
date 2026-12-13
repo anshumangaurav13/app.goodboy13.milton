@@ -27,6 +27,9 @@ class KeyboardShortcutHandlerTest {
         var cycleEraserCount = 0
         var toggleEyedropperCount = 0
         var selectLassoCount = 0
+        var selectLiquifyCount = 0
+        var confirmActiveModeCount = 0
+        var cancelActiveModeCount = 0
 
         var brushSizeStepUpCount = 0
         var brushSizeStepDownCount = 0
@@ -69,6 +72,9 @@ class KeyboardShortcutHandlerTest {
         override fun onCycleEraser() { cycleEraserCount++ }
         override fun onToggleEyedropper() { toggleEyedropperCount++ }
         override fun onSelectLasso() { selectLassoCount++ }
+        override fun onSelectLiquify() { selectLiquifyCount++ }
+        override fun onConfirmActiveMode() { confirmActiveModeCount++ }
+        override fun onCancelActiveMode() { cancelActiveModeCount++ }
 
         override fun onStepBrushSize(increase: Boolean) {
             if (increase) brushSizeStepUpCount++ else brushSizeStepDownCount++
@@ -139,6 +145,15 @@ class KeyboardShortcutHandlerTest {
 
         handler.handleKeyDown(KeyEvent.KEYCODE_L, createKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_L))
         assertEquals(1, actions.selectLassoCount)
+
+        handler.handleKeyDown(KeyEvent.KEYCODE_Q, createKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Q))
+        assertEquals(1, actions.selectLiquifyCount)
+
+        handler.handleKeyDown(KeyEvent.KEYCODE_ENTER, createKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        assertEquals(1, actions.confirmActiveModeCount)
+
+        handler.handleKeyDown(KeyEvent.KEYCODE_ESCAPE, createKeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(1, actions.cancelActiveModeCount)
     }
 
     @Test

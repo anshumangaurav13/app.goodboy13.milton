@@ -19,12 +19,17 @@ import app.goodboy13.milton.core.storage.DocumentMetadata
 import app.goodboy13.milton.core.storage.DocumentStorageManager
 import app.goodboy13.milton.core.storage.ImageImportDecoder
 import app.goodboy13.milton.core.storage.SavedProjectSummary
+import app.goodboy13.milton.ui.state.BrushStampPreviewState
+import app.goodboy13.milton.ui.state.CanvasModalDialog
 import app.goodboy13.milton.ui.state.CanvasUiState
 import app.goodboy13.milton.ui.state.DocumentUiState
 import app.goodboy13.milton.ui.state.LayersUiState
 import app.goodboy13.milton.ui.state.ToolUiState
 import app.goodboy13.milton.ui.state.ViewportUiState
 import app.goodboy13.milton.ui.state.WorkspaceLayoutMode
+import app.goodboy13.milton.ui.state.WorkspaceWindowsState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,15 +102,32 @@ class CanvasViewModel : ViewModel() {
 
     private val _isTextInputActive = MutableStateFlow(false)
     val isTextInputActive: StateFlow<Boolean> = _isTextInputActive.asStateFlow()
+    private val activeTextInputTokens = mutableSetOf<String>()
 
     private var appContext: Context? = null
+    private var stampPreviewAutoHideJob: Job? = null
 
     fun setTextInputActive(active: Boolean) {
-        _isTextInputActive.value = active
+        setTextInputActive("__default__", active)
+    }
+
+    fun setTextInputActive(token: String, active: Boolean) {
+        if (active) {
+            activeTextInputTokens.add(token)
+        } else {
+            activeTextInputTokens.remove(token)
+        }
+        _isTextInputActive.value = activeTextInputTokens.isNotEmpty()
     }
 
     fun markUnsavedChanges() {
         _hasUnsavedChanges.value = true
+        _uiState.update { it.copy(document = it.document.copy(hasUnsavedChanges = true)) }
+    }
+
+    private fun setUnsavedChanges(unsaved: Boolean) {
+        _hasUnsavedChanges.value = unsaved
+        _uiState.update { it.copy(document = it.document.copy(hasUnsavedChanges = unsaved)) }
     }
 
     fun isCurrentProjectSaved(canvasView: MiltonCanvasView, storageManager: DocumentStorageManager): Boolean {
@@ -126,6 +148,10 @@ class CanvasViewModel : ViewModel() {
 
         canvasView.onBrushSizeChangedInteractively = { newSize ->
             setBrushSize(newSize, canvasView)
+        }
+
+        canvasView.onBrushResizePreviewStateChanged = { isActive, _ ->
+            setBrushStampAdjustmentPreview(isActive, "Size")
         }
 
         viewModelScope.launch {
@@ -177,9 +203,7 @@ class CanvasViewModel : ViewModel() {
         }
 
         canvasView.onEyedropperReticleChanged = { state ->
-            viewModelScope.launch(Dispatchers.Main) {
-                onEyedropperReticleChanged(state)
-            }
+            onEyedropperReticleChanged(state)
         }
 
         canvasView.onStrokeCompleted = { strokeColor ->
@@ -281,19 +305,21 @@ class CanvasViewModel : ViewModel() {
             if (storageManager.hasAutosaveSession()) {
                 val restored = storageManager.restoreAutosave(canvasView)
                 if (restored != null) {
-                    _hasUnsavedChanges.value = restored.hasUnsavedChanges
                     for (layer in canvasView.layerManager.layers) {
                         if (layer.tileMap.getAllTiles().any { it.hasContent }) {
                             layer.isThumbnailDirty = true
                         }
                     }
                     withContext(Dispatchers.Main) {
+                        setUnsavedChanges(restored.hasUnsavedChanges)
                         applyDocumentMetadata(restored, canvasView)
                         canvasView.renderer.requestDirtyThumbnailCapture(canvasView)
                     }
                 }
             } else {
-                _hasUnsavedChanges.value = false
+                withContext(Dispatchers.Main) {
+                    setUnsavedChanges(false)
+                }
             }
             refreshMetricsInternal(storageManager)
         }
@@ -331,11 +357,17 @@ class CanvasViewModel : ViewModel() {
     // -------------------------------------------------------------
 
     fun setBrushType(type: BrushType, canvasView: MiltonCanvasView) {
-        if (canvasView.brushType == BrushType.LASSO && type != BrushType.LASSO) {
+        if (canvasView.selectionManager.state.value is SelectionState.ActiveTransform) {
             canvasView.selectionManager.cancelTransform(canvasView)
         }
-        if (canvasView.brushType == BrushType.LIQUIFY && type != BrushType.LIQUIFY) {
+        if (canvasView.selectionManager.state.value is SelectionState.ActiveLiquify) {
             canvasView.liquifyManager.cancel(canvasView)
+        }
+        if (canvasView.selectionManager.state.value is SelectionState.DrawingLasso) {
+            canvasView.selectionManager.cancelLasso()
+        }
+        if (canvasView.isEyedropperMode) {
+            canvasView.isEyedropperMode = false
         }
         canvasView.brushType = type
         if (type == BrushType.LASSO || type == BrushType.LIQUIFY) {
@@ -350,6 +382,8 @@ class CanvasViewModel : ViewModel() {
             it.copy(
                 tool = it.tool.copy(
                     brushType = type,
+                    isEraserMode = (type == BrushType.ERASER),
+                    isEyedropperActive = false,
                     brushSize = canvasView.brushSize,
                     brushOpacity = canvasView.brushOpacity,
                     brushHardness = canvasView.brushHardness,
@@ -383,11 +417,62 @@ class CanvasViewModel : ViewModel() {
         setBrushType(BrushType.LASSO, canvasView)
     }
 
-    fun setModifierHeld(isHeld: Boolean) {
-        if (_uiState.value.viewport.isModifierHeld != isHeld) {
+    fun selectLiquify(canvasView: MiltonCanvasView) {
+        setBrushType(BrushType.LIQUIFY, canvasView)
+    }
+
+    fun confirmActiveMode(canvasView: MiltonCanvasView) {
+        when (canvasView.selectionManager.state.value) {
+            is SelectionState.ActiveTransform -> commitTransform(canvasView)
+            is SelectionState.ActiveLiquify -> commitLiquify(canvasView)
+            else -> {}
+        }
+    }
+
+    fun cancelActiveMode(canvasView: MiltonCanvasView) {
+        when {
+            _uiState.value.modalDialog != CanvasModalDialog.None -> dismissModalDialog()
+            _uiState.value.tool.isEyedropperActive -> toggleEyedropper(canvasView)
+            canvasView.selectionManager.state.value is SelectionState.ActiveTransform -> cancelTransform(canvasView)
+            canvasView.selectionManager.state.value is SelectionState.ActiveLiquify -> cancelLiquify(canvasView)
+            canvasView.selectionManager.state.value is SelectionState.DrawingLasso -> canvasView.selectionManager.cancelLasso()
+        }
+    }
+
+    fun setModifierHeld(isHeld: Boolean, hint: String? = null) {
+        val cur = _uiState.value.viewport
+        if (cur.isModifierHeld != isHeld || cur.activeModifierHint != hint) {
             _uiState.update { state ->
-                state.copy(viewport = state.viewport.copy(isModifierHeld = isHeld))
+                state.copy(viewport = state.viewport.copy(isModifierHeld = isHeld, activeModifierHint = hint))
             }
+        }
+    }
+
+    fun setBrushStampAdjustmentPreview(isActive: Boolean, parameterLabel: String = "") {
+        _uiState.update { state ->
+            val tool = state.tool
+            state.copy(
+                tool = tool.copy(
+                    stampPreview = BrushStampPreviewState(
+                        isActive = isActive,
+                        activeParameter = parameterLabel,
+                        sizePx = tool.brushSize,
+                        opacity = tool.brushOpacity,
+                        hardness = tool.brushHardness,
+                        colorRgb = tool.brushColorRgb,
+                        brushType = tool.brushType
+                    )
+                )
+            )
+        }
+    }
+
+    fun flashBrushStampPreview(parameterLabel: String) {
+        stampPreviewAutoHideJob?.cancel()
+        setBrushStampAdjustmentPreview(true, parameterLabel)
+        stampPreviewAutoHideJob = viewModelScope.launch {
+            delay(700L)
+            setBrushStampAdjustmentPreview(false, "")
         }
     }
 
@@ -468,7 +553,15 @@ class CanvasViewModel : ViewModel() {
         appContext?.let { ctx ->
             app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSize(ctx, canvasView.brushType, size)
         }
-        _uiState.update { it.copy(tool = it.tool.copy(brushSize = size)) }
+        _uiState.update { state ->
+            val tool = state.tool
+            val updatedPreview = if (tool.stampPreview.isActive) {
+                tool.stampPreview.copy(sizePx = size)
+            } else {
+                tool.stampPreview
+            }
+            state.copy(tool = tool.copy(brushSize = size, stampPreview = updatedPreview))
+        }
     }
 
     fun setBrushOpacity(opacity: Float, canvasView: MiltonCanvasView) {
@@ -476,7 +569,15 @@ class CanvasViewModel : ViewModel() {
         appContext?.let { ctx ->
             app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacity(ctx, canvasView.brushType, opacity)
         }
-        _uiState.update { it.copy(tool = it.tool.copy(brushOpacity = opacity)) }
+        _uiState.update { state ->
+            val tool = state.tool
+            val updatedPreview = if (tool.stampPreview.isActive) {
+                tool.stampPreview.copy(opacity = opacity)
+            } else {
+                tool.stampPreview
+            }
+            state.copy(tool = tool.copy(brushOpacity = opacity, stampPreview = updatedPreview))
+        }
     }
 
     fun setBrushHardness(hardness: Float, canvasView: MiltonCanvasView) {
@@ -484,7 +585,15 @@ class CanvasViewModel : ViewModel() {
         appContext?.let { ctx ->
             app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardness(ctx, canvasView.brushType, hardness)
         }
-        _uiState.update { it.copy(tool = it.tool.copy(brushHardness = hardness)) }
+        _uiState.update { state ->
+            val tool = state.tool
+            val updatedPreview = if (tool.stampPreview.isActive) {
+                tool.stampPreview.copy(hardness = hardness)
+            } else {
+                tool.stampPreview
+            }
+            state.copy(tool = tool.copy(brushHardness = hardness, stampPreview = updatedPreview))
+        }
     }
 
     fun setBrushTilt(tilt: Float, canvasView: MiltonCanvasView) {
@@ -782,27 +891,42 @@ class CanvasViewModel : ViewModel() {
         }
     }
 
-    fun deleteCustomPreset(presetName: String) {
+    fun deleteCustomPreset(presetName: String, canvasView: MiltonCanvasView? = null) {
         val updated = _uiState.value.tool.customPresets.filter { it.name != presetName }
-        appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPresets(ctx, updated)
-        }
-        val fallbackName = if (_uiState.value.tool.activePreset == presetName) {
-            app.goodboy13.milton.core.constants.BrushDefaults.DEFAULT_GRAPHITE_PRESET
+        val wasActive = _uiState.value.tool.activePreset == presetName
+        val fallbackName = if (wasActive) {
+            BrushDefaults.DEFAULT_GRAPHITE_PRESET
         } else {
             _uiState.value.tool.activePreset
         }
-        _uiState.update {
-            it.copy(
-                tool = it.tool.copy(
-                    customPresets = updated,
-                    activePreset = fallbackName
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPresets(ctx, updated)
+            if (wasActive) {
+                app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(ctx, fallbackName)
+            }
+        }
+        if (wasActive && canvasView != null) {
+            val fallbackPreset = BrushDefaults.GRAPHITE_PRESETS.firstOrNull { it.name == fallbackName }
+                ?: BrushDefaults.GRAPHITE_PRESETS.first()
+            selectGraphitePreset(fallbackPreset, canvasView)
+            _uiState.update { it.copy(tool = it.tool.copy(customPresets = updated)) }
+        } else {
+            _uiState.update {
+                it.copy(
+                    tool = it.tool.copy(
+                        customPresets = updated,
+                        activePreset = fallbackName
+                    )
                 )
-            )
+            }
         }
     }
 
     fun toggleEyedropper(canvasView: MiltonCanvasView) {
+        val sel = canvasView.selectionManager.state.value
+        if (sel is SelectionState.ActiveTransform || sel is SelectionState.ActiveLiquify) {
+            return
+        }
         val newActive = !_uiState.value.tool.isEyedropperActive
         canvasView.isEyedropperMode = newActive
         _uiState.update { it.copy(tool = it.tool.copy(isEyedropperActive = newActive)) }
@@ -841,8 +965,11 @@ class CanvasViewModel : ViewModel() {
     private var previousBrushBeforeEraser: BrushType = BrushType.PENCIL
 
     fun cyclePenPencil(canvasView: MiltonCanvasView) {
-        val current = _uiState.value.tool.brushType
-        val next = if (current == BrushType.PEN) BrushType.PENCIL else BrushType.PEN
+        val next = when (_uiState.value.tool.brushType) {
+            BrushType.PENCIL -> BrushType.PEN
+            BrushType.PEN -> BrushType.PAINTBRUSH
+            else -> BrushType.PENCIL
+        }
         setBrushType(next, canvasView)
     }
 
@@ -851,7 +978,9 @@ class CanvasViewModel : ViewModel() {
         if (current == BrushType.ERASER) {
             setBrushType(previousBrushBeforeEraser, canvasView)
         } else {
-            previousBrushBeforeEraser = current
+            if (current != BrushType.LASSO && current != BrushType.LIQUIFY) {
+                previousBrushBeforeEraser = current
+            }
             setBrushType(BrushType.ERASER, canvasView)
         }
     }
@@ -870,7 +999,7 @@ class CanvasViewModel : ViewModel() {
     }
 
     fun resetDefaultColor(canvasView: MiltonCanvasView) {
-        setBrushColor(0xFF333333.toInt(), canvasView)
+        setBrushColor(PaletteDefaults.DEFAULT_BRUSH_COLOR, canvasView)
     }
 
     fun toggleStrokePrediction(canvasView: MiltonCanvasView) {
@@ -943,11 +1072,27 @@ class CanvasViewModel : ViewModel() {
     // -------------------------------------------------------------
 
     fun onViewportChanged(zoom: Float, rotationDegrees: Float) {
-        val current = _uiState.value.viewport
-        if (current.zoomLevel == zoom && current.rotationDegrees == rotationDegrees) return
         _uiState.update {
-            it.copy(viewport = it.viewport.copy(zoomLevel = zoom, rotationDegrees = rotationDegrees))
+            it.copy(
+                viewport = it.viewport.copy(
+                    zoomLevel = zoom,
+                    rotationDegrees = rotationDegrees,
+                    viewportRevision = it.viewport.viewportRevision + 1L
+                )
+            )
         }
+    }
+
+    fun toggleZoom50or100(canvasView: MiltonCanvasView) {
+        canvasView.toggleZoom50or100()
+    }
+
+    fun cycleRotation90(canvasView: MiltonCanvasView) {
+        canvasView.cycleRotation90()
+    }
+
+    fun resetRotation(canvasView: MiltonCanvasView) {
+        canvasView.resetRotation()
     }
 
     fun toggleZoomLock(canvasView: MiltonCanvasView) {
@@ -964,7 +1109,47 @@ class CanvasViewModel : ViewModel() {
 
     fun toggleCanvasFlip(canvasView: MiltonCanvasView) {
         val flipped = canvasView.toggleCanvasFlip()
-        _uiState.update { it.copy(viewport = it.viewport.copy(isCanvasFlipped = flipped)) }
+        _uiState.update {
+            it.copy(
+                viewport = it.viewport.copy(
+                    isCanvasFlipped = flipped,
+                    viewportRevision = it.viewport.viewportRevision + 1L
+                )
+            )
+        }
+    }
+
+    fun setWorkspaceWindows(windows: WorkspaceWindowsState) {
+        _uiState.update { current ->
+            val newLayout = when (val cur = current.viewport.layoutMode) {
+                is WorkspaceLayoutMode.Standard -> WorkspaceLayoutMode.Standard(windows)
+                is WorkspaceLayoutMode.Zen -> WorkspaceLayoutMode.Zen(savedWindows = windows)
+            }
+            current.copy(viewport = current.viewport.copy(layoutMode = newLayout))
+        }
+    }
+
+    fun setModalDialog(dialog: CanvasModalDialog) {
+        when (dialog) {
+            is CanvasModalDialog.ConfirmNewProject -> _showNewProjectDialog.value = true
+            is CanvasModalDialog.ConfirmLoadProject -> {
+                _pendingLoadProjectId.value = dialog.projectId
+                _pendingLoadProjectTitle.value = dialog.projectTitle
+                _showLoadProjectConfirmationDialog.value = true
+            }
+            is CanvasModalDialog.None -> {
+                _showNewProjectDialog.value = false
+                _showLoadProjectConfirmationDialog.value = false
+                _pendingLoadProjectId.value = null
+                _pendingLoadProjectTitle.value = "Project"
+            }
+            else -> {}
+        }
+        _uiState.update { it.copy(modalDialog = dialog) }
+    }
+
+    fun dismissModalDialog() {
+        setModalDialog(CanvasModalDialog.None)
     }
 
     fun setZenMode(isZen: Boolean) {
@@ -1030,13 +1215,16 @@ class CanvasViewModel : ViewModel() {
 
     fun setShowNewProjectDialog(show: Boolean) {
         _showNewProjectDialog.value = show
+        _uiState.update {
+            it.copy(modalDialog = if (show) CanvasModalDialog.ConfirmNewProject else CanvasModalDialog.None)
+        }
     }
 
     fun handleNewProjectClick(canvasView: MiltonCanvasView, storageManager: DocumentStorageManager, onCreatedDirectly: () -> Unit) {
         if (isCurrentProjectSaved(canvasView, storageManager)) {
             createNewBlankProject(canvasView, storageManager, onCreatedDirectly)
         } else {
-            _showNewProjectDialog.value = true
+            setShowNewProjectDialog(true)
         }
     }
 
@@ -1045,6 +1233,18 @@ class CanvasViewModel : ViewModel() {
         if (!show) {
             _pendingLoadProjectId.value = null
             _pendingLoadProjectTitle.value = "Project"
+        }
+        _uiState.update {
+            it.copy(
+                modalDialog = if (show) {
+                    CanvasModalDialog.ConfirmLoadProject(
+                        _pendingLoadProjectId.value.orEmpty(),
+                        _pendingLoadProjectTitle.value ?: "Project"
+                    )
+                } else {
+                    CanvasModalDialog.None
+                }
+            )
         }
     }
 
@@ -1058,9 +1258,13 @@ class CanvasViewModel : ViewModel() {
         if (isCurrentProjectSaved(canvasView, storageManager)) {
             loadProjectFromLibrary(canvasView, storageManager, projectId, onLoadedDirectly)
         } else {
+            val title = projectTitle ?: "Project"
             _pendingLoadProjectId.value = projectId
-            _pendingLoadProjectTitle.value = projectTitle ?: "Project"
+            _pendingLoadProjectTitle.value = title
             _showLoadProjectConfirmationDialog.value = true
+            _uiState.update {
+                it.copy(modalDialog = CanvasModalDialog.ConfirmLoadProject(projectId, title))
+            }
         }
     }
 
@@ -1071,9 +1275,9 @@ class CanvasViewModel : ViewModel() {
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val newMeta = storageManager.createNewBlankProject(canvasView)
-            _hasUnsavedChanges.value = false
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
+                setUnsavedChanges(false)
                 applyDocumentMetadata(newMeta, canvasView)
                 onCreated()
             }
@@ -1088,9 +1292,9 @@ class CanvasViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val title = _uiState.value.document.documentTitle
             storageManager.saveCurrentProjectToLibrary(title, canvasView)
-            _hasUnsavedChanges.value = false
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
+                setUnsavedChanges(false)
                 onSaved()
             }
         }
@@ -1104,9 +1308,9 @@ class CanvasViewModel : ViewModel() {
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val loaded = storageManager.loadProjectFromLibrary(projectId, canvasView)
-            _hasUnsavedChanges.value = false
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
+                setUnsavedChanges(false)
                 if (loaded != null) {
                     applyDocumentMetadata(loaded, canvasView)
                     onLoaded(loaded.title)
@@ -1143,7 +1347,7 @@ class CanvasViewModel : ViewModel() {
                     refreshMetricsInternal(storageManager)
                     withContext(Dispatchers.Main) {
                         if (imported != null) {
-                            _hasUnsavedChanges.value = false
+                            setUnsavedChanges(false)
                             applyDocumentMetadata(imported, canvasView)
                             onSuccess(imported.title)
                         } else {
