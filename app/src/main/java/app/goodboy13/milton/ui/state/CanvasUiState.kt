@@ -46,6 +46,7 @@ data class ToolUiState(
     val grainType: Int = BrushDefaults.getDefaultGrainType(BrushType.PENCIL),
     val grainScale: Float = BrushDefaults.getDefaultGrainScale(BrushType.PENCIL),
     val grainDepth: Float = BrushDefaults.getDefaultGrainDepth(BrushType.PENCIL),
+    val grainRotation: Float = BrushDefaults.getDefaultGrainRotation(BrushType.PENCIL),
     val particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     val minDensity: Float = BrushDefaults.DEFAULT_MIN_DENSITY,
     val maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,

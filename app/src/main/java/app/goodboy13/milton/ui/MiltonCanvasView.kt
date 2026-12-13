@@ -74,7 +74,8 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.setGrainParams(
             brushEngine.properties.grainType,
             brushEngine.properties.grainScale,
-            brushEngine.properties.grainDepth
+            brushEngine.properties.grainDepth,
+            brushEngine.properties.grainRotation
         )
         renderer.setPhysicalParams(
             brushEngine.properties.particleNoise,
@@ -177,7 +178,8 @@ class MiltonCanvasView @JvmOverloads constructor(
             renderer.setGrainParams(
                 brushEngine.properties.grainType,
                 brushEngine.properties.grainScale,
-                brushEngine.properties.grainDepth
+                brushEngine.properties.grainDepth,
+                brushEngine.properties.grainRotation
             )
             renderer.setPhysicalParams(
                 brushEngine.properties.particleNoise,
@@ -309,21 +311,29 @@ class MiltonCanvasView @JvmOverloads constructor(
         get() = brushEngine.properties.grainType
         set(value) {
             brushEngine.properties.grainType = value
-            renderer.setGrainParams(value, brushEngine.properties.grainScale, brushEngine.properties.grainDepth)
+            renderer.setGrainParams(value, brushEngine.properties.grainScale, brushEngine.properties.grainDepth, brushEngine.properties.grainRotation)
         }
 
     var grainScale: Float
         get() = brushEngine.properties.grainScale
         set(value) {
             brushEngine.properties.grainScale = value
-            renderer.setGrainParams(brushEngine.properties.grainType, value, brushEngine.properties.grainDepth)
+            renderer.setGrainParams(brushEngine.properties.grainType, value, brushEngine.properties.grainDepth, brushEngine.properties.grainRotation)
         }
 
     var grainDepth: Float
         get() = brushEngine.properties.grainDepth
         set(value) {
             brushEngine.properties.grainDepth = value
-            renderer.setGrainParams(brushEngine.properties.grainType, brushEngine.properties.grainScale, value)
+            renderer.setGrainParams(brushEngine.properties.grainType, brushEngine.properties.grainScale, value, brushEngine.properties.grainRotation)
+        }
+
+    var grainRotation: Float
+        get() = brushEngine.properties.grainRotation
+        set(value) {
+            val wrapped = ((value % 360f) + 360f) % 360f
+            brushEngine.properties.grainRotation = wrapped
+            renderer.setGrainParams(brushEngine.properties.grainType, brushEngine.properties.grainScale, brushEngine.properties.grainDepth, wrapped)
         }
 
     var particleNoise: Float
@@ -412,7 +422,8 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.setGrainParams(
             brushEngine.properties.grainType,
             brushEngine.properties.grainScale,
-            brushEngine.properties.grainDepth
+            brushEngine.properties.grainDepth,
+            brushEngine.properties.grainRotation
         )
         renderer.setPhysicalParams(
             brushEngine.properties.particleNoise,
@@ -667,7 +678,8 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.setGrainParams(
             brushEngine.properties.grainType,
             brushEngine.properties.grainScale,
-            brushEngine.properties.grainDepth
+            brushEngine.properties.grainDepth,
+            brushEngine.properties.grainRotation
         )
         renderer.setPhysicalParams(
             brushEngine.properties.particleNoise,
@@ -685,6 +697,22 @@ class MiltonCanvasView @JvmOverloads constructor(
 
     fun requestRedraw() {
         frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
+    }
+
+    /**
+     * Triggers a multi-buffered GL frame and blocks the calling non-GL thread until all queued
+     * strokes, tile stamps, and layer mutations have been handed off to UndoManager.
+     */
+    fun awaitGlCommitSync(timeoutMs: Long = 500L) {
+        if (frontBufferedRenderer == null) return
+        val latch = java.util.concurrent.CountDownLatch(1)
+        renderer.runAfterNextCommit { latch.countDown() }
+        requestRedraw()
+        try {
+            latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     override fun onAttachedToWindow() {

@@ -27,6 +27,7 @@ data class ToolActions(
     val onGrainTypeChange: (Int) -> Unit = {},
     val onGrainScaleChange: (Float) -> Unit = {},
     val onGrainDepthChange: (Float) -> Unit = {},
+    val onGrainRotationChange: (Float) -> Unit = {},
     val onParticleNoiseChange: (Float) -> Unit = {},
     val onMinDensityChange: (Float) -> Unit = {},
     val onMaxDensityChange: (Float) -> Unit = {},

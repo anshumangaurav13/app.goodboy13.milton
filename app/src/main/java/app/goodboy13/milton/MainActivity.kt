@@ -277,6 +277,7 @@ class MainActivity : ComponentActivity() {
                         onGrainTypeChange = { viewModel.setGrainType(it, canvasView) },
                         onGrainScaleChange = { viewModel.setGrainScale(it, canvasView) },
                         onGrainDepthChange = { viewModel.setGrainDepth(it, canvasView) },
+                        onGrainRotationChange = { viewModel.setGrainRotation(it, canvasView) },
                         onParticleNoiseChange = { viewModel.setParticleNoise(it, canvasView) },
                         onMinDensityChange = { viewModel.setMinDensity(it, canvasView) },
                         onMaxDensityChange = { viewModel.setMaxDensity(it, canvasView) },
@@ -649,7 +650,8 @@ class MainActivity : ComponentActivity() {
         }
         if (::canvasView.isInitialized && ::storageManager.isInitialized && ::viewModel.isInitialized) {
             runBlocking(Dispatchers.IO) {
-                withTimeoutOrNull(1500L) {
+                withTimeoutOrNull(4000L) {
+                    canvasView.awaitGlCommitSync(600L)
                     storageManager.flushAutosaveNow(viewModel.uiState.value.document.documentTitle, canvasView)
                 }
             }

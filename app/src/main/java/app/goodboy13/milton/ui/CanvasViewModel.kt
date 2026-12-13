@@ -245,6 +245,7 @@ class CanvasViewModel : ViewModel() {
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
+                    grainRotation = canvasView.grainRotation,
                     particleNoise = canvasView.particleNoise,
                     minDensity = canvasView.minDensity,
                     maxDensity = canvasView.maxDensity,
@@ -281,6 +282,7 @@ class CanvasViewModel : ViewModel() {
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
+                    grainRotation = canvasView.grainRotation,
                     particleNoise = canvasView.particleNoise,
                     minDensity = canvasView.minDensity,
                     maxDensity = canvasView.maxDensity,
@@ -301,27 +303,25 @@ class CanvasViewModel : ViewModel() {
             )
         }
 
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             if (storageManager.hasAutosaveSession()) {
-                val restored = storageManager.restoreAutosave(canvasView)
+                val restored = storageManager.restoreAutosaveAsync(canvasView)
                 if (restored != null) {
                     for (layer in canvasView.layerManager.layers) {
                         if (layer.tileMap.getAllTiles().any { it.hasContent }) {
                             layer.isThumbnailDirty = true
                         }
                     }
-                    withContext(Dispatchers.Main) {
-                        setUnsavedChanges(restored.hasUnsavedChanges)
-                        applyDocumentMetadata(restored, canvasView)
-                        canvasView.renderer.requestDirtyThumbnailCapture(canvasView)
-                    }
+                    setUnsavedChanges(restored.hasUnsavedChanges)
+                    applyDocumentMetadata(restored, canvasView)
+                    canvasView.renderer.requestDirtyThumbnailCapture(canvasView)
                 }
             } else {
-                withContext(Dispatchers.Main) {
-                    setUnsavedChanges(false)
-                }
+                setUnsavedChanges(false)
             }
-            refreshMetricsInternal(storageManager)
+            withContext(Dispatchers.IO) {
+                refreshMetricsInternal(storageManager)
+            }
         }
     }
 
@@ -402,6 +402,7 @@ class CanvasViewModel : ViewModel() {
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
+                    grainRotation = canvasView.grainRotation,
                     particleNoise = canvasView.particleNoise,
                     minDensity = canvasView.minDensity,
                     maxDensity = canvasView.maxDensity,
@@ -737,6 +738,15 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(grainDepth = depth)) }
     }
 
+    fun setGrainRotation(rotationDeg: Float, canvasView: MiltonCanvasView) {
+        val wrapped = ((rotationDeg % 360f) + 360f) % 360f
+        canvasView.grainRotation = wrapped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainRotation(ctx, canvasView.brushType, wrapped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(grainRotation = wrapped)) }
+    }
+
     fun setParticleNoise(noise: Float, canvasView: MiltonCanvasView) {
         val clamped = noise.coerceIn(0f, 1f)
         canvasView.particleNoise = clamped
@@ -791,6 +801,7 @@ class CanvasViewModel : ViewModel() {
         canvasView.grainDepth = preset.grainDepth
         canvasView.grainType = preset.grainType
         canvasView.grainScale = preset.grainScale
+        canvasView.grainRotation = preset.grainRotation
         canvasView.minDensity = preset.minDensity
         canvasView.maxDensity = preset.maxDensity
         canvasView.brushWetness = preset.wetness
@@ -824,6 +835,7 @@ class CanvasViewModel : ViewModel() {
                     grainDepth = preset.grainDepth,
                     grainType = preset.grainType,
                     grainScale = preset.grainScale,
+                    grainRotation = preset.grainRotation,
                     minDensity = preset.minDensity,
                     maxDensity = preset.maxDensity,
                     brushWetness = preset.wetness,
@@ -857,6 +869,7 @@ class CanvasViewModel : ViewModel() {
             grainDepth = canvasView.grainDepth,
             grainType = canvasView.grainType,
             grainScale = canvasView.grainScale,
+            grainRotation = canvasView.grainRotation,
             minDensity = canvasView.minDensity,
             maxDensity = canvasView.maxDensity,
             wetness = canvasView.brushWetness,

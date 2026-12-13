@@ -77,9 +77,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.GraphitePreset
@@ -95,8 +97,10 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Tactile horizontal scrub slider with vertical thumb tick and tap-to-type numeric entry.
@@ -402,10 +406,21 @@ private fun previewValueNoise(px: Float, py: Float): Float {
     return ab + (cd - ab) * uy
 }
 
-private fun evaluatePreviewPaperGrain(x: Float, y: Float, grainType: Int, grainScale: Float): Float {
+private fun evaluatePreviewPaperGrain(
+    x: Float,
+    y: Float,
+    grainType: Int,
+    grainScale: Float,
+    grainRotationDeg: Float = 0.0f
+): Float {
+    val rad = grainRotationDeg * (PI.toFloat() / 180f)
+    val cr = cos(rad)
+    val sr = sin(rad)
+    val rx = x * cr + y * sr
+    val ry = -x * sr + y * cr
     val denom = (grainScale * 3.5f).coerceAtLeast(0.5f)
-    val px = x / denom
-    val py = y / denom
+    val px = rx / denom
+    val py = ry / denom
     return when (grainType) {
         0 -> {
             val n1 = previewValueNoise(px * 2.2f, py * 2.2f)
@@ -442,8 +457,107 @@ private fun evaluatePreviewPaperGrain(x: Float, y: Float, grainType: Int, grainS
             val pulp = previewValueNoise(px, py) * 0.25f
             previewClamp01(laid * 0.60f + chain * 0.25f + pulp)
         }
+        5 -> {
+            val jitter = (previewValueNoise(px * 0.45f, py * 0.45f) - 0.5f) * 0.40f
+            val d1 = abs(previewFract((px + py) * 0.26f + jitter) - 0.5f) * 2.0f
+            val d2 = abs(previewFract((px - py) * 0.26f - jitter) - 0.5f) * 2.0f
+            val line1 = previewSmoothstep(0.28f, 0.82f, d1)
+            val line2 = previewSmoothstep(0.32f, 0.86f, d2)
+            previewClamp01(min(line1, 1.0f + (line2 - 1.0f) * 0.72f))
+        }
+        6 -> {
+            var hpx = px * 0.32f
+            val hpy = py * 0.32f
+            val row = floor(hpy)
+            hpx += ((row % 2f + 2f) % 2f) * 0.5f
+            val cx = previewFract(hpx) - 0.5f
+            val cy = previewFract(hpy) - 0.5f
+            previewSmoothstep(0.46f, 0.16f, hypot(cx, cy))
+        }
+        7 -> {
+            val s1 = previewHash12(floor(px * 2.6f), floor(py * 2.6f))
+            val s2 = previewValueNoise(px * 1.4f, py * 1.4f)
+            val sp = previewSmoothstep(0.35f, 0.85f, s1)
+            previewClamp01(sp * 0.62f + s2 * 0.38f)
+        }
+        8 -> {
+            val n = previewValueNoise(px * 0.18f, py * 0.65f)
+            val ring = sin((py * 0.55f + n * 4.8f) * 3.141592f) * 0.5f + 0.5f
+            val fineFiber = previewValueNoise(px * 0.5f, py * 3.2f) * 0.24f
+            previewClamp01(previewSmoothstep(0.15f, 0.85f, ring) * 0.78f + fineFiber)
+        }
+        9 -> {
+            val tpx = px * 0.65f
+            val tpy = py * 0.65f
+            val diag = abs(previewFract(tpx * 0.45f + floor(tpy * 2.0f) * 0.22f) - 0.5f) * 2.0f
+            val thread = previewSmoothstep(0.15f, 0.85f, sin(tpy * 6.283185f) * 0.5f + 0.5f)
+            val micro = previewValueNoise(px * 1.8f, py * 1.8f) * 0.18f
+            previewClamp01((diag * 0.55f + thread * 0.45f) * 0.85f + micro)
+        }
+        10 -> {
+            val low = previewValueNoise(px * 0.32f, py * 0.32f)
+            val wx = px + low * 1.6f
+            val wy = py + previewValueNoise(px * 0.32f + 7.1f, py * 0.32f + 13.7f) * 1.6f
+            val f1 = previewValueNoise(wx * 0.9f, wy * 0.9f)
+            val f2 = previewValueNoise(wx * 2.1f, wy * 2.1f)
+            previewSmoothstep(0.18f, 0.84f, low * 0.40f + f1 * 0.42f + f2 * 0.18f)
+        }
+        11 -> {
+            val rxSpan = 1.0f
+            val rySpan = 1.7320508f
+            val hx = rxSpan * 0.5f
+            val hy = rySpan * 0.5f
+            val gpx = px * 0.36f
+            val gpy = py * 0.36f
+            fun modPos(v: Float, m: Float) = v - floor(v / m) * m
+            val ax = modPos(gpx, rxSpan) - hx
+            val ay = modPos(gpy, rySpan) - hy
+            val bx = modPos(gpx - hx, rxSpan) - hx
+            val by = modPos(gpy - hy, rySpan) - hy
+            val useA = (ax * ax + ay * ay) < (bx * bx + by * by)
+            val gvx = if (useA) ax else bx
+            val gvy = if (useA) ay else by
+            val normLen = sqrt(rxSpan * rxSpan + rySpan * rySpan)
+            val nDot = abs(gvx) * (rxSpan / normLen) + abs(gvy) * (rySpan / normLen)
+            val edgeDist = 0.5f - maxOf(abs(gvx), nDot)
+            val cellShade = previewSmoothstep(0.02f, 0.24f, edgeDist)
+            val tooth = previewValueNoise(px * 1.3f, py * 1.3f) * 0.20f
+            previewClamp01(cellShade * 0.82f + tooth)
+        }
         else -> previewValueNoise(px, py)
     }
+}
+
+private fun renderGrainThumbnailBitmap(
+    grainType: Int,
+    grainRotationDeg: Float,
+    width: Int = 60,
+    height: Int = 34
+): ImageBitmap {
+    val pixels = IntArray(width * height)
+    val cx = width * 0.5f
+    val cy = height * 0.5f
+    for (y in 0 until height) {
+        val row = y * width
+        for (x in 0 until width) {
+            val v = evaluatePreviewPaperGrain(
+                x = (x - cx) * 1.75f,
+                y = (y - cy) * 1.75f,
+                grainType = grainType,
+                grainScale = 1.0f,
+                grainRotationDeg = grainRotationDeg
+            )
+            // Render rich cream-to-graphite tonal swatch so fine teeth and lines pop clearly
+            val tone = (36f + v * 196f).roundToInt().coerceIn(0, 255)
+            val r = (tone * 248 / 255).coerceIn(0, 255)
+            val g = (tone * 245 / 255).coerceIn(0, 255)
+            val b = (tone * 238 / 255).coerceIn(0, 255)
+            pixels[row + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+    }
+    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    bmp.setPixels(pixels, 0, width, 0, 0, width, height)
+    return bmp.asImageBitmap()
 }
 
 private class StrokePreviewScratch(val width: Int, val height: Int) {
@@ -483,6 +597,7 @@ private fun renderStrokePreviewIntoScratch(
     grainType: Int,
     grainScale: Float,
     grainDepth: Float,
+    grainRotation: Float,
     particleNoise: Float,
     wetness: Float,
     multiply: Float,
@@ -594,7 +709,7 @@ private fun renderStrokePreviewIntoScratch(
                 val idx = rowIdx + px
                 var tooth = grainCache[idx]
                 if (tooth < 0f) {
-                    tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale)
+                    tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale, grainRotation)
                     grainCache[idx] = tooth
                 }
                 val wetBleed = (tooth - 0.5f) * 0.22f * wetness * (0.40f + 0.60f * grainDepth)
@@ -727,6 +842,7 @@ fun StrokePreviewBox(
     grainType: Int = BrushDefaults.GRAIN_MEDIUM,
     grainScale: Float = 1.0f,
     grainDepth: Float = 0.60f,
+    grainRotation: Float = 0.0f,
     particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     wetness: Float = 0.0f,
     multiply: Float = 0.0f,
@@ -772,6 +888,7 @@ fun StrokePreviewBox(
         grainType,
         grainScale,
         grainDepth,
+        grainRotation,
         particleNoise,
         wetness,
         multiply
@@ -798,6 +915,7 @@ fun StrokePreviewBox(
                 grainType = grainType,
                 grainScale = grainScale,
                 grainDepth = grainDepth,
+                grainRotation = grainRotation,
                 particleNoise = particleNoise,
                 wetness = wetness,
                 multiply = multiply,
@@ -944,6 +1062,8 @@ fun BrushStudioPopover(
     onGrainScaleChange: (Float) -> Unit = {},
     grainDepth: Float = 0.60f,
     onGrainDepthChange: (Float) -> Unit = {},
+    grainRotation: Float = 0.0f,
+    onGrainRotationChange: (Float) -> Unit = {},
     particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     onParticleNoiseChange: (Float) -> Unit = {},
     brushWetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
@@ -1038,7 +1158,7 @@ fun BrushStudioPopover(
 
     MiltonPopoverSurface(
         shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-        modifier = modifier.width(276.dp)
+        modifier = modifier.width(248.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Header
@@ -1152,7 +1272,7 @@ fun BrushStudioPopover(
                         allPresets.chunked(2).forEach { colPresets ->
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.width(110.dp)
+                                modifier = Modifier.width(98.dp)
                             ) {
                                 colPresets.forEach { preset ->
                                     PresetChip(
@@ -1257,6 +1377,7 @@ fun BrushStudioPopover(
                     grainType = grainType,
                     grainScale = grainScale,
                     grainDepth = grainDepth,
+                    grainRotation = grainRotation,
                     particleNoise = particleNoise,
                     wetness = brushWetness,
                     multiply = brushMultiply
@@ -1395,6 +1516,17 @@ fun BrushStudioPopover(
                     }
 
                     AnimatedVisibility(visible = isTextureExpanded) {
+                        var grainThumbnails by remember { mutableStateOf<Map<Int, ImageBitmap>>(emptyMap()) }
+                        LaunchedEffect(isTextureExpanded, grainRotation) {
+                            if (isTextureExpanded) {
+                                grainThumbnails = withContext(Dispatchers.Default) {
+                                    BrushDefaults.GRAIN_NAMES.indices.associateWith { id ->
+                                        renderGrainThumbnailBitmap(id, grainRotation)
+                                    }
+                                }
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1404,24 +1536,31 @@ fun BrushStudioPopover(
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf(
-                                listOf(0 to "Smooth", 1 to "Medium", 2 to "Rough"),
-                                listOf(3 to "Canvas", 4 to "Laid")
-                            ).forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    rowItems.forEach { (id, name) ->
-                                        PresetChip(
-                                            label = name,
-                                            isSelected = grainType == id,
-                                            onClick = { onGrainTypeChange(id) },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                            // 2-row horizontally scrolling Paper Texture & Drawing Noise tiles with live thumbnails
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                BrushDefaults.GRAIN_NAMES.indices.chunked(2).forEach { colIndices ->
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.width(68.dp)
+                                    ) {
+                                        colIndices.forEach { id ->
+                                            val name = BrushDefaults.GRAIN_NAMES[id]
+                                            PaperTextureTileCard(
+                                                label = name,
+                                                thumbnail = grainThumbnails[id],
+                                                isSelected = grainType == id,
+                                                onClick = { onGrainTypeChange(id) }
+                                            )
+                                        }
                                     }
                                 }
                             }
+
                             ValueDragControl(
                                 label = "Scale",
                                 value = grainScale * 100f,
@@ -1438,6 +1577,16 @@ fun BrushStudioPopover(
                                 onValueChange = { onGrainDepthChange(it / 100f) },
                                 valueRange = 0f..100f,
                                 unit = "%",
+                                displayDecimals = 0,
+                                height = 30.dp,
+                                onTextInputActiveChanged = onTextInputActiveChanged
+                            )
+                            ValueDragControl(
+                                label = "Rotation",
+                                value = grainRotation,
+                                onValueChange = onGrainRotationChange,
+                                valueRange = 0f..360f,
+                                unit = "°",
                                 displayDecimals = 0,
                                 height = 30.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
@@ -1606,6 +1755,60 @@ private fun StudioSectionHeader(title: String) {
         color = MiltonUiTokens.TextMuted,
         modifier = Modifier.padding(top = 2.dp)
     )
+}
+
+@Composable
+private fun PaperTextureTileCard(
+    label: String,
+    thumbnail: ImageBitmap?,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .background(if (isSelected) MiltonUiTokens.AccentPrimaryContainer else MiltonUiTokens.SurfaceCard)
+            .border(
+                width = if (isSelected) 1.4.dp else 1.dp,
+                color = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
+            )
+            .clickable(onClick = onClick)
+            .padding(3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(Color(0xFF232730))
+        ) {
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail,
+                    contentDescription = "$label texture",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
+        Text(
+            text = label,
+            fontSize = 9.5.sp,
+            lineHeight = 11.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp)
+        )
+    }
 }
 
 @Composable

@@ -370,6 +370,8 @@ fun MiltonTabletUi(
                 onGrainScaleChange = actions.tool.onGrainScaleChange,
                 grainDepth = state.tool.grainDepth,
                 onGrainDepthChange = actions.tool.onGrainDepthChange,
+                grainRotation = state.tool.grainRotation,
+                onGrainRotationChange = actions.tool.onGrainRotationChange,
                 particleNoise = state.tool.particleNoise,
                 onParticleNoiseChange = actions.tool.onParticleNoiseChange,
                 brushWetness = state.tool.brushWetness,
