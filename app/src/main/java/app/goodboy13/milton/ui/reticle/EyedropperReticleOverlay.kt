@@ -3,23 +3,23 @@ package app.goodboy13.milton.ui.reticle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.ui.EyedropperReticleState
+import app.goodboy13.milton.ui.theme.MiltonUiTokens
 
 /**
- * Precision circular eyedropper reticle matching digital painting standards:
- * - Colored outer ring reflecting the sampled hue
- * - Transparent central aperture
- * - Thin crosshair plus (+) at the exact sampling center
- * - Clean presentation without text labels
+ * Precision circular eyedropper reticle:
+ * - GPU-accelerated translation via graphicsLayer (zero layout thrashing on move/hover)
+ * - Dual-tone high-contrast borders legible on both pure white and pure black canvases
+ * - Slight upward offset during active touch so fingertip/stylus nib does not occlude the sampled ring
  */
 @Composable
 fun EyedropperReticleOverlay(
@@ -28,43 +28,46 @@ fun EyedropperReticleOverlay(
     if (!state.isVisible) return
 
     val density = LocalDensity.current
-    val reticleSize = 56.dp
-    val halfSizePx = with(density) { (reticleSize / 2f).toPx() }
-    val xDp = with(density) { (state.screenX - halfSizePx).toDp() }
-    val yDp = with(density) { (state.screenY - halfSizePx).toDp() }
+    val reticleSize = 60.dp
+    val reticlePx = with(density) { reticleSize.toPx() }
+    val halfSizePx = reticlePx * 0.5f
+    val touchLiftPx = if (state.isTouching) with(density) { 26.dp.toPx() } else 0f
 
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(
             modifier = Modifier
-                .offset(x = xDp, y = yDp)
                 .size(reticleSize)
+                .graphicsLayer {
+                    translationX = state.screenX - halfSizePx
+                    translationY = state.screenY - halfSizePx - touchLiftPx
+                }
         ) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
 
-            val ringWidth = 5.5.dp.toPx()
-            val ringRadius = 20.dp.toPx() // center line of stroke
+            val ringWidth = if (state.isTouching) 6.dp.toPx() else 5.dp.toPx()
+            val ringRadius = if (state.isTouching) 21.dp.toPx() else 18.dp.toPx()
 
-            val outerRadius = ringRadius + ringWidth / 2f
-            val innerRadius = ringRadius - ringWidth / 2f
+            val outerRadius = ringRadius + ringWidth * 0.5f
+            val innerRadius = ringRadius - ringWidth * 0.5f
 
-            // 1. Subtle drop shadow behind the ring for depth against any canvas background
+            // 1. Subtle drop shadow for depth
             drawCircle(
-                color = Color(0x3D000000),
+                color = Color(0x48000000),
                 radius = outerRadius + 0.5.dp.toPx(),
                 center = Offset(cx, cy + 1.dp.toPx()),
-                style = Stroke(width = ringWidth + 2.dp.toPx())
+                style = Stroke(width = ringWidth + 2.2.dp.toPx())
             )
 
-            // 2. Outer dark border line
+            // 2. Outer dark casing
             drawCircle(
-                color = Color(0x55000000),
+                color = Color(0x88000000),
                 radius = outerRadius,
                 center = Offset(cx, cy),
-                style = Stroke(width = 1.dp.toPx())
+                style = Stroke(width = 1.2.dp.toPx())
             )
 
-            // 3. Colored ring band
+            // 3. Sampled color ring
             drawCircle(
                 color = Color(state.color),
                 radius = ringRadius,
@@ -72,55 +75,52 @@ fun EyedropperReticleOverlay(
                 style = Stroke(width = ringWidth)
             )
 
-            // 4. Inner dark border line
+            // 4. Inner dark casing
             drawCircle(
-                color = Color(0x55000000),
+                color = Color(0x88000000),
                 radius = innerRadius,
                 center = Offset(cx, cy),
-                style = Stroke(width = 1.dp.toPx())
+                style = Stroke(width = 1.2.dp.toPx())
             )
 
-            // Subtle inner & outer white contrast rims (0.5dp) for high contrast on black canvas
+            // 5. Crisp inner & outer light rims for dark backgrounds
             drawCircle(
-                color = Color(0x33FFFFFF),
-                radius = outerRadius + 0.5.dp.toPx(),
+                color = Color(0x66FFFFFF),
+                radius = outerRadius + 0.6.dp.toPx(),
                 center = Offset(cx, cy),
-                style = Stroke(width = 0.6.dp.toPx())
+                style = Stroke(width = 0.8.dp.toPx())
             )
             drawCircle(
-                color = Color(0x33FFFFFF),
-                radius = innerRadius - 0.5.dp.toPx(),
+                color = Color(0x66FFFFFF),
+                radius = innerRadius - 0.6.dp.toPx(),
                 center = Offset(cx, cy),
-                style = Stroke(width = 0.6.dp.toPx())
+                style = Stroke(width = 0.8.dp.toPx())
             )
 
-            // 5. Thin center plus (+) marking the exact sampling origin
-            val plusArm = 6.dp.toPx()
-            val plusWidth = 1.1.dp.toPx()
+            // 6. Center crosshair (+)
+            val plusArm = 5.5.dp.toPx()
+            val plusWidth = 1.2.dp.toPx()
 
-            // Subtle dark backing for the plus so it remains distinct on pure white pixels
             drawLine(
-                color = Color(0x77000000),
+                color = MiltonUiTokens.OverlayDarkCasing,
                 start = Offset(cx - plusArm - 0.5.dp.toPx(), cy),
                 end = Offset(cx + plusArm + 0.5.dp.toPx(), cy),
-                strokeWidth = plusWidth + 1.2.dp.toPx()
+                strokeWidth = plusWidth + 1.4.dp.toPx()
             )
             drawLine(
-                color = Color(0x77000000),
+                color = MiltonUiTokens.OverlayDarkCasing,
                 start = Offset(cx, cy - plusArm - 0.5.dp.toPx()),
                 end = Offset(cx, cy + plusArm + 0.5.dp.toPx()),
-                strokeWidth = plusWidth + 1.2.dp.toPx()
+                strokeWidth = plusWidth + 1.4.dp.toPx()
             )
-
-            // Crisp white core
             drawLine(
-                color = Color.White,
+                color = MiltonUiTokens.OverlayLightStroke,
                 start = Offset(cx - plusArm, cy),
                 end = Offset(cx + plusArm, cy),
                 strokeWidth = plusWidth
             )
             drawLine(
-                color = Color.White,
+                color = MiltonUiTokens.OverlayLightStroke,
                 start = Offset(cx, cy - plusArm),
                 end = Offset(cx, cy + plusArm),
                 strokeWidth = plusWidth

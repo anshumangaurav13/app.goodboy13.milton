@@ -1,9 +1,8 @@
 package app.goodboy13.milton.ui.reference
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,13 +12,40 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SouthEast
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,11 +58,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.goodboy13.milton.core.storage.ImageImportDecoder
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -48,19 +74,17 @@ class ReferenceImageItem(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "REF",
     val imageBitmap: ImageBitmap,
-    initialX: Float = 140f,
+    initialX: Float = 160f,
     initialY: Float = 140f,
-    initialWidth: Float = 340f,
-    initialHeight: Float = 260f
+    initialWidth: Float = 420f,
+    initialHeight: Float = 320f
 ) {
-    // Window position and dimensions on screen (always axis-aligned)
     var offsetX by mutableFloatStateOf(initialX)
     var offsetY by mutableFloatStateOf(initialY)
     var widthPx by mutableFloatStateOf(initialWidth)
     var heightPx by mutableFloatStateOf(initialHeight)
     var isMinimized by mutableStateOf(false)
 
-    // Inner photo transform (viewport crop, pan, zoom, rotation, flip)
     var isFlipped by mutableStateOf(false)
     var imgPanX by mutableFloatStateOf(0f)
     var imgPanY by mutableFloatStateOf(0f)
@@ -80,69 +104,31 @@ class ReferenceImageItem(
 }
 
 /**
- * Memory-safe bitmap decoder for user reference images.
- * Downscales images exceeding 2048px to prevent OOM errors on high-resolution camera photos.
+ * Memory-safe, EXIF-aware reference image loader using [ImageImportDecoder].
+ * Call from Dispatchers.IO.
  */
 object ReferenceImageLoader {
     fun loadFromUri(context: Context, uri: Uri): ReferenceImageItem? {
-        return try {
-            val boundsOptions = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOptions)
-            }
-            val origW = boundsOptions.outWidth
-            val origH = boundsOptions.outHeight
-            if (origW <= 0 || origH <= 0) return null
+        val decoded = ImageImportDecoder.decodeUri(context, uri) ?: return null
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        val imageBitmap = decoded.bitmap.asImageBitmap()
+        val aspect = decoded.bitmap.width.toFloat() / decoded.bitmap.height.toFloat().coerceAtLeast(1f)
+        val initW = 200f * density
+        val initH = (initW / aspect).coerceIn(110f * density, 300f * density)
 
-            val maxDim = 2048
-            var sampleSize = 1
-            while ((origW / sampleSize) > maxDim * 2 || (origH / sampleSize) > maxDim * 2) {
-                sampleSize *= 2
-            }
-
-            val decodeOptions = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                val original = BitmapFactory.decodeStream(stream, null, decodeOptions) ?: return null
-                val w = original.width
-                val h = original.height
-                val finalBitmap = if (w > maxDim || h > maxDim) {
-                    val scale = minOf(maxDim.toFloat() / w, maxDim.toFloat() / h)
-                    val tw = (w * scale).toInt().coerceAtLeast(1)
-                    val th = (h * scale).toInt().coerceAtLeast(1)
-                    val scaled = Bitmap.createScaledBitmap(original, tw, th, true)
-                    if (scaled != original) original.recycle()
-                    scaled
-                } else {
-                    original
-                }
-
-                val imageBitmap = finalBitmap.asImageBitmap()
-                val aspect = finalBitmap.width.toFloat() / finalBitmap.height.toFloat().coerceAtLeast(1f)
-                val initW = 340f
-                val initH = (initW / aspect).coerceIn(160f, 520f)
-
-                ReferenceImageItem(
-                    title = "REF",
-                    imageBitmap = imageBitmap,
-                    initialWidth = initW,
-                    initialHeight = initH
-                )
-            }
-        } catch (e: Exception) {
-            null
-        }
+        return ReferenceImageItem(
+            title = decoded.suggestedLayerName.ifBlank { "REF" },
+            imageBitmap = imageBitmap,
+            initialX = 76f * density,
+            initialY = 64f * density,
+            initialWidth = initW,
+            initialHeight = initH
+        )
     }
 }
 
 /**
  * Floating reference image overlay container.
- * Supports multiple instances with independent positioning, depth z-ordering, and removal.
  */
 @Composable
 fun ReferenceImageOverlay(
@@ -168,12 +154,6 @@ fun ReferenceImageOverlay(
     }
 }
 
-/**
- * Interactive floating reference image box.
- * Supports:
- * - Floating minimized pill mode (drag anywhere, tap/expand to restore, close)
- * - Expanded viewport mode (drag window, corner resize grip, 2-finger zoom/rotate/pan, flip, reset fit, minimize, close)
- */
 @Composable
 fun FloatingReferenceImageBox(
     item: ReferenceImageItem,
@@ -183,24 +163,29 @@ fun FloatingReferenceImageBox(
     onClose: () -> Unit
 ) {
     val density = LocalDensity.current
+    val minWidthPx = with(density) { 148.dp.toPx() }
+    val minHeightPx = with(density) { 104.dp.toPx() }
+    val headerHeightDp = 32.dp
+    val headerHeightPx = with(density) { headerHeightDp.toPx() }
+    val safeEdgeMarginPx = with(density) { 12.dp.toPx() }
+
+    LaunchedEffect(containerWidth, containerHeight, item.widthPx, item.heightPx, item.isMinimized) {
+        if (containerWidth > 0 && containerHeight > 0) {
+            val effectiveW = if (item.isMinimized) with(density) { 140.dp.toPx() } else item.widthPx
+            val effectiveH = if (item.isMinimized) with(density) { 36.dp.toPx() } else item.heightPx + headerHeightPx
+            val maxX = (containerWidth - minOf(effectiveW, containerWidth * 0.8f)).coerceAtLeast(0f)
+            val maxY = (containerHeight - minOf(effectiveH, containerHeight * 0.8f)).coerceAtLeast(0f)
+            item.offsetX = item.offsetX.coerceIn(0f, maxX)
+            item.offsetY = item.offsetY.coerceIn(0f, maxY)
+        }
+    }
 
     if (item.isMinimized) {
-        // --- MINIMIZED FLOATING PILL ---
-        val pillShape = RoundedCornerShape(20.dp)
-        Row(
+        val pillShape = RoundedCornerShape(999.dp)
+        Surface(
             modifier = Modifier
                 .offset { IntOffset(item.offsetX.roundToInt(), item.offsetY.roundToInt()) }
-                .shadow(8.dp, pillShape)
-                .clip(pillShape)
-                .background(Color(0xF0181A1F))
-                .border(1.dp, Color(0x35FFFFFF), pillShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    item.isMinimized = false
-                    onBringToFront()
-                }
+                .shadow(MiltonUiTokens.ElevationDock, pillShape)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -211,8 +196,8 @@ fun FloatingReferenceImageBox(
                     detectDragGestures { change, dragAmount ->
                         change.consume()
                         if (containerWidth > 0 && containerHeight > 0) {
-                            val maxX = (containerWidth - 80f).coerceAtLeast(0f)
-                            val maxY = (containerHeight - 40f).coerceAtLeast(0f)
+                            val maxX = (containerWidth - with(density) { 120.dp.toPx() }).coerceAtLeast(0f)
+                            val maxY = (containerHeight - with(density) { 40.dp.toPx() }).coerceAtLeast(0f)
                             item.offsetX = (item.offsetX + dragAmount.x).coerceIn(0f, maxX)
                             item.offsetY = (item.offsetY + dragAmount.y).coerceIn(0f, maxY)
                         } else {
@@ -220,67 +205,65 @@ fun FloatingReferenceImageBox(
                             item.offsetY += dragAmount.y
                         }
                     }
-                }
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                },
+            shape = pillShape,
+            color = MiltonUiTokens.SurfaceWindow,
+            border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault)
         ) {
-            // Thumbnail
-            Image(
-                bitmap = item.imageBitmap,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                    .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusChip))
-            )
-            Spacer(Modifier.width(5.dp))
-            Text(
-                text = item.title,
-                color = Color.White,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif
-            )
-            Spacer(Modifier.width(5.dp))
-            // Expand button
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                    .background(Color(0xFF22262E))
-                    .clickable {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Image(
+                    bitmap = item.imageBitmap,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                        .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                )
+                Text(
+                    text = item.title,
+                    color = MiltonUiTokens.TextPrimary,
+                    fontSize = MiltonUiTokens.TypeCaption,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 88.dp)
+                )
+                IconButton(
+                    onClick = {
                         item.isMinimized = false
                         onBringToFront()
                     },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.OpenInFull,
-                    contentDescription = "Expand",
-                    tint = Color(0xFF64B5F6),
-                    modifier = Modifier.size(11.dp)
-                )
-            }
-            Spacer(Modifier.width(3.dp))
-            // Close button
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                    .clickable { onClose() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = Color(0xAAFFFFFF),
-                    modifier = Modifier.size(12.dp)
-                )
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                        .background(MiltonUiTokens.SurfaceControl)
+                ) {
+                    Icon(
+                        Icons.Default.OpenInFull,
+                        contentDescription = "Expand Reference",
+                        tint = MiltonUiTokens.AccentPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Close Reference",
+                        tint = MiltonUiTokens.TextMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
     } else {
-        // --- EXPANDED FLOATING WINDOW (Axis-Aligned Window with Inner Viewport Crop) ---
         val widthDp = with(density) { item.widthPx.toDp() }
         val heightDp = with(density) { item.heightPx.toDp() }
         val windowShape = RoundedCornerShape(MiltonUiTokens.RadiusWindow)
@@ -289,8 +272,8 @@ fun FloatingReferenceImageBox(
             modifier = Modifier
                 .offset { IntOffset(item.offsetX.roundToInt(), item.offsetY.roundToInt()) }
                 .width(widthDp)
-                .height(heightDp + 28.dp)
-                .shadow(12.dp, windowShape)
+                .height(heightDp + headerHeightDp)
+                .shadow(MiltonUiTokens.ElevationPopover, windowShape)
                 .clip(windowShape)
                 .background(MiltonUiTokens.SurfaceWindow)
                 .border(1.dp, MiltonUiTokens.BorderDefault, windowShape)
@@ -307,18 +290,18 @@ fun FloatingReferenceImageBox(
                     }
                 }
         ) {
-            // Window Header Bar (Drag Handle + Title + Flip + Fit/Reset + Minimize + Close)
+            // Window Header Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
+                    .height(headerHeightDp)
                     .background(MiltonUiTokens.SurfaceHeader)
                     .pointerInput(containerWidth, containerHeight) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
                             if (containerWidth > 0 && containerHeight > 0) {
-                                val maxX = (containerWidth - 80f).coerceAtLeast(0f)
-                                val maxY = (containerHeight - 40f).coerceAtLeast(0f)
+                                val maxX = (containerWidth - item.widthPx * 0.4f).coerceAtLeast(0f)
+                                val maxY = (containerHeight - headerHeightPx).coerceAtLeast(0f)
                                 item.offsetX = (item.offsetX + dragAmount.x).coerceIn(0f, maxX)
                                 item.offsetY = (item.offsetY + dragAmount.y).coerceIn(0f, maxY)
                             } else {
@@ -328,153 +311,126 @@ fun FloatingReferenceImageBox(
                         }
                     }
                     .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
                     Icons.Default.DragIndicator,
                     contentDescription = "Move Window",
                     tint = MiltonUiTokens.TextMuted,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(Modifier.width(3.dp))
                 Text(
                     text = item.title,
                     color = MiltonUiTokens.TextPrimary,
-                    fontSize = 11.sp,
+                    fontSize = MiltonUiTokens.TypeCaption,
                     fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
-                // Flip Photo Horizontal button
-                Box(
+                IconButton(
+                    onClick = { item.isFlipped = !item.isFlipped },
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(24.dp)
                         .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                        .background(if (item.isFlipped) Color(0x3564B5F6) else Color.Transparent)
-                        .clickable { item.isFlipped = !item.isFlipped },
-                    contentAlignment = Alignment.Center
+                        .background(if (item.isFlipped) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
                 ) {
                     Icon(
                         Icons.Default.Flip,
                         contentDescription = "Flip Reference",
-                        tint = if (item.isFlipped) Color(0xFF64B5F6) else MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(13.dp)
+                        tint = if (item.isFlipped) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
-                Spacer(Modifier.width(2.dp))
-
-                // Reset / Fit button if photo was cropped, zoomed, rotated, or flipped
                 if (item.isTransformed) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                             .background(MiltonUiTokens.SurfaceControl)
-                            .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusChip))
                             .clickable { item.resetTransform() }
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
                             Icon(
                                 Icons.Default.Refresh,
                                 contentDescription = "Fit Crop",
-                                tint = Color(0xFF64B5F6),
-                                modifier = Modifier.size(10.dp)
+                                tint = MiltonUiTokens.AccentPrimary,
+                                modifier = Modifier.size(11.dp)
                             )
-                            Spacer(Modifier.width(2.dp))
                             Text(
                                 text = "Fit",
-                                color = Color(0xFF64B5F6),
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.SansSerif
+                                color = MiltonUiTokens.AccentPrimary,
+                                fontSize = MiltonUiTokens.TypeCaption,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
-                    Spacer(Modifier.width(3.dp))
                 }
 
-                // Minimize Button
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                        .clickable { item.isMinimized = true },
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = { item.isMinimized = true },
+                    modifier = Modifier.size(24.dp)
                 ) {
                     Icon(
                         Icons.Default.Remove,
                         contentDescription = "Minimize Reference",
                         tint = MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
-                Spacer(Modifier.width(2.dp))
-
-                // Close Button
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                        .clickable { onClose() },
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(24.dp)
                 ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close Reference",
                         tint = MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
 
-            // Image Viewport Container Box (Acts as Crop Frame with Zoom, Pan, Rotate, and Corner Resize)
+            // Image Viewport Container Box
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(heightDp)
                     .clip(RoundedCornerShape(bottomStart = MiltonUiTokens.RadiusWindow, bottomEnd = MiltonUiTokens.RadiusWindow))
                     .clipToBounds()
-                    .background(Color(0xFF14161A))
+                    .background(MiltonUiTokens.SurfaceInset)
                     .pointerInput(Unit) {
                         detectTransformGestures { centroid, pan, zoom, rotation ->
-                            // 1. Zoom with clamp
                             val oldZoom = item.imgZoom
                             val newZoom = (oldZoom * zoom).coerceIn(0.2f, 15f)
                             val effectiveZoomMultiplier = newZoom / oldZoom
 
-                            // 2. Rotation delta
-                            val rotDelta = rotation
-                            item.imgRotation = (item.imgRotation + rotDelta) % 360f
+                            item.imgRotation = (item.imgRotation + rotation) % 360f
 
-                            // 3. Transform around centroid (fingers midpoint)
                             val boxCenterX = item.widthPx * 0.5f
                             val boxCenterY = item.heightPx * 0.5f
-
-                            // Current image center relative to top-left of box
                             val curImageCenterX = boxCenterX + item.imgPanX
                             val curImageCenterY = boxCenterY + item.imgPanY
 
-                            // Vector from current image center to centroid
                             val vx = centroid.x - curImageCenterX
                             val vy = centroid.y - curImageCenterY
-
-                            // Rotate and scale vector around centroid
-                            val rad = Math.toRadians(rotDelta.toDouble())
-                            val cosR = Math.cos(rad).toFloat()
-                            val sinR = Math.sin(rad).toFloat()
+                            val rad = Math.toRadians(rotation.toDouble())
+                            val cosR = kotlin.math.cos(rad).toFloat()
+                            val sinR = kotlin.math.sin(rad).toFloat()
 
                             val vxTrans = (vx * cosR - vy * sinR) * effectiveZoomMultiplier
                             val vyTrans = (vx * sinR + vy * cosR) * effectiveZoomMultiplier
 
-                            // New image center pinned to centroid + pan
-                            val newImageCenterX = centroid.x - vxTrans + pan.x
-                            val newImageCenterY = centroid.y - vyTrans + pan.y
-
-                            item.imgPanX = newImageCenterX - boxCenterX
-                            item.imgPanY = newImageCenterY - boxCenterY
+                            item.imgPanX = (centroid.x - vxTrans + pan.x) - boxCenterX
+                            item.imgPanY = (centroid.y - vyTrans + pan.y) - boxCenterY
                             item.imgZoom = newZoom
                         }
                     }
@@ -494,25 +450,27 @@ fun FloatingReferenceImageBox(
                         }
                 )
 
-                // Corner Resize Grip Handle (Drag bottom-right corner to resize window frame)
+                // Corner Resize Grip Handle
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .size(32.dp)
-                        .pointerInput(Unit) {
+                        .size(36.dp)
+                        .pointerInput(containerWidth, containerHeight) {
+                            val maxW = if (containerWidth > 0) (containerWidth - safeEdgeMarginPx).coerceAtLeast(minWidthPx) else 1600f
+                            val maxH = if (containerHeight > 0) (containerHeight - headerHeightPx - safeEdgeMarginPx).coerceAtLeast(minHeightPx) else 1200f
                             detectDragGestures { change, dragAmount ->
                                 change.consume()
-                                item.widthPx = (item.widthPx + dragAmount.x).coerceIn(160f, 1600f)
-                                item.heightPx = (item.heightPx + dragAmount.y).coerceIn(120f, 1200f)
+                                item.widthPx = (item.widthPx + dragAmount.x).coerceIn(minWidthPx, maxW)
+                                item.heightPx = (item.heightPx + dragAmount.y).coerceIn(minHeightPx, maxH)
                             }
                         }
-                        .padding(4.dp),
+                        .padding(6.dp),
                     contentAlignment = Alignment.BottomEnd
                 ) {
                     Icon(
                         Icons.Default.SouthEast,
                         contentDescription = "Resize Window",
-                        tint = Color(0x88FFFFFF),
+                        tint = MiltonUiTokens.TextMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }

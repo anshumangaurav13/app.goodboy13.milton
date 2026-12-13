@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.HorizontalDivider
@@ -47,31 +49,31 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.constants.ColorWheelMode
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.preferences.ToolPreferences
-import app.goodboy13.milton.ui.components.DraggableFloatingWindow
-import app.goodboy13.milton.ui.components.FloatingWindowState
 import app.goodboy13.milton.ui.components.HsvColorWheel
+import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Floating, draggable color palette containing:
- * - Multi-mode Color Wheel switcher (Square, Triangle, Circle, Diamond, Hexagon, Classic).
- * - Quick studio swatches and recent colors.
- * - Direct editable Hex code chip (#RRGGBB).
- * - Eyedropper sampling toggle.
+ * Option A Left-Anchored Color Studio Popover:
+ * - 6-mode HSV Color Wheel switcher with active mode label
+ * - Spacious 176dp wheel
+ * - Labeled Studio Swatches & Recent Colors
+ * - Direct editable #RRGGBB chip + Eyedropper toggle
  */
 @Composable
-fun ColorPaletteFloatingWindow(
+fun ColorPalettePopover(
     currentColorRgb: Int,
     onColorSelected: (Int) -> Unit,
     recentColors: List<Int>,
@@ -79,14 +81,11 @@ fun ColorPaletteFloatingWindow(
     onToggleEyedropper: () -> Unit,
     onTextInputActiveChanged: (Boolean) -> Unit = {},
     onClose: () -> Unit,
-    containerWidth: Int,
-    containerHeight: Int,
-    state: FloatingWindowState,
-    onBringToFront: () -> Unit = {},
-    onDragFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var wheelMode by remember { mutableStateOf(ToolPreferences.loadColorWheelMode(context)) }
 
     val initialHsv = remember(currentColorRgb) {
@@ -96,7 +95,7 @@ fun ColorPaletteFloatingWindow(
     }
 
     var hue by remember { mutableFloatStateOf(if (initialHsv[1] > 0.05f) initialHsv[0] else 210f) }
-    var saturation by remember { mutableFloatStateOf(if (initialHsv[1] > 0.05f) initialHsv[1] else 0.85f) }
+    var saturation by remember { mutableFloatStateOf(initialHsv[1]) }
     var value by remember { mutableFloatStateOf(initialHsv[2]) }
     var isEditingHex by remember { mutableStateOf(false) }
     var hexDraft by remember { mutableStateOf("") }
@@ -104,7 +103,7 @@ fun ColorPaletteFloatingWindow(
 
     DisposableEffect(Unit) {
         onDispose {
-            if (isEditingHex) onTextInputActiveChanged(false)
+            onTextInputActiveChanged(false)
         }
     }
 
@@ -112,6 +111,9 @@ fun ColorPaletteFloatingWindow(
         onTextInputActiveChanged(isEditingHex)
         if (isEditingHex) {
             hexFocusRequester.requestFocus()
+        } else {
+            keyboardController?.hide()
+            focusManager.clearFocus()
         }
     }
 
@@ -121,7 +123,7 @@ fun ColorPaletteFloatingWindow(
         if (hsv[1] > 0.04f && hsv[2] > 0.04f) {
             hue = hsv[0]
         }
-        if (hsv[2] > 0.04f && hsv[1] > 0.02f) {
+        if (hsv[2] > 0.04f) {
             saturation = hsv[1]
         }
         value = hsv[2]
@@ -153,183 +155,236 @@ fun ColorPaletteFloatingWindow(
         isEditingHex = false
     }
 
-    DraggableFloatingWindow(
-        title = "Color • ${wheelMode.label}",
-        onClose = onClose,
-        containerWidth = containerWidth,
-        containerHeight = containerHeight,
-        state = state,
-        onBringToFront = onBringToFront,
-        onDragFinished = onDragFinished,
-        modifier = modifier.width(216.dp)
+    MiltonPopoverSurface(
+        shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
+        modifier = modifier.width(256.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            ColorWheelModeSwitcher(
-                selectedMode = wheelMode,
-                onSelectMode = { next ->
-                    wheelMode = next
-                    ToolPreferences.saveColorWheelMode(context, next)
-                }
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            HsvColorWheel(
-                hue = hue,
-                onHueChange = { hue = it },
-                saturation = saturation,
-                onSaturationChange = { saturation = it },
-                value = value,
-                onValueChange = { value = it },
-                onColorChanged = onColorSelected,
-                wheelSize = 152.dp,
-                mode = wheelMode
-            )
-
-            Spacer(modifier = Modifier.height(7.dp))
-
-            // Quick Studio Swatches Row
-            SwatchRow(
-                colors = PaletteDefaults.QUICK_PALETTE_COLORS,
-                activeColorInt = activeColorInt,
-                onSelect = ::selectColor
-            )
-
-            // Recent Colors Row
-            if (recentColors.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                SwatchRow(
-                    colors = recentColors.take(8),
-                    activeColorInt = activeColorInt,
-                    onSelect = ::selectColor
-                )
-            }
-
-            Spacer(modifier = Modifier.height(7.dp))
-            HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Active Preview + Editable Hex + Eyedropper Row
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MiltonUiTokens.SurfaceHeader)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(14.dp)
                             .clip(CircleShape)
                             .background(Color(activeColorInt))
-                            .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+                            .border(1.dp, MiltonUiTokens.TextPrimary.copy(alpha = 0.7f), CircleShape)
                     )
+                    Text(
+                        text = "Color · ${wheelMode.label}",
+                        fontSize = MiltonUiTokens.TypeSection,
+                        fontWeight = FontWeight.Bold,
+                        color = MiltonUiTokens.TextPrimary
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close Color Picker",
+                        tint = MiltonUiTokens.TextMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
 
-                    if (!isEditingHex) {
-                        val hexString = String.format("#%06X", 0xFFFFFF and activeColorInt)
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                                .background(MiltonUiTokens.SurfaceControl)
-                                .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                                .clickable {
-                                    hexDraft = String.format("%06X", 0xFFFFFF and activeColorInt)
-                                    isEditingHex = true
-                                }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = hexString,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace,
-                                color = MiltonUiTokens.TextPrimary
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit hex color",
-                                tint = MiltonUiTokens.TextMuted,
-                                modifier = Modifier.size(10.dp)
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                                .background(MiltonUiTokens.SurfaceInset)
-                                .border(1.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = "#",
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = MiltonUiTokens.TextMuted
-                            )
-                            BasicTextField(
-                                value = hexDraft,
-                                onValueChange = { next ->
-                                    val filtered = next.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
-                                    hexDraft = filtered
-                                },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = MiltonUiTokens.TextPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = { commitHexInput() }),
-                                modifier = Modifier
-                                    .width(50.dp)
-                                    .focusRequester(hexFocusRequester)
-                            )
-                            Text(
-                                text = "✓",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MiltonUiTokens.AccentSuccess,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .clickable { commitHexInput() }
-                                    .padding(horizontal = 2.dp)
-                            )
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(MiltonUiTokens.SpaceMd),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ColorWheelModeSwitcher(
+                    selectedMode = wheelMode,
+                    onSelectMode = { next ->
+                        wheelMode = next
+                        ToolPreferences.saveColorWheelMode(context, next)
+                    }
+                )
+
+                HsvColorWheel(
+                    hue = hue,
+                    onHueChange = { hue = it },
+                    saturation = saturation,
+                    onSaturationChange = { saturation = it },
+                    value = value,
+                    onValueChange = { value = it },
+                    onColorChanged = onColorSelected,
+                    wheelSize = 176.dp,
+                    mode = wheelMode
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "STUDIO SWATCHES",
+                        fontSize = MiltonUiTokens.TypeCaption,
+                        fontWeight = FontWeight.Bold,
+                        color = MiltonUiTokens.TextMuted
+                    )
+                    SwatchRow(
+                        colors = PaletteDefaults.QUICK_PALETTE_COLORS,
+                        activeColorInt = activeColorInt,
+                        onSelect = ::selectColor
+                    )
+                }
+
+                if (recentColors.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "RECENT",
+                            fontSize = MiltonUiTokens.TypeCaption,
+                            fontWeight = FontWeight.Bold,
+                            color = MiltonUiTokens.TextMuted
+                        )
+                        SwatchRow(
+                            colors = recentColors.take(8),
+                            activeColorInt = activeColorInt,
+                            onSelect = ::selectColor
+                        )
                     }
                 }
 
-                IconButton(
-                    onClick = onToggleEyedropper,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isEyedropperActive) MiltonUiTokens.AccentPrimary.copy(alpha = 0.28f)
-                            else MiltonUiTokens.SurfaceControl
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (isEyedropperActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
-                            shape = CircleShape
-                        )
+                HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
+
+                // Active Preview + Editable Hex + Eyedropper Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Colorize,
-                        contentDescription = "Eyedropper",
-                        tint = if (isEyedropperActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(14.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(activeColorInt))
+                                .border(1.5.dp, MiltonUiTokens.TextPrimary.copy(alpha = 0.85f), CircleShape)
+                        )
+
+                        if (!isEditingHex) {
+                            val hexString = String.format("#%06X", 0xFFFFFF and activeColorInt)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                                    .background(MiltonUiTokens.SurfaceControl)
+                                    .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                                    .clickable {
+                                        hexDraft = String.format("%06X", 0xFFFFFF and activeColorInt)
+                                        isEditingHex = true
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = hexString,
+                                    fontSize = MiltonUiTokens.TypeLabel,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MiltonUiTokens.TextPrimary
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit Hex Color",
+                                    tint = MiltonUiTokens.TextMuted,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                                    .background(MiltonUiTokens.SurfaceInset)
+                                    .border(1.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "#",
+                                    fontSize = MiltonUiTokens.TypeLabel,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MiltonUiTokens.TextMuted
+                                )
+                                BasicTextField(
+                                    value = hexDraft,
+                                    onValueChange = { next ->
+                                        val filtered = next.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
+                                        hexDraft = filtered
+                                    },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = MiltonUiTokens.TextPrimary,
+                                        fontSize = MiltonUiTokens.TypeLabel,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = FontFamily.Monospace
+                                    ),
+                                    cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onDone = { commitHexInput() }),
+                                    modifier = Modifier
+                                        .width(56.dp)
+                                        .focusRequester(hexFocusRequester)
+                                )
+                                IconButton(
+                                    onClick = { commitHexInput() },
+                                    modifier = Modifier.size(22.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Apply Hex",
+                                        tint = MiltonUiTokens.AccentSuccess,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onToggleEyedropper,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isEyedropperActive) MiltonUiTokens.AccentPrimaryContainer
+                                else MiltonUiTokens.SurfaceControl
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isEyedropperActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
+                                shape = CircleShape
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Colorize,
+                            contentDescription = "Eyedropper",
+                            tint = if (isEyedropperActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -347,7 +402,7 @@ private fun ColorWheelModeSwitcher(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .background(MiltonUiTokens.SurfaceInset)
             .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .padding(2.dp),
+            .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -356,7 +411,7 @@ private fun ColorWheelModeSwitcher(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(22.dp)
+                    .height(26.dp)
                     .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                     .background(if (isSelected) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
                     .border(
@@ -381,7 +436,8 @@ private fun ColorWheelModeIcon(
     mode: ColorWheelMode,
     tint: Color
 ) {
-    Canvas(modifier = Modifier.size(14.dp)) {
+    val iconPath = remember { Path() }
+    Canvas(modifier = Modifier.size(15.dp)) {
         val w = size.width
         val h = size.height
         val cx = w / 2f
@@ -401,16 +457,15 @@ private fun ColorWheelModeIcon(
             ColorWheelMode.TRIANGLE -> {
                 drawCircle(color = tint.copy(alpha = 0.65f), radius = w * 0.44f, style = stroke)
                 val r = w * 0.34f
-                val path = Path().apply {
-                    for (i in 0 until 3) {
-                        val a = Math.toRadians((i * 120 - 90).toDouble())
-                        val px = cx + r * cos(a).toFloat()
-                        val py = cy + r * sin(a).toFloat()
-                        if (i == 0) moveTo(px, py) else lineTo(px, py)
-                    }
-                    close()
+                iconPath.reset()
+                for (i in 0 until 3) {
+                    val a = Math.toRadians((i * 120 - 90).toDouble())
+                    val px = cx + r * cos(a).toFloat()
+                    val py = cy + r * sin(a).toFloat()
+                    if (i == 0) iconPath.moveTo(px, py) else iconPath.lineTo(px, py)
                 }
-                drawPath(path = path, color = tint, style = stroke)
+                iconPath.close()
+                drawPath(path = iconPath, color = tint, style = stroke)
             }
             ColorWheelMode.CIRCLE -> {
                 drawCircle(color = tint, radius = w * 0.42f, style = stroke)
@@ -419,27 +474,25 @@ private fun ColorWheelModeIcon(
             ColorWheelMode.DIAMOND -> {
                 drawCircle(color = tint.copy(alpha = 0.65f), radius = w * 0.44f, style = stroke)
                 val r = w * 0.32f
-                val path = Path().apply {
-                    moveTo(cx, cy - r)
-                    lineTo(cx + r, cy)
-                    lineTo(cx, cy + r)
-                    lineTo(cx - r, cy)
-                    close()
-                }
-                drawPath(path = path, color = tint, style = stroke)
+                iconPath.reset()
+                iconPath.moveTo(cx, cy - r)
+                iconPath.lineTo(cx + r, cy)
+                iconPath.lineTo(cx, cy + r)
+                iconPath.lineTo(cx - r, cy)
+                iconPath.close()
+                drawPath(path = iconPath, color = tint, style = stroke)
             }
             ColorWheelMode.HEXAGON -> {
                 val r = w * 0.43f
-                val path = Path().apply {
-                    for (i in 0 until 6) {
-                        val a = Math.toRadians((i * 60 - 30).toDouble())
-                        val px = cx + r * cos(a).toFloat()
-                        val py = cy + r * sin(a).toFloat()
-                        if (i == 0) moveTo(px, py) else lineTo(px, py)
-                    }
-                    close()
+                iconPath.reset()
+                for (i in 0 until 6) {
+                    val a = Math.toRadians((i * 60 - 30).toDouble())
+                    val px = cx + r * cos(a).toFloat()
+                    val py = cy + r * sin(a).toFloat()
+                    if (i == 0) iconPath.moveTo(px, py) else iconPath.lineTo(px, py)
                 }
-                drawPath(path = path, color = tint, style = stroke)
+                iconPath.close()
+                drawPath(path = iconPath, color = tint, style = stroke)
                 drawCircle(color = tint, radius = w * 0.13f)
             }
             ColorWheelMode.CLASSIC -> {
@@ -462,20 +515,21 @@ private fun ColorWheelModeIcon(
 }
 
 @Composable
-private fun SwatchRow(
+fun SwatchRow(
     colors: List<Int>,
     activeColorInt: Int,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
     ) {
         colors.forEach { col ->
             val isSelected = (col == activeColorInt)
             Box(
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(Color(col))
                     .border(

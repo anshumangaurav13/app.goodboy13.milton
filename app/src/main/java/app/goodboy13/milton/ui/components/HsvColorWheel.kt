@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -204,10 +205,23 @@ private fun RingedColorWheel(
         PrecomputedSvLut(LUT_SIZE, wHue, wWhite)
     }
 
-    val lutPixels = remember { IntArray(LUT_SIZE * LUT_SIZE) }
-    val lutBitmap = remember { Bitmap.createBitmap(LUT_SIZE, LUT_SIZE, Bitmap.Config.ARGB_8888) }
-    val activeImageBitmap = remember(mode, hue) {
+    val lutPixels = remember(mode) {
+        if (mode == ColorWheelMode.TRIANGLE || mode == ColorWheelMode.DIAMOND) IntArray(LUT_SIZE * LUT_SIZE) else null
+    }
+    val lutBitmap = remember(mode) {
         if (mode == ColorWheelMode.TRIANGLE || mode == ColorWheelMode.DIAMOND) {
+            Bitmap.createBitmap(LUT_SIZE, LUT_SIZE, Bitmap.Config.ARGB_8888)
+        } else null
+    }
+    DisposableEffect(lutBitmap) {
+        onDispose {
+            if (lutBitmap != null && !lutBitmap.isRecycled) {
+                lutBitmap.recycle()
+            }
+        }
+    }
+    val activeImageBitmap = remember(mode, hue, lutBitmap) {
+        if ((mode == ColorWheelMode.TRIANGLE || mode == ColorWheelMode.DIAMOND) && lutPixels != null && lutBitmap != null) {
             val lut = if (mode == ColorWheelMode.TRIANGLE) triangleLut else diamondLut
             val pureRgb = android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 1f))
             val hR = ((pureRgb ushr 16) and 0xFF).toFloat()
@@ -299,16 +313,6 @@ private fun RingedColorWheel(
                         if (angle < 0f) angle += 360f
                         curHue = angle
                         onHueChangeState(angle)
-                        if (curSat < 0.05f) {
-                            curSat = 1.0f
-                            currentTouchX = 1.0f
-                            currentTouchY = 0.5f
-                            onSaturationChangeState(1.0f)
-                            if (curVal < 0.20f) {
-                                curVal = 1.0f
-                                onValueChangeState(1.0f)
-                            }
-                        }
                     }
 
                     if (touchMode == WheelTouchMode.HUE) {
@@ -484,6 +488,8 @@ private fun CircleDiscColorPicker(
     val onValueChangeState by rememberUpdatedState(onValueChange)
     val onColorChangedState by rememberUpdatedState(onColorChanged)
 
+    val hexPath = remember { Path() }
+    val activeHexPath = remember { Path() }
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -541,7 +547,7 @@ private fun CircleDiscColorPicker(
                 radius = rDisc,
                 center = center
             )
-            val dimAlpha = (1f - value).coerceIn(0f, 0.90f)
+            val dimAlpha = (1f - value).coerceIn(0f, 1.0f)
             if (dimAlpha > 0.005f) {
                 drawCircle(
                     color = Color.Black.copy(alpha = dimAlpha),
@@ -598,6 +604,8 @@ private fun HexagonColorPicker(
     val onValueChangeState by rememberUpdatedState(onValueChange)
     val onColorChangedState by rememberUpdatedState(onColorChanged)
 
+    val hexPath = remember { Path() }
+    val activeHexPath = remember { Path() }
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -649,16 +657,16 @@ private fun HexagonColorPicker(
                 val cellCy = cy + cell.normY * maxR
                 val cellHue = if (cell.ringDist == 0) hue else cell.hueDeg
                 val cellColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(cellHue, cell.saturation, value)))
-                val path = buildPointyHexPath(cellCx, cellCy, cellR)
-                drawPath(path = path, color = cellColor)
+                fillPointyHexPath(hexPath, cellCx, cellCy, cellR)
+                drawPath(path = hexPath, color = cellColor)
             }
 
             // Crisp double highlight on selected hex cell
             val activeCx = cx + activeCell.normX * maxR
             val activeCy = cy + activeCell.normY * maxR
-            val activePath = buildPointyHexPath(activeCx, activeCy, cellR * 1.04f)
-            drawPath(path = activePath, color = Color(0x99000000), style = Stroke(width = 2.4.dp.toPx()))
-            drawPath(path = activePath, color = Color.White, style = Stroke(width = 1.4.dp.toPx()))
+            fillPointyHexPath(activeHexPath, activeCx, activeCy, cellR * 1.04f)
+            drawPath(path = activeHexPath, color = Color(0x99000000), style = Stroke(width = 2.4.dp.toPx()))
+            drawPath(path = activeHexPath, color = Color.White, style = Stroke(width = 1.4.dp.toPx()))
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -703,6 +711,8 @@ private fun ClassicRectColorPicker(
     val onValueChangeState by rememberUpdatedState(onValueChange)
     val onColorChangedState by rememberUpdatedState(onColorChanged)
 
+    val hexPath = remember { Path() }
+    val activeHexPath = remember { Path() }
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -770,19 +780,7 @@ private fun ClassicRectColorPicker(
             onFractionChange = { frac ->
                 val newHue = (frac * 360f).coerceIn(0f, 359.99f)
                 onHueChangeState(newHue)
-                var s = currentSaturation
-                var v = currentValue
-                if (s < 0.05f) {
-                    s = 1f
-                    currentTouchX = 1f
-                    currentTouchY = 0.5f
-                    onSaturationChangeState(1f)
-                    if (v < 0.20f) {
-                        v = 1f
-                        onValueChangeState(1f)
-                    }
-                }
-                onColorChangedState(android.graphics.Color.HSVToColor(floatArrayOf(newHue, s, v)))
+                onColorChangedState(android.graphics.Color.HSVToColor(floatArrayOf(newHue, currentSaturation, currentValue)))
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -889,14 +887,13 @@ private fun DrawScope.drawDoubleThumb(center: Offset, radius: Float) {
     )
 }
 
-private fun buildPointyHexPath(cx: Float, cy: Float, radius: Float): Path {
-    return Path().apply {
-        for (i in 0 until 6) {
-            val angle = Math.toRadians((60 * i - 30).toDouble())
-            val vx = cx + radius * cos(angle).toFloat()
-            val vy = cy + radius * sin(angle).toFloat()
-            if (i == 0) moveTo(vx, vy) else lineTo(vx, vy)
-        }
-        close()
+private fun fillPointyHexPath(path: Path, cx: Float, cy: Float, radius: Float) {
+    path.reset()
+    for (i in 0 until 6) {
+        val angle = Math.toRadians((60 * i - 30).toDouble())
+        val vx = cx + radius * cos(angle).toFloat()
+        val vy = cy + radius * sin(angle).toFloat()
+        if (i == 0) path.moveTo(vx, vy) else path.lineTo(vx, vy)
     }
+    path.close()
 }
