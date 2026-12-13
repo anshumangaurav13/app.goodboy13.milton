@@ -198,6 +198,14 @@ object ToolPreferences {
         return getPrefs(context).getFloat("grain_depth_${type.name}", defaultDepth)
     }
 
+    fun saveToolGrainRotation(context: Context, type: BrushType, grainRotation: Float) {
+        getPrefs(context).edit().putFloat("grain_rotation_${type.name}", grainRotation).apply()
+    }
+
+    fun loadToolGrainRotation(context: Context, type: BrushType, defaultRotation: Float = BrushDefaults.getDefaultGrainRotation(type)): Float {
+        return getPrefs(context).getFloat("grain_rotation_${type.name}", defaultRotation)
+    }
+
     // --- Per-Tool Physical / Graphite Parameters ---
     fun saveToolParticleNoise(context: Context, type: BrushType, noise: Float) {
         getPrefs(context).edit().putFloat("particle_noise_${type.name}", noise).apply()
@@ -284,6 +292,7 @@ object ToolPreferences {
                 put("grainDepth", p.grainDepth.toDouble())
                 put("grainType", p.grainType)
                 put("grainScale", p.grainScale.toDouble())
+                put("grainRotation", p.grainRotation.toDouble())
                 put("minDensity", p.minDensity.toDouble())
                 put("maxDensity", p.maxDensity.toDouble())
                 put("tilt", p.tilt.toDouble())
@@ -329,6 +338,7 @@ object ToolPreferences {
                         grainDepth = obj.optDouble("grainDepth", 0.60).toFloat(),
                         grainType = obj.optInt("grainType", 1),
                         grainScale = obj.optDouble("grainScale", 1.0).toFloat(),
+                        grainRotation = obj.optDouble("grainRotation", 0.0).toFloat(),
                         minDensity = minD,
                         maxDensity = maxD,
                         tilt = obj.optDouble("tilt", 0.50).toFloat(),

@@ -161,8 +161,8 @@ class GlSceneRenderer {
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
     }
 
-    fun setGrainParams(type: Int, scale: Float, depth: Float) {
-        dabShader.setGrainParams(type, scale, depth)
+    fun setGrainParams(type: Int, scale: Float, depth: Float, rotationDeg: Float = 0.0f) {
+        dabShader.setGrainParams(type, scale, depth, rotationDeg)
     }
 
     fun setPhysicalParams(particleNoise: Float, minDensity: Float, maxDensity: Float) {
@@ -826,7 +826,7 @@ class GlSceneRenderer {
             ) {
                 for (layer in layers) {
                     if (layer.isVisible && layer.opacity > 0.001f && layer.tileMap.onDiskCount > 0) {
-                        layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 4)
+                        layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 32)
                     }
                 }
 
@@ -851,7 +851,7 @@ class GlSceneRenderer {
             for (layer in layers) {
                 if (!layer.isVisible || layer.opacity <= 0.001f) continue
 
-                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 4)
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 32)
                 if (visibleTiles.isNotEmpty()) {
                     val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
                         selectionState.session.targetLayerIds.contains(layer.id)
@@ -941,7 +941,7 @@ class GlSceneRenderer {
 
             for (layer in layers) {
                 if (!layer.isVisible || layer.opacity <= 0.001f) continue
-                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 4)
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 32)
                 if (visibleTiles.isNotEmpty()) {
                     tileBlitShader.setOpacity(layer.opacity)
                     val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&

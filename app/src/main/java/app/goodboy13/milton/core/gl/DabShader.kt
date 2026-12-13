@@ -27,6 +27,7 @@ class DabShader {
         val uGrainTypeLoc: Int,
         val uGrainScaleLoc: Int,
         val uGrainDepthLoc: Int,
+        val uGrainRotationLoc: Int,
         val uParticleNoiseLoc: Int,
         val uMinDensityLoc: Int,
         val uMaxDensityLoc: Int,
@@ -51,6 +52,7 @@ class DabShader {
                 uGrainTypeLoc = GLES30.glGetUniformLocation(programId, "uGrainType"),
                 uGrainScaleLoc = GLES30.glGetUniformLocation(programId, "uGrainScale"),
                 uGrainDepthLoc = GLES30.glGetUniformLocation(programId, "uGrainDepth"),
+                uGrainRotationLoc = GLES30.glGetUniformLocation(programId, "uGrainRotation"),
                 uParticleNoiseLoc = GLES30.glGetUniformLocation(programId, "uParticleNoise"),
                 uMinDensityLoc = GLES30.glGetUniformLocation(programId, "uMinDensity"),
                 uMaxDensityLoc = GLES30.glGetUniformLocation(programId, "uMaxDensity"),
@@ -87,6 +89,7 @@ class DabShader {
     var grainType: Int = 1
     var grainScale: Float = 1.0f
     var grainDepth: Float = 0.60f
+    var grainRotation: Float = 0.0f
     var particleNoise: Float = 0.35f
     var minDensity: Float = 0.24f
     var maxDensity: Float = 0.60f
@@ -100,10 +103,11 @@ class DabShader {
     var usesMrtFetch: Boolean = false
         private set
 
-    fun setGrainParams(type: Int, scale: Float, depth: Float) {
+    fun setGrainParams(type: Int, scale: Float, depth: Float, rotationDeg: Float = 0.0f) {
         grainType = type
         grainScale = scale
         grainDepth = depth
+        grainRotation = rotationDeg
     }
 
     fun setPhysicalParams(particleNoise: Float, minDensity: Float, maxDensity: Float) {
@@ -159,6 +163,7 @@ class DabShader {
             uniform int uGrainType;
             uniform float uGrainScale;
             uniform float uGrainDepth;
+            uniform float uGrainRotation;
             uniform float uParticleNoise;
             uniform float uMinDensity;
             uniform float uMaxDensity;
@@ -416,6 +421,7 @@ $commonDabAlphaEval
         if (handles.uGrainTypeLoc != -1) GLES30.glUniform1i(handles.uGrainTypeLoc, grainType)
         if (handles.uGrainScaleLoc != -1) GLES30.glUniform1f(handles.uGrainScaleLoc, grainScale)
         if (handles.uGrainDepthLoc != -1) GLES30.glUniform1f(handles.uGrainDepthLoc, grainDepth)
+        if (handles.uGrainRotationLoc != -1) GLES30.glUniform1f(handles.uGrainRotationLoc, Math.toRadians(grainRotation.toDouble()).toFloat())
         if (handles.uParticleNoiseLoc != -1) GLES30.glUniform1f(handles.uParticleNoiseLoc, particleNoise)
         if (handles.uMinDensityLoc != -1) GLES30.glUniform1f(handles.uMinDensityLoc, minDensity)
         if (handles.uMaxDensityLoc != -1) GLES30.glUniform1f(handles.uMaxDensityLoc, maxDensity)
@@ -585,30 +591,34 @@ $commonDabAlphaEval
             }
 
             // Multi-octave procedural paper tooth evaluation (world-space stationary coordinates)
-            // 0: Smooth (Hot Press), 1: Medium (Cold Press), 2: Rough (Charcoal), 3: Canvas (Linen), 4: Laid (Ribbed Wire)
-            float evaluatePaperGrain(vec2 worldPos, int grainType, float grainScale) {
-                vec2 p = worldPos / max(grainScale * 3.5, 0.5);
+            // 0: Smooth, 1: Medium, 2: Rough, 3: Canvas, 4: Laid, 5: Crosshatch,
+            // 6: Halftone, 7: Stipple, 8: Woodgrain, 9: Linen, 10: Watercolor, 11: Honeycomb
+            float evaluatePaperGrain(vec2 worldPos, int grainType, float grainScale, float grainRotationRad) {
+                float cr = cos(grainRotationRad);
+                float sr = sin(grainRotationRad);
+                vec2 rotPos = vec2(worldPos.x * cr + worldPos.y * sr, -worldPos.x * sr + worldPos.y * cr);
+                vec2 p = rotPos / max(grainScale * 3.5, 0.5);
 
                 if (grainType == 0) {
-                    // Smooth (Hot Press): delicate high-frequency micro-grain
+                    // 0. Smooth (Hot Press): delicate high-frequency micro-grain
                     float n1 = valueNoise(p * 2.2);
                     float n2 = valueNoise(p * 4.5);
                     return clamp(n1 * 0.65 + n2 * 0.35, 0.0, 1.0);
                 } else if (grainType == 1) {
-                    // Medium (Cold Press): classic natural paper tooth
+                    // 1. Medium (Cold Press): classic natural paper tooth
                     float n1 = valueNoise(p * 0.7);
                     float n2 = valueNoise(p * 1.5);
                     float n3 = valueNoise(p * 3.2);
                     return clamp(n1 * 0.50 + n2 * 0.35 + n3 * 0.15, 0.0, 1.0);
                 } else if (grainType == 2) {
-                    // Rough (Charcoal / Torchon): granulating ridges and deep hollow pockets
+                    // 2. Rough (Charcoal / Torchon): granulating ridges and deep hollow pockets
                     float n1 = valueNoise(p * 0.4);
                     float n2 = valueNoise(p * 0.9);
                     float n3 = valueNoise(p * 2.0);
                     float base = n1 * 0.55 + n2 * 0.35 + n3 * 0.10;
                     return smoothstep(0.20, 0.80, base);
                 } else if (grainType == 3) {
-                    // Canvas (Linen Weave): orthogonal woven warp-and-weft fabric
+                    // 3. Canvas (Linen Weave): orthogonal woven warp-and-weft fabric
                     vec2 cp = p * 0.45;
                     cp += vec2(valueNoise(cp * 0.4), valueNoise(cp * 0.4 + vec2(12.3, 45.6))) * 0.25;
                     float warp = sin(cp.x * 6.283185);
@@ -617,13 +627,67 @@ $commonDabAlphaEval
                     float micro = valueNoise(p * 1.6) * 0.20;
                     return clamp(weave * 0.80 + micro, 0.0, 1.0);
                 } else if (grainType == 4) {
-                    // Laid (Ribbed Wire): antique wire laid lines and vertical chain marks
+                    // 4. Laid (Ribbed Wire): antique wire laid lines and vertical chain marks
                     vec2 lp = p * 0.45;
                     lp.x += valueNoise(lp * 0.3) * 0.18;
                     float laid = sin(lp.y * 4.712389) * 0.5 + 0.5;
                     float chain = smoothstep(0.85, 1.0, cos(lp.x * 0.628318) * 0.5 + 0.5);
                     float pulp = valueNoise(p * 1.0) * 0.25;
                     return clamp(laid * 0.60 + chain * 0.25 + pulp, 0.0, 1.0);
+                } else if (grainType == 5) {
+                    // 5. Crosshatch: crisp diagonal engraved pencil/ink hatching strokes
+                    float jitter = (valueNoise(p * 0.45) - 0.5) * 0.40;
+                    float d1 = abs(fract((p.x + p.y) * 0.26 + jitter) - 0.5) * 2.0;
+                    float d2 = abs(fract((p.x - p.y) * 0.26 - jitter) - 0.5) * 2.0;
+                    float line1 = smoothstep(0.28, 0.82, d1);
+                    float line2 = smoothstep(0.32, 0.86, d2);
+                    return clamp(min(line1, mix(1.0, line2, 0.72)), 0.0, 1.0);
+                } else if (grainType == 6) {
+                    // 6. Halftone: staggered Ben-Day circular screen dots
+                    vec2 hp = p * 0.32;
+                    float row = floor(hp.y);
+                    hp.x += mod(row, 2.0) * 0.5;
+                    vec2 cell = fract(hp) - 0.5;
+                    float distDot = length(cell);
+                    return smoothstep(0.46, 0.16, distDot);
+                } else if (grainType == 7) {
+                    // 7. Stipple: organic mineral speckle & crisp charcoal sand pockets
+                    float s1 = hash12(floor(p * 2.6));
+                    float s2 = valueNoise(p * 1.4);
+                    float sp = smoothstep(0.35, 0.85, s1);
+                    return clamp(sp * 0.62 + s2 * 0.38, 0.0, 1.0);
+                } else if (grainType == 8) {
+                    // 8. Woodgrain: warped flowing organic rings and timber fiber grooves
+                    float n = valueNoise(vec2(p.x * 0.18, p.y * 0.65));
+                    float ring = sin((p.y * 0.55 + n * 4.8) * 3.141592) * 0.5 + 0.5;
+                    float fineFiber = valueNoise(vec2(p.x * 0.5, p.y * 3.2)) * 0.24;
+                    return clamp(smoothstep(0.15, 0.85, ring) * 0.78 + fineFiber, 0.0, 1.0);
+                } else if (grainType == 9) {
+                    // 9. Linen Twill: fine diagonal herringbone/twill fabric ridges
+                    vec2 tp = p * 0.65;
+                    float diag = abs(fract(tp.x * 0.45 + floor(tp.y * 2.0) * 0.22) - 0.5) * 2.0;
+                    float thread = smoothstep(0.15, 0.85, sin(tp.y * 6.283185) * 0.5 + 0.5);
+                    float micro = valueNoise(p * 1.8) * 0.18;
+                    return clamp((diag * 0.55 + thread * 0.45) * 0.85 + micro, 0.0, 1.0);
+                } else if (grainType == 10) {
+                    // 10. Watercolor Cotton: billowy soft cellulose blooms & fibrous valleys
+                    float low = valueNoise(p * 0.32);
+                    vec2 warp = p + vec2(low, valueNoise(p * 0.32 + vec2(7.1, 13.7))) * 1.6;
+                    float f1 = valueNoise(warp * 0.9);
+                    float f2 = valueNoise(warp * 2.1);
+                    return smoothstep(0.18, 0.84, low * 0.40 + f1 * 0.42 + f2 * 0.18);
+                } else if (grainType == 11) {
+                    // 11. Honeycomb: tessellated hexagonal stone/cell grain
+                    vec2 r = vec2(1.0, 1.7320508);
+                    vec2 h = r * 0.5;
+                    vec2 gp = p * 0.36;
+                    vec2 a = mod(gp, r) - h;
+                    vec2 b = mod(gp - h, r) - h;
+                    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+                    float edgeDist = 0.5 - max(abs(gv.x), dot(abs(gv), normalize(r)));
+                    float cellShade = smoothstep(0.02, 0.24, edgeDist);
+                    float tooth = valueNoise(p * 1.3) * 0.20;
+                    return clamp(cellShade * 0.82 + tooth, 0.0, 1.0);
                 }
 
                 // Default Cold Press fallback
@@ -642,7 +706,7 @@ $commonDabAlphaEval
 
         private const val GRAPHITE_PHYSICS_GLSL = """
                     // 1. Multi-octave procedural paper tooth (fixed to world coordinates)
-                    float rawTooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale);
+                    float rawTooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale, uGrainRotation);
                     float pRand = particleHash(pixelCoord, vDabCenter);
 
                     // 2. Lead / ink contact edge falloff + perimeter capillary fiber bleed when wet

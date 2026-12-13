@@ -93,13 +93,14 @@ class CanvasEngine(
     }
     private val dabsToCommit = mutableListOf<BrushDab>()
     private val ringDabsToCommit = mutableListOf<GlRenderCommand.SubmitRingDabs>()
+    private val syncFenceCallbacks = mutableListOf<() -> Unit>()
 
     fun enqueueCommand(command: GlRenderCommand) {
         commandQueue.enqueue(command)
     }
 
-    fun setGrainParams(type: Int, scale: Float, depth: Float) {
-        sceneRenderer.setGrainParams(type, scale, depth)
+    fun setGrainParams(type: Int, scale: Float, depth: Float, rotationDeg: Float = 0.0f) {
+        sceneRenderer.setGrainParams(type, scale, depth, rotationDeg)
     }
 
     fun setPhysicalParams(particleNoise: Float, minDensity: Float, maxDensity: Float) {
@@ -226,6 +227,7 @@ class CanvasEngine(
         var hadRedo = false
         dabsToCommit.clear()
         ringDabsToCommit.clear()
+        syncFenceCallbacks.clear()
         var isStrokeDone = false
         var hasPickPoint = false
         var pickX = 0f
@@ -283,6 +285,9 @@ class CanvasEngine(
                 is GlRenderCommand.ClearLayer -> {
                     executeClearLayerInternal(cmd.layerId)
                     cmd.onDone()
+                }
+                is GlRenderCommand.SyncFence -> {
+                    syncFenceCallbacks.add(cmd.onReached)
                 }
             }
         }
@@ -434,6 +439,17 @@ class CanvasEngine(
 
         if (commitPhase is StrokeCommitPhase.Committed) {
             commitPhase = StrokeCommitPhase.Idle
+        }
+
+        if (syncFenceCallbacks.isNotEmpty()) {
+            for (cb in syncFenceCallbacks) {
+                try {
+                    cb()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error invoking SyncFence callback", e)
+                }
+            }
+            syncFenceCallbacks.clear()
         }
     }
 

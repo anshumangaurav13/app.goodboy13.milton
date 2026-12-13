@@ -763,13 +763,22 @@ class UndoManager(val maxHistorySize: Int = 30) {
                 val layerId = outIds[0]
                 val activeBefore = outIds[1]
                 val layer = layerManager.getLayer(layerId)
+                val clearedDeltas = mutableListOf<TileDelta>()
                 if (layer != null) {
+                    for (t in layer.tileMap.getAllTiles()) {
+                        if (t.hasContent) {
+                            clearedDeltas.add(TileDelta(layerId, t.coord, null, null))
+                        }
+                    }
                     layer.tileMap.releaseAll()
                     layerManager.removeLayer(layerId)
                 }
                 layerManager.selectLayer(activeBefore)
                 MiltonNative.historyCommitRedo(nativeHistoryPtr)
                 onStateChangedListener?.invoke()
+                if (clearedDeltas.isNotEmpty()) {
+                    onTilesCommittedListener?.invoke(clearedDeltas)
+                }
                 return true
             }
             4 -> {

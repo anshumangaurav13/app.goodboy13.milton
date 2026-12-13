@@ -16,7 +16,8 @@ import kotlin.math.floor
  */
 class TileMap(
     val cacheDir: File? = null,
-    val maxResidentTiles: Int = CanvasConstants.DEFAULT_MAX_RESIDENT_TILES
+    val maxResidentTiles: Int = CanvasConstants.DEFAULT_MAX_RESIDENT_TILES,
+    clearExistingCache: Boolean = true
 ) {
     var nativePtr: Long = 0L
         private set
@@ -156,7 +157,9 @@ class TileMap(
         nativePtr = MiltonNative.spatialMapCreate(maxResidentTiles)
         check(nativePtr != 0L) { "Failed to create native SpatialTileMap" }
         cacheDir?.mkdirs()
-        cacheDir?.listFiles()?.forEach { if (it.extension == "bin") it.delete() }
+        if (clearExistingCache) {
+            cacheDir?.listFiles()?.forEach { if (it.extension == "bin") it.delete() }
+        }
     }
 
     protected fun finalize() {

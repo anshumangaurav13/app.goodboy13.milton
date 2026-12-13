@@ -58,6 +58,7 @@ data class BrushProperties(
     var grainType: Int = BrushDefaults.getDefaultGrainType(BrushType.PENCIL),
     var grainScale: Float = BrushDefaults.getDefaultGrainScale(BrushType.PENCIL),
     var grainDepth: Float = BrushDefaults.getDefaultGrainDepth(BrushType.PENCIL),
+    var grainRotation: Float = BrushDefaults.getDefaultGrainRotation(BrushType.PENCIL),
     var particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     var minDensity: Float = BrushDefaults.DEFAULT_MIN_DENSITY,
     var maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,
@@ -88,6 +89,7 @@ data class BrushProperties(
     private val savedGrainTypes = BrushType.values().associateWith { BrushDefaults.getDefaultGrainType(it) }.toMutableMap()
     private val savedGrainScales = BrushType.values().associateWith { BrushDefaults.getDefaultGrainScale(it) }.toMutableMap()
     private val savedGrainDepths = BrushType.values().associateWith { BrushDefaults.getDefaultGrainDepth(it) }.toMutableMap()
+    private val savedGrainRotations = BrushType.values().associateWith { BrushDefaults.getDefaultGrainRotation(it) }.toMutableMap()
     private val savedParticleNoises = BrushType.values().associateWith { BrushDefaults.DEFAULT_PARTICLE_NOISE }.toMutableMap()
     private val savedMinDensities = BrushType.values().associateWith { BrushDefaults.DEFAULT_MIN_DENSITY }.toMutableMap()
     private val savedMaxDensities = BrushType.values().associateWith { BrushDefaults.DEFAULT_MAX_DENSITY }.toMutableMap()
@@ -103,6 +105,7 @@ data class BrushProperties(
         grainDepth = preset.grainDepth
         grainType = preset.grainType
         grainScale = preset.grainScale
+        grainRotation = preset.grainRotation
         minDensity = preset.minDensity
         maxDensity = preset.maxDensity
         wetness = preset.wetness
@@ -142,6 +145,7 @@ data class BrushProperties(
             savedGrainTypes[brushType] = grainType
             savedGrainScales[brushType] = grainScale
             savedGrainDepths[brushType] = grainDepth
+            savedGrainRotations[brushType] = grainRotation
             savedParticleNoises[brushType] = particleNoise
             savedMinDensities[brushType] = minDensity
             savedMaxDensities[brushType] = maxDensity
@@ -168,6 +172,7 @@ data class BrushProperties(
         grainType = savedGrainTypes[type] ?: BrushDefaults.getDefaultGrainType(type)
         grainScale = savedGrainScales[type] ?: BrushDefaults.getDefaultGrainScale(type)
         grainDepth = savedGrainDepths[type] ?: BrushDefaults.getDefaultGrainDepth(type)
+        grainRotation = savedGrainRotations[type] ?: BrushDefaults.getDefaultGrainRotation(type)
         particleNoise = savedParticleNoises[type] ?: BrushDefaults.DEFAULT_PARTICLE_NOISE
         minDensity = savedMinDensities[type] ?: BrushDefaults.DEFAULT_MIN_DENSITY
         maxDensity = savedMaxDensities[type] ?: BrushDefaults.DEFAULT_MAX_DENSITY
@@ -210,6 +215,7 @@ data class BrushProperties(
             savedGrainTypes[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainType(context, t, savedGrainTypes[t] ?: BrushDefaults.getDefaultGrainType(t))
             savedGrainScales[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainScale(context, t, savedGrainScales[t] ?: BrushDefaults.getDefaultGrainScale(t))
             savedGrainDepths[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainDepth(context, t, savedGrainDepths[t] ?: BrushDefaults.getDefaultGrainDepth(t))
+            savedGrainRotations[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolGrainRotation(context, t, savedGrainRotations[t] ?: BrushDefaults.getDefaultGrainRotation(t))
             savedParticleNoises[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolParticleNoise(context, t, savedParticleNoises[t] ?: BrushDefaults.DEFAULT_PARTICLE_NOISE)
             savedWetnesses[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolWetness(context, t, savedWetnesses[t] ?: BrushDefaults.getDefaultWetness(t))
             savedMultiplies[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolMultiply(context, t, savedMultiplies[t] ?: BrushDefaults.getDefaultMultiply(t))
@@ -250,6 +256,7 @@ data class BrushProperties(
         savedGrainTypes[brushType] = grainType
         savedGrainScales[brushType] = grainScale
         savedGrainDepths[brushType] = grainDepth
+        savedGrainRotations[brushType] = grainRotation
         savedParticleNoises[brushType] = particleNoise
         savedMinDensities[brushType] = minDensity
         savedMaxDensities[brushType] = maxDensity
@@ -276,6 +283,7 @@ data class BrushProperties(
             savedGrainTypes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainType(context, t, it) }
             savedGrainScales[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainScale(context, t, it) }
             savedGrainDepths[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainDepth(context, t, it) }
+            savedGrainRotations[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainRotation(context, t, it) }
             savedParticleNoises[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolParticleNoise(context, t, it) }
             savedMinDensities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMinDensity(context, t, it) }
             savedMaxDensities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMaxDensity(context, t, it) }

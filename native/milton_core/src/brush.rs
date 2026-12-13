@@ -712,105 +712,18 @@ impl BrushEngine {
         self.add_point_ring(world_x, world_y, pressure, event_time_millis, tilt, out_slice, 0, cap)
     }
 
-    /// Flushes lazy brush trailing distance when stylus lifts into the circular ring buffer.
+    /// Ends the stroke cleanly at the current stabilized tip position without appending
+    /// an artificial catch-up tail segment to the raw pointer lift location.
     pub fn end_stroke_ring(
         &mut self,
-        base_slice: &mut [f32],
-        head_index: u64,
-        capacity: usize,
+        _base_slice: &mut [f32],
+        _head_index: u64,
+        _capacity: usize,
     ) -> usize {
         if !self.is_stroke_active {
             return 0;
         }
         self.is_stroke_active = false;
-        if capacity == 0 {
-            return 0;
-        }
-
-        let mut dabs_written = 0;
-        if self.properties.stabilizer > 0.001 {
-            let p1_x = self.last_x;
-            let p1_y = self.last_y;
-            let p2_x = self.raw_last_x;
-            let p2_y = self.raw_last_y;
-            let dx = p2_x - p1_x;
-            let dy = p2_y - p1_y;
-            let chord_len = dx.hypot(dy);
-
-            if chord_len >= 0.8 {
-                let mut t1_x = if self.has_prev_tangent { self.tan_x } else { dx };
-                let mut t1_y = if self.has_prev_tangent { self.tan_y } else { dy };
-                let mut t2_x = dx;
-                let mut t2_y = dy;
-
-                let max_tan = 1.25 * chord_len;
-                let t1_len = t1_x.hypot(t1_y);
-                if t1_len > max_tan && t1_len > 1e-4 {
-                    let s = max_tan / t1_len;
-                    t1_x *= s;
-                    t1_y *= s;
-                }
-                let t2_len = t2_x.hypot(t2_y);
-                if t2_len > max_tan && t2_len > 1e-4 {
-                    let s = max_tan / t2_len;
-                    t2_x *= s;
-                    t2_y *= s;
-                }
-
-                let ax = 2.0 * p1_x - 2.0 * p2_x + t1_x + t2_x;
-                let ay = 2.0 * p1_y - 2.0 * p2_y + t1_y + t2_y;
-                let bx = -3.0 * p1_x + 3.0 * p2_x - 2.0 * t1_x - t2_x;
-                let by = -3.0 * p1_y + 3.0 * p2_y - 2.0 * t1_y - t2_y;
-                let cx = t1_x;
-                let cy = t1_y;
-                let dx_c = p1_x;
-                let dy_c = p1_y;
-
-                let mid_x = ((ax * 0.5 + bx) * 0.5 + cx) * 0.5 + dx_c;
-                let mid_y = ((ay * 0.5 + by) * 0.5 + cy) * 0.5 + dy_c;
-                let arc_len = (mid_x - p1_x).hypot(mid_y - p1_y) + (p2_x - mid_x).hypot(p2_y - mid_y);
-                let seg_len = chord_len.max(arc_len);
-
-                let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
-                let step_size = 0.8_f32.max(radius * self.properties.spacing * 2.0);
-                let mut d = step_size - self.distance_from_last_dab;
-                let arc_base = self.total_arc_length;
-
-                while d <= seg_len && dabs_written < capacity {
-                    let dab_arc = arc_base + d;
-                    let u = (d / seg_len).clamp(0.0, 1.0);
-                    let ix = ((ax * u + bx) * u + cx) * u + dx_c;
-                    let iy = ((ay * u + by) * u + cy) * u + dy_c;
-                    let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
-
-                    let slot = (head_index as usize + dabs_written) % capacity;
-                    let offset = slot * STRIDE_FLOATS;
-                    if offset + STRIDE_FLOATS <= base_slice.len() {
-                        Self::push_dab_to_slice(
-                            base_slice,
-                            offset,
-                            ix,
-                            iy,
-                            ir,
-                            self.last_alpha,
-                            self.properties.color_rgb,
-                            self.last_hardness,
-                            self.properties.brush_mode,
-                            self.last_raw_p,
-                            self.last_tilt,
-                            self.properties.is_eraser,
-                            self.last_flow,
-                            dab_arc,
-                        );
-                        dabs_written += 1;
-                    } else {
-                        break;
-                    }
-                    d += step_size;
-                }
-            }
-        }
-
         self.distance_from_last_dab = 0.0;
         self.total_arc_length = 0.0;
         self.raw_vel_x = 0.0;
@@ -818,7 +731,7 @@ impl BrushEngine {
         self.last_event_time_millis = 0;
         self.has_prev_tangent = false;
         self.last_velocity_norm = 0.0;
-        dabs_written
+        0
     }
 
     /// Snapshots current smoothed tail, raw nib position, tangent, velocity, and tip properties
@@ -1106,12 +1019,10 @@ mod tests {
         assert!(last_x < 80.0, "Expected smoothed position < 80.0, got {}", last_x);
         assert!(last_x > 20.0, "Expected forward progress > 20.0, got {}", last_x);
 
-        // End stroke flushes cleanly to endpoint
-        let mut end_out = [0.0f32; STRIDE_FLOATS * 500];
+        // End stroke stops cleanly at current stabilized point without drawing a catch-up segment
+        let mut end_out = [0.0f32; STRIDE_FLOATS * 50];
         let c3 = engine.end_stroke(&mut end_out);
-        assert!(c3 > 0);
-        let final_x = end_out[(c3 - 1) * STRIDE_FLOATS];
-        assert!(final_x >= 90.0, "Expected final flushed dab >= 90.0, got {}", final_x);
+        assert_eq!(c3, 0, "Expected zero trailing dabs on streamline lift");
     }
 
     #[test]

@@ -126,7 +126,7 @@ class BrushEngineTest {
     }
 
     @Test
-    fun testStabilizerSmoothesMotionAndFlushesOnLift() {
+    fun testStabilizerStopsAtSmoothedPositionOnLift() {
         val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.1f, stabilizer = 0.5f))
         engine.startStroke(0f, 0f, 1f, 0L)
 
@@ -136,10 +136,9 @@ class BrushEngineTest {
         val lastX = dabs.last().x
         assertTrue("Expected smoothed position < 80f, got $lastX", lastX < 80f)
 
-        // Ending stroke flushes to the raw endpoint
+        // Ending stroke leaves the stroke cleanly at wherever streamline reached (no straight tail snap)
         val endDabs = engine.endStroke()
-        assertTrue(endDabs.isNotEmpty())
-        assertTrue("End dab should approach raw endpoint 100f, got ${endDabs.last().x}", endDabs.last().x >= 90f)
+        assertTrue("Expected no catch-up tail dabs on pen lift, got ${endDabs.size}", endDabs.isEmpty())
     }
 
     @Test

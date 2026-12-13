@@ -127,6 +127,10 @@ class MiltonCanvasRenderer(
         engine.enqueueCommand(GlRenderCommand.ExecuteTask(block))
     }
 
+    fun runAfterNextCommit(onReached: () -> Unit) {
+        engine.enqueueCommand(GlRenderCommand.SyncFence(onReached))
+    }
+
     fun queueDabs(dabs: List<BrushDab>) {
         engine.enqueueCommand(GlRenderCommand.SubmitDabs(dabs, false))
     }
@@ -163,8 +167,8 @@ class MiltonCanvasRenderer(
         engine.requestTrimBudget()
     }
 
-    fun setGrainParams(type: Int, scale: Float, depth: Float) {
-        engine.setGrainParams(type, scale, depth)
+    fun setGrainParams(type: Int, scale: Float, depth: Float, rotationDeg: Float = 0.0f) {
+        engine.setGrainParams(type, scale, depth, rotationDeg)
     }
 
     fun setPhysicalParams(particleNoise: Float, minDensity: Float, maxDensity: Float) {

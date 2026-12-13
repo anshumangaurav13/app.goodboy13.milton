@@ -91,6 +91,13 @@ sealed interface GlRenderCommand {
     data class ExecuteTask(
         val action: () -> Unit
     ) : GlRenderCommand
+
+    /**
+     * Fence callback invoked at the end of a GL frame AFTER pending dabs and stroke commits run.
+     */
+    data class SyncFence(
+        val onReached: () -> Unit
+    ) : GlRenderCommand
 }
 
 /**

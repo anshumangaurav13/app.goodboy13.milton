@@ -71,6 +71,14 @@ class DocumentStorageManager(private val context: Context) {
         return meta
     }
 
+    suspend fun restoreAutosaveAsync(canvasView: MiltonCanvasView): DocumentMetadata? {
+        val meta = autosaveCoordinator.restoreAutosaveAsync(canvasView)
+        if (meta?.projectId != null) {
+            projectCatalog.activeProjectId = meta.projectId
+        }
+        return meta
+    }
+
     fun loadMetadataIntoCanvas(
         metadata: DocumentMetadata,
         sourceTilesDir: File,

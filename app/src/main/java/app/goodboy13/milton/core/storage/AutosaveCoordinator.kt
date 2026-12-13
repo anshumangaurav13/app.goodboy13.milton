@@ -271,7 +271,10 @@ class AutosaveCoordinator(
             // 5. Atomically commit manifest
             val tempManifest = File(autosaveDir, "manifest.json.tmp")
             tempManifest.writeText(metadata.toJson())
-            tempManifest.renameTo(autosaveManifestFile)
+            if (!tempManifest.renameTo(autosaveManifestFile)) {
+                tempManifest.copyTo(autosaveManifestFile, overwrite = true)
+                tempManifest.delete()
+            }
 
             hasUnsavedChanges = false
             state = if (pendingCompressedTiles.isNotEmpty()) {
@@ -292,6 +295,104 @@ class AutosaveCoordinator(
      */
     fun hasAutosaveSession(): Boolean {
         return autosaveManifestFile.exists() && autosaveManifestFile.length() > 0
+    }
+
+    /**
+     * Thread-safe coroutine session restore: parses manifest & stages tile swap files on IO while
+     * mutating [LayerManager], native state, and [Viewport] strictly on the Main thread.
+     */
+    suspend fun restoreAutosaveAsync(canvasView: MiltonCanvasView): DocumentMetadata? {
+        val metadata = withContext(Dispatchers.IO) {
+            if (!hasAutosaveSession()) return@withContext null
+            try {
+                DocumentMetadata.fromJson(autosaveManifestFile.readText())
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to parse autosave manifest", e)
+                null
+            }
+        } ?: return null
+
+        activeProjectId = metadata.projectId
+        hasUnsavedChanges = metadata.hasUnsavedChanges
+        loadMetadataIntoCanvasAsync(metadata, autosaveTilesDir, canvasView)
+        return metadata
+    }
+
+    /**
+     * Thread-safe asynchronous loader shared by session restore and library project loading.
+     */
+    suspend fun loadMetadataIntoCanvasAsync(
+        metadata: DocumentMetadata,
+        sourceTilesDir: File,
+        canvasView: MiltonCanvasView
+    ) {
+        val renderer = canvasView.renderer
+        val layerManager = renderer.layerManager
+        val viewport = renderer.viewport
+
+        // Phase 1 (Main): Tear down old layers cleanly and restore camera before rendering runs
+        withContext(Dispatchers.Main) {
+            isRestoringSession = true
+            renderer.clearPendingDabs()
+            knownSavedTileFiles.clear()
+            needsOrphanPrune = true
+            lastSavedLayerCount = metadata.layers.size
+
+            canvasView.backgroundColorRgb = metadata.backgroundColorRgb
+            renderer.backgroundColorRgb = metadata.backgroundColorRgb
+
+            viewport.hasRestoredState = true
+            viewport.panX = metadata.viewportPanX
+            viewport.panY = metadata.viewportPanY
+            viewport.zoom = metadata.viewportZoom.coerceIn(0.05f, 20.0f)
+            viewport.rotationDegrees = metadata.viewportRotation
+            viewport.isFlippedHorizontally = metadata.isFlippedHorizontally
+
+            layerManager.clearLayersForRestore(renderer)
+        }
+
+        // Phase 2 (IO): Stage compressed/raw tile files into each layer's local disk swap directory
+        val stagedTilesByLayer = withContext(Dispatchers.IO) {
+            val map = HashMap<Long, List<Pair<Int, Int>>>(metadata.layers.size)
+            val cacheBase = layerManager.cacheBaseDir
+            for (desc in metadata.layers) {
+                val layerCacheDir = cacheBase?.resolve("layer_${desc.id}")?.apply { mkdirs() }
+                layerCacheDir?.listFiles()?.forEach { if (it.extension == "bin") it.delete() }
+                val readyCoords = ArrayList<Pair<Int, Int>>(desc.tiles.size)
+                for ((tx, ty) in desc.tiles) {
+                    val fileName = "tile_${desc.id}_${tx}_${ty}.bin"
+                    val tileFile = File(sourceTilesDir, fileName)
+                    if (tileFile.exists() && layerCacheDir != null) {
+                        val swapFile = File(layerCacheDir, "tile_${tx}_${ty}.bin")
+                        tileFile.copyTo(swapFile, overwrite = true)
+                        readyCoords.add(tx to ty)
+                        if (sourceTilesDir == autosaveTilesDir) {
+                            knownSavedTileFiles.add(fileName)
+                        }
+                    }
+                }
+                map[desc.id] = readyCoords
+            }
+            map
+        }
+
+        // Phase 3 (Main): Attach restored layers, register on-disk tiles with native doc, trigger redraw
+        withContext(Dispatchers.Main) {
+            try {
+                layerManager.attachRestoredLayers(metadata.layers, metadata.activeLayerId) { layer, desc ->
+                    val coords = stagedTilesByLayer[desc.id].orEmpty()
+                    for ((tx, ty) in coords) {
+                        val tile = layer.tileMap.getOrCreateTile(tx, ty)
+                        tile.isOnDisk = true
+                    }
+                }
+                renderer.undoManager.clear()
+                canvasView.requestRedraw()
+                canvasView.onViewportChanged?.invoke(viewport.zoom, viewport.rotationDegrees)
+            } finally {
+                isRestoringSession = false
+            }
+        }
     }
 
     /**

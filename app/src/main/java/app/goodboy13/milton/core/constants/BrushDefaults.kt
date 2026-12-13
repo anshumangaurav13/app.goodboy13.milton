@@ -29,6 +29,7 @@ data class ToolPreset(
     val grainType: Int = 1,
     val grainScale: Float = 1.0f,
     val grainDepth: Float = 0.60f,
+    val grainRotation: Float = 0.0f,
     val wetness: Float = 0.0f,
     val multiply: Float = 0.0f
 )
@@ -156,6 +157,7 @@ object BrushDefaults {
     fun getDefaultGrainType(type: BrushType): Int = getPreset(type).grainType
     fun getDefaultGrainScale(type: BrushType): Float = getPreset(type).grainScale
     fun getDefaultGrainDepth(type: BrushType): Float = getPreset(type).grainDepth
+    fun getDefaultGrainRotation(type: BrushType): Float = getPreset(type).grainRotation
     fun getDefaultWetness(type: BrushType): Float = getPreset(type).wetness
     fun getDefaultMultiply(type: BrushType): Float = getPreset(type).multiply
 
@@ -164,8 +166,30 @@ object BrushDefaults {
     const val GRAIN_ROUGH = 2
     const val GRAIN_CANVAS = 3
     const val GRAIN_LAID = 4
+    const val GRAIN_CROSSHATCH = 5
+    const val GRAIN_HALFTONE = 6
+    const val GRAIN_STIPPLE = 7
+    const val GRAIN_WOODGRAIN = 8
+    const val GRAIN_LINEN = 9
+    const val GRAIN_WATERCOLOR = 10
+    const val GRAIN_HONEYCOMB = 11
 
-    val GRAIN_NAMES = listOf("Smooth", "Medium", "Rough", "Canvas", "Laid")
+    val GRAIN_NAMES = listOf(
+        "Smooth",
+        "Medium",
+        "Rough",
+        "Canvas",
+        "Laid",
+        "Crosshatch",
+        "Halftone",
+        "Stipple",
+        "Woodgrain",
+        "Linen",
+        "Watercolor",
+        "Honeycomb"
+    )
+
+    const val DEFAULT_GRAIN_ROTATION = 0.0f
 
     const val DEFAULT_PARTICLE_NOISE = 0.35f
     const val DEFAULT_MIN_DENSITY = 0.24f
@@ -359,6 +383,7 @@ data class GraphitePreset(
     val grainDepth: Float,
     val grainType: Int,
     val grainScale: Float = 1.0f,
+    val grainRotation: Float = 0.0f,
     val minDensity: Float,
     val maxDensity: Float,
     val tilt: Float,

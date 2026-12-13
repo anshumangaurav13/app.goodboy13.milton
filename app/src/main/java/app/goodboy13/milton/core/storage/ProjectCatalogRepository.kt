@@ -158,9 +158,7 @@ class ProjectCatalogRepository(private val context: Context) {
         metadata.hasUnsavedChanges = false
         autosaveCoordinator.autosaveManifestFile.writeText(metadata.toJson())
 
-        withContext(Dispatchers.Main) {
-            autosaveCoordinator.loadMetadataIntoCanvas(metadata, autosaveCoordinator.autosaveTilesDir, canvasView)
-        }
+        autosaveCoordinator.loadMetadataIntoCanvasAsync(metadata, autosaveCoordinator.autosaveTilesDir, canvasView)
         metadata
     }
 

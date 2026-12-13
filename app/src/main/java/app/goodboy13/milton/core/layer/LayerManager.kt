@@ -287,22 +287,36 @@ class LayerManager(
         notifyChanged()
     }
 
-    fun restoreLayersFromMetadata(
-        layersMetadata: List<app.goodboy13.milton.core.storage.LayerDescriptor>,
-        targetActiveId: Long,
-        renderer: app.goodboy13.milton.core.gl.MiltonCanvasRenderer? = null,
-        onLayerRestored: (Layer, app.goodboy13.milton.core.storage.LayerDescriptor) -> Unit
-    ) {
+    /**
+     * Phase 1 of thread-safe session restore (Main thread): tears down old layers and
+     * queues GL texture release without deleting destination cache files prior to IO staging.
+     */
+    fun clearLayersForRestore(renderer: app.goodboy13.milton.core.gl.MiltonCanvasRenderer? = null) {
         for (layer in _layers) {
             nativeDoc.removeLayer(layer.id)
             layer.tileMap.clearTiles(renderer)
         }
         _layers.clear()
+        structuralRevision++
+    }
 
+    /**
+     * Phase 2 of thread-safe session restore (Main thread, after disk swap files are copied on IO):
+     * rebuilds layers preserving IDs, binds them to native doc, and registers on-disk tiles.
+     */
+    fun attachRestoredLayers(
+        layersMetadata: List<app.goodboy13.milton.core.storage.LayerDescriptor>,
+        targetActiveId: Long,
+        onLayerRestored: (Layer, app.goodboy13.milton.core.storage.LayerDescriptor) -> Unit
+    ) {
         var maxId = 0L
         for (desc in layersMetadata) {
             val layerCacheDir = cacheBaseDir?.resolve("layer_${desc.id}")
-            val tileMap = TileMap(cacheDir = layerCacheDir, maxResidentTiles = maxResidentTilesPerLayer)
+            val tileMap = TileMap(
+                cacheDir = layerCacheDir,
+                maxResidentTiles = maxResidentTilesPerLayer,
+                clearExistingCache = false
+            )
             val layer = Layer(
                 id = desc.id,
                 initialName = desc.name,
@@ -327,6 +341,16 @@ class LayerManager(
         }
         structuralRevision++
         notifyChanged()
+    }
+
+    fun restoreLayersFromMetadata(
+        layersMetadata: List<app.goodboy13.milton.core.storage.LayerDescriptor>,
+        targetActiveId: Long,
+        renderer: app.goodboy13.milton.core.gl.MiltonCanvasRenderer? = null,
+        onLayerRestored: (Layer, app.goodboy13.milton.core.storage.LayerDescriptor) -> Unit
+    ) {
+        clearLayersForRestore(renderer)
+        attachRestoredLayers(layersMetadata, targetActiveId, onLayerRestored)
     }
 
     fun releaseAll() {
