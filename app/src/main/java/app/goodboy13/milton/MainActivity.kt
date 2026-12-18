@@ -35,6 +35,7 @@ import app.goodboy13.milton.core.storage.DocumentStorageManager
 import app.goodboy13.milton.ui.CanvasViewModel
 import app.goodboy13.milton.ui.MiltonCanvasView
 import app.goodboy13.milton.ui.MiltonTabletUi
+import app.goodboy13.milton.ui.rememberStudioSettings
 import app.goodboy13.milton.ui.state.CanvasModalDialog
 import app.goodboy13.milton.ui.state.CanvasUiActions
 import app.goodboy13.milton.ui.state.DocumentActions
@@ -52,7 +53,7 @@ private const val TAG = "MainActivity"
 /**
  * Host Activity for Milton Canvas.
  * Delegates business logic, storage coordination, and state management to [CanvasViewModel]
- * while wrapping Compose chrome in [MiltonTheme] (Material 3 dark color scheme).
+ * while wrapping Compose chrome in [MiltonTheme].
  */
 class MainActivity : ComponentActivity() {
 
@@ -207,7 +208,8 @@ class MainActivity : ComponentActivity() {
         })
 
         setContent {
-            MiltonTheme {
+            val studio = rememberStudioSettings()
+            MiltonTheme(dark = studio.current.dark) {
                 val uiState by viewModel.uiState.collectAsState()
                 val layerManager = canvasView.layerManager
 
@@ -450,6 +452,8 @@ class MainActivity : ComponentActivity() {
                     )
 
                     MiltonTabletUi(
+                        studio = studio,
+                        drawing = canvasView.drawing,
                         state = uiState,
                         actions = actions,
                         viewport = canvasView.renderer.viewport

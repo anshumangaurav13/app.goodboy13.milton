@@ -469,8 +469,14 @@ class MiltonCanvasView @JvmOverloads constructor(
     val isEyedropperTouching: Boolean get() = eyedropperInteractionState is EyedropperInteractionState.Touching
     val isEyedropperHovering: Boolean get() = eyedropperInteractionState is EyedropperInteractionState.Hovering
 
+    private val drawingState = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val drawing: kotlinx.coroutines.flow.StateFlow<Boolean> get() = drawingState
+
     var currentInputMode: CanvasInputMode = CanvasInputMode.Idle
-        private set
+        private set(value) {
+            field = value
+            drawingState.value = value is CanvasInputMode.StylusDrawing
+        }
 
     var isEyedropperMode: Boolean = false
         set(value) {

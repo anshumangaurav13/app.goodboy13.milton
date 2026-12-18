@@ -1745,6 +1745,7 @@ private fun CurveToggleButton(
     onClick: () -> Unit
 ) {
     val curveIconPath = remember { Path() }
+    val tint = if (isExpanded) accentColor else MiltonUiTokens.TextSecondary
     Box(
         modifier = Modifier
             .size(width = 34.dp, height = 34.dp)
@@ -1761,7 +1762,6 @@ private fun CurveToggleButton(
         Canvas(modifier = Modifier.size(16.dp)) {
             val w = size.width
             val h = size.height
-            val tint = if (isExpanded) accentColor else MiltonUiTokens.TextSecondary
             curveIconPath.reset()
             curveIconPath.moveTo(w * 0.12f, h * 0.88f)
             curveIconPath.cubicTo(

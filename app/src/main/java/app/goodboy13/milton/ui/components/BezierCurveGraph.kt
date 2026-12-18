@@ -278,6 +278,9 @@ fun BezierCurveGraph(
                 val cp1Pos = toScreen(config.cp1x, cp1ScreenY)
                 val cp2Pos = toScreen(config.cp2x, cp2ScreenY)
 
+                val gridColor = MiltonUiTokens.BorderSubtle
+                val diagonalColor = MiltonUiTokens.BorderDefault
+                val handleCenter = MiltonUiTokens.TextPrimary
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -335,8 +338,7 @@ fun BezierCurveGraph(
                             )
                         }
                 ) {
-                    val gridColor = MiltonUiTokens.BorderSubtle
-                    val diagonalColor = MiltonUiTokens.BorderDefault
+
 
                     for (i in 0..4) {
                         val t = i / 4.0f
@@ -424,7 +426,7 @@ fun BezierCurveGraph(
                         val r = if (activeHandle == id) 7.5.dp.toPx() else 6.dp.toPx()
                         drawCircle(color = MiltonUiTokens.OverlayDarkCasing, radius = r + 1.2.dp.toPx(), center = pos)
                         drawCircle(color = hColor, radius = r, center = pos)
-                        drawCircle(color = MiltonUiTokens.TextPrimary, radius = 2.2.dp.toPx(), center = pos)
+                        drawCircle(color = handleCenter, radius = 2.2.dp.toPx(), center = pos)
                     }
                 }
             }
@@ -464,6 +466,7 @@ fun BezierCurveGraph(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
                             ) {
+                                val sampleColor = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary
                                 Canvas(modifier = Modifier.size(width = 14.dp, height = 10.dp)) {
                                     val w = size.width
                                     val h = size.height
@@ -476,7 +479,7 @@ fun BezierCurveGraph(
                                     )
                                     drawPath(
                                         path = miniPath,
-                                        color = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                                        color = sampleColor,
                                         style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
                                     )
                                 }

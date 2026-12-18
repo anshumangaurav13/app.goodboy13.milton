@@ -31,6 +31,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
@@ -74,8 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.goodboy13.milton.core.storage.SavedProjectSummary
-import app.goodboy13.milton.ui.theme.DockedCorner
-import app.goodboy13.milton.ui.theme.MiltonDockedSurface
+import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.StudioSettings
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import java.text.SimpleDateFormat
@@ -89,10 +92,11 @@ internal enum class LeftBarSubmenu {
 }
 
 /**
- * Top-left docked header bar containing organized File/Studio menu and inline title editor.
+ * Floating document header bar containing organized File/Studio menu and inline title editor.
  */
 @Composable
 fun TabletTopLeftBar(
+    studio: StudioSettings,
     documentTitle: String,
     hasUnsavedChanges: Boolean = false,
     onTitleChange: (String) -> Unit,
@@ -119,12 +123,6 @@ fun TabletTopLeftBar(
     onShowKeyboardShortcuts: () -> Unit = {},
     onIsEditingTitleChange: (Boolean) -> Unit = {}
 ) {
-    val barShape = RoundedCornerShape(
-        topStart = 0.dp,
-        topEnd = 0.dp,
-        bottomStart = 0.dp,
-        bottomEnd = MiltonUiTokens.RadiusDock
-    )
     var isMenuExpanded by remember { mutableStateOf(false) }
     var activeSubmenu by remember { mutableStateOf(LeftBarSubmenu.NONE) }
     var isEditingTitle by remember { mutableStateOf(false) }
@@ -151,10 +149,7 @@ fun TabletTopLeftBar(
         }
     }
 
-    MiltonDockedSurface(
-        corner = DockedCorner.TOP_LEFT,
-        shape = barShape
-    ) {
+    FloatingSurface {
         Row(
             modifier = Modifier
                 .height(MiltonUiTokens.DockHeight)
@@ -174,7 +169,7 @@ fun TabletTopLeftBar(
                         isMenuExpanded = !isMenuExpanded
                     },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(if (isMenuExpanded) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
                 ) {
@@ -182,7 +177,7 @@ fun TabletTopLeftBar(
                         imageVector = Icons.Default.Menu,
                         contentDescription = "Document & Studio Menu",
                         tint = if (isMenuExpanded) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(MiltonUiTokens.IconMd)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -289,6 +284,22 @@ fun TabletTopLeftBar(
                                     )
 
                                     MenuSectionHeader("Canvas & Studio")
+
+                                    val options = studio.current
+                                    CompactMenuItem(
+                                        icon = Icons.Default.DarkMode,
+                                        iconTint = MiltonUiTokens.TextSecondary,
+                                        text = "Dark theme",
+                                        toggleValue = options.dark,
+                                        onClick = { studio.update(options.copy(dark = !options.dark)) }
+                                    )
+                                    CompactMenuItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        iconTint = MiltonUiTokens.TextSecondary,
+                                        text = "Hide while drawing",
+                                        toggleValue = options.autoHide,
+                                        onClick = { studio.update(options.copy(autoHide = !options.autoHide)) }
+                                    )
 
                                     CompactMenuItem(
                                         icon = Icons.Default.AddPhotoAlternate,
@@ -515,11 +526,11 @@ fun TabletTopLeftBar(
                     Text(
                         text = documentTitle,
                         color = MiltonUiTokens.TextPrimary,
-                        fontSize = MiltonUiTokens.TypeSection,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 200.dp)
+                        modifier = Modifier.widthIn(max = 182.dp)
                     )
                     if (hasUnsavedChanges) {
                         Box(

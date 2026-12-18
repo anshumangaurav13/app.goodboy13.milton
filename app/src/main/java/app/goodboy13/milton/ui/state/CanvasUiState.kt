@@ -72,11 +72,25 @@ data class ToolUiState(
 /**
  * State representing open anchored utility popovers in standard layout mode.
  */
+enum class ToolPanel { Closed, Quick, Studio }
+enum class CanvasPanel { Closed, Color, Layers }
+
 data class WorkspaceWindowsState(
-    val toolParameters: Boolean = false,
-    val colorPalette: Boolean = false,
-    val layers: Boolean = false
-)
+    val tool: ToolPanel = ToolPanel.Closed,
+    val canvas: CanvasPanel = CanvasPanel.Closed
+) {
+    fun toggle(target: ToolPanel, compact: Boolean): WorkspaceWindowsState = when {
+        tool == target -> copy(tool = ToolPanel.Closed)
+        compact -> WorkspaceWindowsState(tool = target)
+        else -> copy(tool = target)
+    }
+
+    fun toggle(target: CanvasPanel, compact: Boolean): WorkspaceWindowsState = when {
+        canvas == target -> copy(canvas = CanvasPanel.Closed)
+        compact -> WorkspaceWindowsState(canvas = target)
+        else -> copy(canvas = target)
+    }
+}
 
 /**
  * State machine representing workspace layout: Standard workspace with anchored popovers,

@@ -56,9 +56,16 @@ Never worry about canvas boundaries or fixed resolutions again. Just pick up you
 
 ---
 
+## Floating controls
+
+- Tap the selected pencil or eraser for size and opacity. Drag either value on the rail to adjust it directly.
+- Tap the grip to switch hands, or drag it to place the rail. Milton remembers the position.
+- Tap the color swatch for the palette or hold it for the eyedropper. Tap zoom or rotation to cycle values, or hold to lock.
+- The document menu offers **Dark theme** and **Hide while drawing**. Controls return after a short pause between strokes.
+
 ## Brush Studio
 
-Tap the selected brush again to open Brush Studio. Start with **Hard Pencil** for construction lines, **Sketch Pencil** for contours and hatching, or **Soft Graphite** for broad shading. Tilt the stylus across the stroke to widen the mark.
+Hold a tool or tap the sliders icon in the quick panel to open Brush Studio. Start with **Hard Pencil** for construction lines, **Sketch Pencil** for contours and hatching, or **Soft Graphite** for broad shading. Tilt the stylus across the stroke to widen the mark.
 
 Choose a preset, then tap a **Tip** thumbnail below the stroke preview to change its shape.
 

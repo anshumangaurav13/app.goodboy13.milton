@@ -4,23 +4,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -30,240 +20,117 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.goodboy13.milton.ui.components.FlipCanvasIcon
-import app.goodboy13.milton.ui.theme.DockedCorner
-import app.goodboy13.milton.ui.theme.MiltonDockedSurface
-import app.goodboy13.milton.ui.theme.MiltonUiTokens
+import androidx.compose.ui.unit.sp
+import app.goodboy13.milton.ui.state.ViewportActions
+import app.goodboy13.milton.ui.state.ViewportUiState
+import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
 import kotlin.math.roundToInt
 
-/**
- * Top-right docked bar holding history, canvas flip, zoom/rotation tap-cycle & hold-lock pills,
- * layers toggle, and fullscreen zen toggle.
- *
- * - Tap Zoom pill: cycles [50%, 100%] around visible center (without translating to origin).
- * - Hold Zoom pill: toggles zoom lock.
- * - Tap Rotation pill: cycles [0°, 90°, 180°, 270°] around visible center (without translating to origin).
- * - Hold Rotation pill: toggles rotation lock.
- */
+@Composable
+private fun Divider() = VerticalDivider(Modifier.height(21.dp), color = Style.DividerSubtle)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TabletTopBar(
-    canUndo: Boolean,
-    onUndo: () -> Unit,
-    canRedo: Boolean,
-    onRedo: () -> Unit,
-    isCanvasFlipped: Boolean = false,
-    onToggleFlipCanvas: () -> Unit = {},
-    zoomLevel: Float,
-    isZoomLocked: Boolean,
-    onToggleZoom50or100: () -> Unit = {},
-    onToggleZoomLock: () -> Unit,
-    rotationDegrees: Float,
-    isRotationLocked: Boolean,
-    onCycleRotation90: () -> Unit = {},
-    onToggleRotationLock: () -> Unit,
+    view: ViewportUiState,
+    actions: ViewportActions,
     isLayersOpen: Boolean,
     onToggleLayers: () -> Unit,
-    onToggleZenMode: () -> Unit
+    colorRgb: Int,
+    recentColor: Int?,
+    eyedropper: Boolean,
+    onPickColor: () -> Unit,
+    onEyedropper: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-    val topBarShape = RoundedCornerShape(
-        topStart = 0.dp,
-        topEnd = 0.dp,
-        bottomStart = MiltonUiTokens.RadiusDock,
-        bottomEnd = 0.dp
-    )
-
-    MiltonDockedSurface(
-        corner = DockedCorner.TOP_RIGHT,
-        shape = topBarShape
-    ) {
+    FloatingSurface {
         Row(
-            modifier = Modifier
-                .height(MiltonUiTokens.DockHeight)
-                .padding(horizontal = MiltonUiTokens.SpaceXs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MiltonUiTokens.SpaceXxs)
+            Modifier.height(Style.DockHeight).padding(horizontal = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = onUndo,
-                enabled = canUndo,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = "Undo",
-                    tint = if (canUndo) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
-                    modifier = Modifier.size(MiltonUiTokens.IconMd)
-                )
+            IconButton(actions.onUndo, Modifier.size(44.dp), enabled = view.canUndo) {
+                Icon(Icons.AutoMirrored.Outlined.Undo, "Undo", tint = if (view.canUndo) Style.TextPrimary else Style.TextDisabled)
             }
-
-            IconButton(
-                onClick = onRedo,
-                enabled = canRedo,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Redo,
-                    contentDescription = "Redo",
-                    tint = if (canRedo) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
-                    modifier = Modifier.size(MiltonUiTokens.IconMd)
-                )
+            IconButton(actions.onRedo, Modifier.size(44.dp), enabled = view.canRedo) {
+                Icon(Icons.AutoMirrored.Outlined.Redo, "Redo", tint = if (view.canRedo) Style.TextPrimary else Style.TextDisabled)
             }
-
-            IconButton(
-                onClick = onToggleFlipCanvas,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isCanvasFlipped) MiltonUiTokens.AccentPrimaryContainer
-                        else Color.Transparent
-                    )
-            ) {
-                FlipCanvasIcon(
-                    tint = if (isCanvasFlipped) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.size(MiltonUiTokens.IconMd)
-                )
+            Divider()
+            IconButton(actions.onToggleFlipCanvas, Modifier.size(44.dp)) {
+                Icon(Icons.Outlined.Flip, "Flip canvas", tint = if (view.isCanvasFlipped) Style.AccentPrimary else Style.TextPrimary)
             }
-
-            VerticalDivider(
-                color = MiltonUiTokens.DividerSubtle,
-                thickness = 1.dp,
-                modifier = Modifier
-                    .height(18.dp)
-                    .padding(horizontal = MiltonUiTokens.SpaceXs)
-            )
-
-            // Zoom Pill: Tap cycles [50%, 100%], Hold toggles Lock
-            val zoomPct = (zoomLevel * 100f).roundToInt()
-            ViewportCycleLockPill(
-                label = "$zoomPct%",
-                isLocked = isZoomLocked,
-                unlockedIcon = Icons.Default.ZoomIn,
-                contentDescription = "Zoom $zoomPct percent. Tap to cycle 50% and 100%, hold to ${if (isZoomLocked) "unlock" else "lock"}",
-                onTapCycle = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleZoom50or100()
-                },
-                onHoldToggleLock = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleZoomLock()
+            IconButton(onToggleLayers, Modifier.size(44.dp)) {
+                Icon(Icons.Outlined.Layers, "Layers", tint = if (isLayersOpen) Style.AccentPrimary else Style.TextPrimary)
+            }
+            IconButton({ actions.onToggleZenMode(true) }, Modifier.size(44.dp)) {
+                Icon(Icons.Outlined.Fullscreen, "Zen mode", tint = Style.TextPrimary)
+            }
+            val haptic = LocalHapticFeedback.current
+            Box(
+                modifier = Modifier.size(44.dp).clip(CircleShape)
+                    .semantics { contentDescription = "Brush color" }
+                    .combinedClickable(
+                        role = Role.Button, onClick = onPickColor, onLongClickLabel = "Eyedropper",
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onEyedropper()
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.size(29.dp).background(Color(colorRgb), CircleShape)
+                    .border(1.dp, Style.BorderStrong, CircleShape))
+                if (recentColor != null) {
+                    Box(Modifier.offset(10.dp, 10.dp).size(13.dp).background(Color(recentColor), CircleShape)
+                        .border(2.dp, Style.SurfaceDock, CircleShape))
                 }
-            )
-
-            // Rotation Pill: Tap cycles [0°, 90°, 180°, 270°], Hold toggles Lock
-            val rotDeg = (rotationDegrees.roundToInt() % 360).let { if (it < 0) it + 360 else it }
-            ViewportCycleLockPill(
-                label = "$rotDeg°",
-                isLocked = isRotationLocked,
-                unlockedIcon = Icons.Default.ScreenRotation,
-                contentDescription = "Rotation $rotDeg degrees. Tap to cycle 0, 90, 180, 270, hold to ${if (isRotationLocked) "unlock" else "lock"}",
-                onTapCycle = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCycleRotation90()
-                },
-                onHoldToggleLock = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleRotationLock()
+                if (eyedropper) {
+                    Icon(Icons.Outlined.Colorize, "Sampling color", Modifier.size(30.dp)
+                        .background(Style.AccentPrimaryContainer, CircleShape).padding(5.dp), tint = Style.AccentPrimary)
                 }
-            )
-
-            VerticalDivider(
-                color = MiltonUiTokens.DividerSubtle,
-                thickness = 1.dp,
-                modifier = Modifier
-                    .height(18.dp)
-                    .padding(horizontal = MiltonUiTokens.SpaceXs)
-            )
-
-            IconButton(
-                onClick = onToggleLayers,
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isLayersOpen) MiltonUiTokens.AccentPrimaryContainer
-                        else Color.Transparent
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Layers,
-                    contentDescription = "Layers",
-                    tint = if (isLayersOpen) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.size(MiltonUiTokens.IconMd)
-                )
             }
+        }
+    }
+}
 
-            IconButton(
-                onClick = onToggleZenMode,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Fullscreen,
-                    contentDescription = "Enter Zen Mode",
-                    tint = MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.size(MiltonUiTokens.IconLg)
-                )
-            }
+@Composable
+fun ViewportControls(view: ViewportUiState, actions: ViewportActions) {
+    FloatingSurface(radius = 24.dp) {
+        Row(Modifier.height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            CycleValue("Zoom", "${(view.zoomLevel * 100f).roundToInt()}%", view.isZoomLocked,
+                actions.onToggleZoom50or100, actions.onToggleZoomLock)
+            Divider()
+            CycleValue("Rotation", "${view.rotationDegrees.roundToInt().mod(360)}°", view.isRotationLocked,
+                actions.onCycleRotation90, actions.onToggleRotationLock)
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ViewportCycleLockPill(
-    label: String,
-    isLocked: Boolean,
-    unlockedIcon: ImageVector,
-    contentDescription: String,
-    onTapCycle: () -> Unit,
-    onHoldToggleLock: () -> Unit
-) {
-    val bgColor = if (isLocked) MiltonUiTokens.AccentCautionContainer else MiltonUiTokens.SurfaceControl
-    val borderColor = if (isLocked) MiltonUiTokens.AccentCaution.copy(alpha = 0.65f) else MiltonUiTokens.BorderSubtle
-    val contentTint = if (isLocked) MiltonUiTokens.AccentCaution else MiltonUiTokens.TextSecondary
-
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 32.dp)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .semantics { this.contentDescription = contentDescription }
+private fun CycleValue(name: String, label: String, locked: Boolean, cycle: () -> Unit, toggle: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val tint = if (locked) Style.AccentPrimary else Style.TextPrimary
+    Row(
+        modifier = Modifier.widthIn(min = 62.dp).fillMaxHeight().clip(RoundedCornerShape(20.dp))
+            .semantics { contentDescription = "$name $label" }
             .combinedClickable(
-                role = Role.Button,
-                onClick = onTapCycle,
-                onLongClick = onHoldToggleLock
-            )
-            .padding(horizontal = MiltonUiTokens.SpaceSm, vertical = MiltonUiTokens.SpaceXs),
-        contentAlignment = Alignment.Center
+                role = Role.Button, onClick = cycle, onLongClickLabel = if (locked) "Unlock" else "Lock",
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    toggle()
+                }
+            ).padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MiltonUiTokens.SpaceXs)
-        ) {
-            Icon(
-                imageVector = if (isLocked) Icons.Default.Lock else unlockedIcon,
-                contentDescription = null,
-                tint = contentTint,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = label,
-                fontSize = MiltonUiTokens.TypeLabel,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                color = if (isLocked) MiltonUiTokens.AccentCaution else MiltonUiTokens.TextPrimary
-            )
-        }
+        if (locked) Icon(Icons.Outlined.Lock, "Locked", Modifier.size(15.dp), tint = tint)
+        Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

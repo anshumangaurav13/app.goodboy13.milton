@@ -5,16 +5,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -25,43 +24,45 @@ import androidx.compose.ui.unit.sp
  * Single Source of Truth for Milton studio UI colors, surface hierarchy,
  * spacing grid, typography scale, corner radii, elevations, and shared chrome.
  */
+private val LocalDarkStudio = staticCompositionLocalOf { false }
+
 object MiltonUiTokens {
-    // --- Surface Hierarchy (Neutral Studio Charcoal) ---
-    val SurfaceDock = Color(0xF215171C)
-    val SurfaceWindow = Color(0xF7181A20)
-    val SurfacePopover = Color(0xFA1A1D24)
-    val SurfaceDialog = Color(0xFF1B1E25)
-    val SurfaceHeader = Color(0xFF20242D)
-    val SurfaceCard = Color(0xFF222630)
-    val SurfaceCardSelected = Color(0x2E3B669E)
-    val SurfaceControl = Color(0xFF262B36)
-    val SurfaceInset = Color(0xFF111318)
-    val SurfaceZenExit = Color(0xE015171C)
-    val SurfaceScrim = Color(0x880B0D12)
+    // --- Surface Hierarchy ---
+    val SurfaceDock @Composable get() = if (LocalDarkStudio.current) Color(0xF215171C) else Color(0xF6FFFFFF)
+    val SurfaceWindow @Composable get() = if (LocalDarkStudio.current) Color(0xF7181A20) else Color(0xF9FFFFFF)
+    val SurfacePopover @Composable get() = if (LocalDarkStudio.current) Color(0xFA1A1D24) else Color(0xFAFFFFFF)
+    val SurfaceDialog @Composable get() = if (LocalDarkStudio.current) Color(0xFF1B1E25) else Color(0xFFFFFFFF)
+    val SurfaceHeader @Composable get() = if (LocalDarkStudio.current) Color(0xFF20242D) else Color(0xFFF7F8FB)
+    val SurfaceCard @Composable get() = if (LocalDarkStudio.current) Color(0xFF222630) else Color(0xFFF1F4F8)
+    val SurfaceCardSelected @Composable get() = if (LocalDarkStudio.current) Color(0x2E3B669E) else Color(0xFFE4EDFF)
+    val SurfaceControl @Composable get() = if (LocalDarkStudio.current) Color(0xFF262B36) else Color(0xFFF0F3F8)
+    val SurfaceInset @Composable get() = if (LocalDarkStudio.current) Color(0xFF111318) else Color(0xFFE9EDF4)
+    val SurfaceZenExit @Composable get() = if (LocalDarkStudio.current) Color(0xE015171C) else Color(0xEFFFFFFF)
+    val SurfaceScrim @Composable get() = if (LocalDarkStudio.current) Color(0x880B0D12) else Color(0x660B0D12)
 
     // --- Borders & Dividers ---
-    val BorderSubtle = Color(0x26FFFFFF)
-    val BorderDefault = Color(0x38FFFFFF)
-    val BorderStrong = Color(0x58FFFFFF)
-    val BorderFocus = Color(0x9964B5F6)
-    val DividerSubtle = Color(0x24FFFFFF)
+    val BorderSubtle @Composable get() = if (LocalDarkStudio.current) Color(0x26FFFFFF) else Color(0x14233452)
+    val BorderDefault @Composable get() = if (LocalDarkStudio.current) Color(0x38FFFFFF) else Color(0x24233452)
+    val BorderStrong @Composable get() = if (LocalDarkStudio.current) Color(0x58FFFFFF) else Color(0x50233452)
+    val BorderFocus @Composable get() = if (LocalDarkStudio.current) Color(0x9964B5F6) else Color(0x993466ED)
+    val DividerSubtle @Composable get() = if (LocalDarkStudio.current) Color(0x24FFFFFF) else Color(0x23233452)
 
-    // --- Text Hierarchy (WCAG AA compliant on SurfaceDock / SurfaceControl) ---
-    val TextPrimary = Color(0xFFF5F7FA)
-    val TextSecondary = Color(0xCCFFFFFF)
-    val TextMuted = Color(0x99FFFFFF)
-    val TextDisabled = Color(0x52FFFFFF)
+    // --- Text Hierarchy ---
+    val TextPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFFF5F7FA) else Color(0xFF202633)
+    val TextSecondary @Composable get() = if (LocalDarkStudio.current) Color(0xCCFFFFFF) else Color(0xFF394353)
+    val TextMuted @Composable get() = if (LocalDarkStudio.current) Color(0x99FFFFFF) else Color(0xFF627083)
+    val TextDisabled @Composable get() = if (LocalDarkStudio.current) Color(0x52FFFFFF) else Color(0xFF9EA7B5)
 
     // --- Semantic Accents ---
-    val AccentPrimary = Color(0xFF64B5F6)
-    val AccentPrimarySoft = Color(0xFF90CAF9)
-    val AccentPrimaryContainer = Color(0xFF243B5E)
-    val AccentCaution = Color(0xFFFFB74D)
-    val AccentCautionContainer = Color(0x33FFB74D)
-    val AccentSuccess = Color(0xFF66BB6A)
-    val AccentSuccessContainer = Color(0xFF2E7D32)
-    val AccentDestructive = Color(0xFFEF6C6C)
-    val AccentDestructiveContainer = Color(0x33E57373)
+    val AccentPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFF64B5F6) else Color(0xFF285BE0)
+    val AccentPrimarySoft @Composable get() = if (LocalDarkStudio.current) Color(0xFF90CAF9) else Color(0xFF1D51CC)
+    val AccentPrimaryContainer @Composable get() = if (LocalDarkStudio.current) Color(0xFF243B5E) else Color(0xFFE3EDFF)
+    val AccentCaution @Composable get() = if (LocalDarkStudio.current) Color(0xFFFFB74D) else Color(0xFF985200)
+    val AccentCautionContainer @Composable get() = if (LocalDarkStudio.current) Color(0x33FFB74D) else Color(0x20F69720)
+    val AccentSuccess @Composable get() = if (LocalDarkStudio.current) Color(0xFF66BB6A) else Color(0xFF18754B)
+    val AccentSuccessContainer @Composable get() = if (LocalDarkStudio.current) Color(0xFF2E7D32) else Color(0xFFD9F5E6)
+    val AccentDestructive @Composable get() = if (LocalDarkStudio.current) Color(0xFFEF6C6C) else Color(0xFFC73840)
+    val AccentDestructiveContainer @Composable get() = if (LocalDarkStudio.current) Color(0x33E57373) else Color(0x18D63745)
 
     // --- Dual-Tone Canvas Overlay Contrast Strokes ---
     val OverlayDarkCasing = Color(0xCC0C0E12)
@@ -81,23 +82,23 @@ object MiltonUiTokens {
     // --- Ergonomics & Sizing ---
     val TouchTargetMin = 48.dp
     val TouchTargetCompact = 40.dp
-    val DockHeight = 40.dp
-    val RailWidth = 52.dp
+    val DockHeight = 50.dp
+    val RailWidth = 60.dp
     val IconSm = 15.dp
     val IconMd = 18.dp
     val IconLg = 20.dp
 
     // --- Corner Radius Scale ---
-    val RadiusDock = 12.dp
-    val RadiusWindow = 12.dp
+    val RadiusDock = 17.dp
+    val RadiusWindow = 19.dp
     val RadiusDialog = 14.dp
     val RadiusCard = 8.dp
-    val RadiusControl = 6.dp
+    val RadiusControl = 10.dp
     val RadiusChip = 5.dp
 
     // --- Elevation Scale ---
-    val ElevationDock = 10.dp
-    val ElevationPopover = 16.dp
+    val ElevationDock = 7.dp
+    val ElevationPopover = 10.dp
     val ElevationDialog = 24.dp
 
     // --- Legible Typography Scale ---
@@ -108,93 +109,67 @@ object MiltonUiTokens {
     val TypeCaption = 11.sp
 }
 
-private val MiltonDarkColorScheme = darkColorScheme(
-    primary = MiltonUiTokens.AccentPrimary,
-    onPrimary = Color(0xFF0B111A),
-    primaryContainer = MiltonUiTokens.AccentPrimaryContainer,
-    onPrimaryContainer = MiltonUiTokens.AccentPrimarySoft,
-    secondary = MiltonUiTokens.AccentCaution,
-    onSecondary = Color(0xFF171108),
-    background = Color(0xFF121418),
-    onBackground = MiltonUiTokens.TextPrimary,
-    surface = MiltonUiTokens.SurfaceDialog,
-    onSurface = MiltonUiTokens.TextPrimary,
-    surfaceVariant = MiltonUiTokens.SurfaceCard,
-    onSurfaceVariant = MiltonUiTokens.TextSecondary,
-    outline = MiltonUiTokens.BorderDefault,
-    outlineVariant = MiltonUiTokens.BorderSubtle,
-    error = MiltonUiTokens.AccentDestructive,
-    onError = Color(0xFF1C0909),
-    surfaceTint = Color.Transparent
-)
-
 private val MiltonTypography = Typography(
     titleMedium = TextStyle(
         fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MiltonUiTokens.TextPrimary
+        fontWeight = FontWeight.SemiBold
     ),
     titleSmall = TextStyle(
         fontSize = MiltonUiTokens.TypeTitle,
-        fontWeight = FontWeight.SemiBold,
-        color = MiltonUiTokens.TextPrimary
+        fontWeight = FontWeight.SemiBold
     ),
     bodyMedium = TextStyle(
         fontSize = MiltonUiTokens.TypeBody,
-        fontWeight = FontWeight.Normal,
-        color = MiltonUiTokens.TextSecondary
+        fontWeight = FontWeight.Normal
     ),
     labelMedium = TextStyle(
         fontSize = MiltonUiTokens.TypeLabel,
-        fontWeight = FontWeight.Medium,
-        color = MiltonUiTokens.TextPrimary
+        fontWeight = FontWeight.Medium
     ),
     labelSmall = TextStyle(
         fontSize = MiltonUiTokens.TypeCaption,
-        fontWeight = FontWeight.Medium,
-        color = MiltonUiTokens.TextMuted
+        fontWeight = FontWeight.Medium
     )
 )
 
-/**
- * Root Material 3 dark theme for Milton studio chrome so surfaceTint, ripples,
- * dialogs, and text defaults remain consistent over any canvas paper color.
- */
 @Composable
-fun MiltonTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = MiltonDarkColorScheme,
-        typography = MiltonTypography,
-        content = content
-    )
+fun MiltonTheme(dark: Boolean = false, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDarkStudio provides dark) {
+        val scheme = if (dark) darkColorScheme() else lightColorScheme()
+        MaterialTheme(
+            colorScheme = scheme.copy(
+                primary = MiltonUiTokens.AccentPrimary,
+                primaryContainer = MiltonUiTokens.AccentPrimaryContainer,
+                onPrimaryContainer = MiltonUiTokens.AccentPrimarySoft,
+                background = MiltonUiTokens.SurfaceInset,
+                onBackground = MiltonUiTokens.TextPrimary,
+                surface = MiltonUiTokens.SurfaceDialog,
+                onSurface = MiltonUiTokens.TextPrimary,
+                surfaceVariant = MiltonUiTokens.SurfaceCard,
+                onSurfaceVariant = MiltonUiTokens.TextSecondary,
+                outline = MiltonUiTokens.BorderStrong,
+                outlineVariant = MiltonUiTokens.BorderSubtle,
+                error = MiltonUiTokens.AccentDestructive,
+                surfaceTint = Color.Transparent
+            ),
+            typography = MiltonTypography,
+            content = content
+        )
+    }
 }
 
-enum class DockedCorner {
-    TOP_LEFT,
-    TOP_RIGHT,
-    LEFT_CENTER
-}
-
-/**
- * Shared studio surface for screen-docked bars and rails.
- */
 @Composable
-fun MiltonDockedSurface(
-    corner: DockedCorner,
-    shape: Shape,
+fun FloatingSurface(
     modifier: Modifier = Modifier,
     radius: Dp = MiltonUiTokens.RadiusDock,
-    color: Color = MiltonUiTokens.SurfaceDock,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .shadow(elevation = MiltonUiTokens.ElevationDock, shape = shape)
-            .clip(shape)
-            .dockedEdgeBorder(corner = corner, radius = radius),
-        shape = shape,
-        color = color,
-        tonalElevation = 0.dp,
+    MiltonPopoverSurface(
+        shape = RoundedCornerShape(radius),
+        modifier = modifier,
+        color = MiltonUiTokens.SurfaceDock,
+        borderColor = MiltonUiTokens.BorderSubtle,
+        elevation = MiltonUiTokens.ElevationDock,
         content = content
     )
 }
@@ -216,68 +191,7 @@ fun MiltonPopoverSurface(
         shape = shape,
         color = color,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(0.7.dp, borderColor),
         content = content
     )
-}
-
-/**
- * Draws a crisp hairline border only on the exposed inner edges of screen-docked chrome
- * (skipping edges flush against device screen boundaries).
- */
-fun Modifier.dockedEdgeBorder(
-    corner: DockedCorner,
-    radius: Dp = MiltonUiTokens.RadiusDock,
-    color: Color = MiltonUiTokens.BorderDefault,
-    strokeWidth: Dp = 1.dp
-): Modifier = this.drawBehind {
-    val sw = strokeWidth.toPx()
-    val r = radius.toPx()
-    val w = size.width
-    val h = size.height
-    val path = Path().apply {
-        when (corner) {
-            DockedCorner.TOP_LEFT -> {
-                moveTo(w - sw / 2f, 0f)
-                lineTo(w - sw / 2f, h - r)
-                arcTo(
-                    rect = Rect(w - 2f * r + sw / 2f, h - 2f * r + sw / 2f, w - sw / 2f, h - sw / 2f),
-                    startAngleDegrees = 0f,
-                    sweepAngleDegrees = 90f,
-                    forceMoveTo = false
-                )
-                lineTo(0f, h - sw / 2f)
-            }
-            DockedCorner.TOP_RIGHT -> {
-                moveTo(sw / 2f, 0f)
-                lineTo(sw / 2f, h - r)
-                arcTo(
-                    rect = Rect(sw / 2f, h - 2f * r + sw / 2f, 2f * r - sw / 2f, h - sw / 2f),
-                    startAngleDegrees = 180f,
-                    sweepAngleDegrees = -90f,
-                    forceMoveTo = false
-                )
-                lineTo(w, h - sw / 2f)
-            }
-            DockedCorner.LEFT_CENTER -> {
-                moveTo(0f, sw / 2f)
-                lineTo(w - r, sw / 2f)
-                arcTo(
-                    rect = Rect(w - 2f * r + sw / 2f, sw / 2f, w - sw / 2f, 2f * r - sw / 2f),
-                    startAngleDegrees = 270f,
-                    sweepAngleDegrees = 90f,
-                    forceMoveTo = false
-                )
-                lineTo(w - sw / 2f, h - r)
-                arcTo(
-                    rect = Rect(w - 2f * r + sw / 2f, h - 2f * r + sw / 2f, w - sw / 2f, h - sw / 2f),
-                    startAngleDegrees = 0f,
-                    sweepAngleDegrees = 90f,
-                    forceMoveTo = false
-                )
-                lineTo(0f, h - sw / 2f)
-            }
-        }
-    }
-    drawPath(path = path, color = color, style = Stroke(width = sw))
 }

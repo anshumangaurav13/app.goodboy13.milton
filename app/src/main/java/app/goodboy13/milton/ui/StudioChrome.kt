@@ -1,0 +1,84 @@
+package app.goodboy13.milton.ui
+
+import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+data class StudioOptions(
+    val dark: Boolean = false,
+    val autoHide: Boolean = true,
+    val railRight: Boolean = false,
+    val railHeightFraction: Float = 0.5f
+)
+
+class StudioSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("milton_studio", Context.MODE_PRIVATE)
+    private val options = mutableStateOf(
+        StudioOptions(
+            dark = prefs.getBoolean("dark", false),
+            autoHide = prefs.getBoolean("autoHide", true),
+            railRight = prefs.getBoolean("right", false),
+            railHeightFraction = prefs.getFloat("heightFraction", 0.5f).coerceIn(0f, 1f)
+        )
+    )
+
+    val current get() = options.value
+
+    fun update(next: StudioOptions) {
+        options.value = next
+        prefs.edit().putBoolean("dark", next.dark).putBoolean("autoHide", next.autoHide)
+            .putBoolean("right", next.railRight).putFloat("heightFraction", next.railHeightFraction).apply()
+    }
+}
+
+@Composable
+fun rememberStudioSettings(): StudioSettings {
+    val context = LocalContext.current.applicationContext
+    return remember(context) { StudioSettings(context) }
+}
+
+/** Delay the return, never the pen. New strokes interrupt a pending return without flashing. */
+@Composable
+internal fun rememberChromeVisibility(drawing: StateFlow<Boolean>, enabled: Boolean): State<Float> {
+    val visibility = remember { Animatable(1f) }
+    LaunchedEffect(drawing, enabled) {
+        if (!enabled) {
+            visibility.snapTo(1f)
+            return@LaunchedEffect
+        }
+        drawing.collectLatest { down ->
+            if (down) {
+                if (visibility.value > 0f) launch { visibility.animateTo(0f, tween(115)) }
+            } else {
+                delay(300)
+                if (visibility.value < 1f) visibility.animateTo(1f, spring(dampingRatio = 1f, stiffness = 410f))
+            }
+        }
+    }
+    return visibility.asState()
+}
+
+/** Keep the panel's scroll position and bitmaps alive. Move hidden hit targets off canvas. */
+internal fun Modifier.studioMotion(visibility: State<Float>, x: Int = 0, y: Int = 0) =
+    graphicsLayer {
+        val v = visibility.value.coerceIn(0f, 1f)
+        alpha = v
+        scaleX = 0.975f + 0.025f * v
+        scaleY = scaleX
+        translationX = if (v == 0f) -32768f else x.dp.toPx() * (1f - v)
+        translationY = y.dp.toPx() * (1f - v)
+    }

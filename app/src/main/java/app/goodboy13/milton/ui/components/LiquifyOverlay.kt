@@ -112,6 +112,8 @@ fun LiquifyOverlay(
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Deformation Mesh & Boundary Canvas
+        val softAccent = MiltonUiTokens.AccentPrimarySoft
+        val accent = MiltonUiTokens.AccentPrimary
         Canvas(modifier = Modifier.fillMaxSize()) {
             @Suppress("UNUSED_VARIABLE")
             val currentRevision = revision
@@ -180,7 +182,7 @@ fun LiquifyOverlay(
                 )
                 drawPath(
                     path = lassoPath,
-                    color = MiltonUiTokens.AccentPrimarySoft,
+                    color = softAccent,
                     style = Stroke(
                         width = 1.5.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(dashArray, phasePx)
@@ -199,7 +201,7 @@ fun LiquifyOverlay(
                     style = Stroke(width = 2.8.dp.toPx())
                 )
                 drawCircle(
-                    color = MiltonUiTokens.AccentPrimary,
+                    color = accent,
                     radius = radiusPx,
                     center = center,
                     style = Stroke(width = 1.5.dp.toPx())

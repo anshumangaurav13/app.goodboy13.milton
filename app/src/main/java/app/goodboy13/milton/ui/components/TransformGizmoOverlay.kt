@@ -419,6 +419,8 @@ private fun TransformSessionOverlay(
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(modifier = gestureModifier) {
+            val accent = MiltonUiTokens.AccentPrimary
+            val softAccent = MiltonUiTokens.AccentPrimarySoft
             Canvas(modifier = Modifier.fillMaxSize()) {
                 boxPath.reset()
                 boxPath.moveTo(p0.x, p0.y)
@@ -429,7 +431,7 @@ private fun TransformSessionOverlay(
 
                 // Dual-tone bounding box casing
                 drawPath(path = boxPath, color = MiltonUiTokens.OverlayDarkCasing, style = Stroke(width = 3.dp.toPx()))
-                drawPath(path = boxPath, color = MiltonUiTokens.AccentPrimary, style = Stroke(width = 1.6.dp.toPx()))
+                drawPath(path = boxPath, color = accent, style = Stroke(width = 1.6.dp.toPx()))
 
                 // Rotation stem with dark casing
                 drawLine(
@@ -439,7 +441,7 @@ private fun TransformSessionOverlay(
                     strokeWidth = 3.dp.toPx()
                 )
                 drawLine(
-                    color = MiltonUiTokens.AccentPrimarySoft,
+                    color = softAccent,
                     start = Offset(topCenter.x, topCenter.y),
                     end = Offset(rotHandleScreen.x, rotHandleScreen.y),
                     strokeWidth = 1.6.dp.toPx()
@@ -475,7 +477,7 @@ private fun TransformSessionOverlay(
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )
                 drawCircle(
-                    color = if (isRotating) MiltonUiTokens.AccentPrimary else MiltonUiTokens.AccentPrimarySoft,
+                    color = if (isRotating) accent else softAccent,
                     radius = rotRadius,
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )

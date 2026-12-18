@@ -46,7 +46,11 @@ import app.goodboy13.milton.ui.components.LiquifyOverlay
 import app.goodboy13.milton.ui.components.TransformGizmoOverlay
 import app.goodboy13.milton.ui.dialogs.KeyboardShortcutsDialog
 import app.goodboy13.milton.ui.palette.ColorPalettePopover
-import app.goodboy13.milton.ui.rail.TabletToolRail
+import app.goodboy13.milton.ui.rail.MovableRail
+import app.goodboy13.milton.ui.topbar.ViewportControls
+import app.goodboy13.milton.ui.state.ToolPanel
+import app.goodboy13.milton.ui.state.CanvasPanel
+import kotlinx.coroutines.flow.StateFlow
 import app.goodboy13.milton.ui.reference.ReferenceImageItem
 import app.goodboy13.milton.ui.reference.ReferenceImageLoader
 import app.goodboy13.milton.ui.reference.ReferenceImageOverlay
@@ -56,8 +60,7 @@ import app.goodboy13.milton.ui.state.CanvasUiActions
 import app.goodboy13.milton.ui.state.CanvasUiState
 import app.goodboy13.milton.ui.state.WorkspaceLayoutMode
 import app.goodboy13.milton.ui.state.WorkspaceWindowsState
-import app.goodboy13.milton.ui.theme.DockedCorner
-import app.goodboy13.milton.ui.theme.MiltonDockedSurface
+import app.goodboy13.milton.ui.theme.FloatingSurface
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import app.goodboy13.milton.ui.topbar.TabletTopBar
@@ -69,14 +72,10 @@ import kotlinx.coroutines.withContext
 
 val QUICK_PALETTE_COLORS = PaletteDefaults.QUICK_PALETTE_COLORS
 
-/**
- * Option A ("Procreate Studio") tablet shell:
- * - Zero-overlap anchored corner docks & contextual popovers
- * - Single source of truth for WorkspaceLayoutMode & modal dialogs via CanvasUiState
- * - Live Brush Stamp adjustment preview, dual-tone contrast overlays, and safeDrawingPadding
- */
 @Composable
 fun MiltonTabletUi(
+    studio: StudioSettings,
+    drawing: StateFlow<Boolean>,
     state: CanvasUiState,
     actions: CanvasUiActions,
     viewport: Viewport? = null,
@@ -110,9 +109,20 @@ fun MiltonTabletUi(
         is WorkspaceLayoutMode.Zen -> mode.savedWindows
     }
 
-    val showToolParameters = !state.viewport.isZenMode && currentWindows.toolParameters
-    val showColorPalette = !state.viewport.isZenMode && currentWindows.colorPalette
-    val showLayers = !state.viewport.isZenMode && currentWindows.layers
+    val options = studio.current
+    val chrome = rememberChromeVisibility(drawing, options.autoHide)
+    val right = options.railRight
+    val side = if (right) 1 else -1
+    val visible = !state.viewport.isZenMode
+    val showLayers = visible && currentWindows.canvas == CanvasPanel.Layers
+    val showColorPalette = visible && currentWindows.canvas == CanvasPanel.Color
+    val selectionTool = state.tool.brushType == BrushType.LASSO || state.tool.brushType == BrushType.LIQUIFY
+    val showToolParameters = visible && currentWindows.tool == ToolPanel.Studio
+    LaunchedEffect(selectionTool, currentWindows.tool) {
+        if (selectionTool && currentWindows.tool == ToolPanel.Quick) {
+            actions.viewport.onSetWindowsState(currentWindows.copy(tool = ToolPanel.Closed))
+        }
+    }
 
     var showZenHint by remember { mutableStateOf(false) }
     LaunchedEffect(state.viewport.isZenMode) {
@@ -126,13 +136,31 @@ fun MiltonTabletUi(
     }
 
     LaunchedEffect(showLayers, state.viewport.isZenMode) {
-        actions.layers.onLayersPanelVisibleChanged(!state.viewport.isZenMode && showLayers)
+        actions.layers.onLayersPanelVisibleChanged(showLayers)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val containerW = constraints.maxWidth
         val containerH = constraints.maxHeight
-        val isCompactWidth = maxWidth < 620.dp
+        val compact = maxWidth < 760.dp
+        val edge = if (compact || maxHeight < 540.dp) 10.dp else 20.dp
+        val secondRow = if (maxWidth < 610.dp) MiltonUiTokens.DockHeight + 8.dp else 0.dp
+        val topGap = edge + secondRow + MiltonUiTokens.DockHeight + 10.dp
+        val bottomGap = edge + 54.dp
+        val inset = edge + MiltonUiTokens.RailWidth + 12.dp
+        val canvasPanel = Modifier
+            .align(if (right && !compact) Alignment.TopStart else Alignment.TopEnd)
+            .safeDrawingPadding()
+            .padding(start = if (!right && compact) inset else edge, top = topGap,
+                end = if (right && compact) inset else edge, bottom = bottomGap)
+            .zIndex(12f)
+            .studioMotion(chrome, y = -12)
+
+        LaunchedEffect(compact) {
+            if (compact && currentWindows.canvas != CanvasPanel.Closed && currentWindows.tool != ToolPanel.Closed) {
+                actions.viewport.onSetWindowsState(currentWindows.copy(tool = ToolPanel.Closed))
+            }
+        }
 
         fun updateWindows(transform: (WorkspaceWindowsState) -> WorkspaceWindowsState) {
             actions.viewport.onSetWindowsState(transform(currentWindows))
@@ -196,7 +224,6 @@ fun MiltonTabletUi(
             }
         }
 
-        // 2. Top-Left Document Dock
         AnimatedVisibility(
             visible = !state.viewport.isZenMode,
             enter = fadeIn(),
@@ -204,9 +231,11 @@ fun MiltonTabletUi(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .safeDrawingPadding()
-                .zIndex(8f)
+                .padding(edge).zIndex(8f)
+                .studioMotion(chrome, y = -12)
         ) {
             TabletTopLeftBar(
+                studio = studio,
                 documentTitle = state.document.documentTitle,
                 hasUnsavedChanges = state.document.hasUnsavedChanges,
                 onTitleChange = actions.document.onTitleChange,
@@ -235,100 +264,55 @@ fun MiltonTabletUi(
             )
         }
 
-        // 3. Top-Right Navigation & Studio Dock
         AnimatedVisibility(
-            visible = !state.viewport.isZenMode,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .safeDrawingPadding()
-                .zIndex(8f)
+            visible = visible, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding()
+                .padding(top = edge + secondRow, end = edge).zIndex(8f).studioMotion(chrome, y = -12)
         ) {
             TabletTopBar(
-                canUndo = state.viewport.canUndo,
-                onUndo = actions.viewport.onUndo,
-                canRedo = state.viewport.canRedo,
-                onRedo = actions.viewport.onRedo,
-                isCanvasFlipped = state.viewport.isCanvasFlipped,
-                onToggleFlipCanvas = actions.viewport.onToggleFlipCanvas,
-                zoomLevel = state.viewport.zoomLevel,
-                isZoomLocked = state.viewport.isZoomLocked,
-                onToggleZoom50or100 = actions.viewport.onToggleZoom50or100,
-                onToggleZoomLock = actions.viewport.onToggleZoomLock,
-                rotationDegrees = state.viewport.rotationDegrees,
-                isRotationLocked = state.viewport.isRotationLocked,
-                onCycleRotation90 = actions.viewport.onCycleRotation90,
-                onToggleRotationLock = actions.viewport.onToggleRotationLock,
+                view = state.viewport,
+                actions = actions.viewport,
                 isLayersOpen = showLayers,
-                onToggleLayers = {
-                    updateWindows { w ->
-                        val nextLayers = !w.layers
-                        if (isCompactWidth && nextLayers) {
-                            w.copy(layers = true, toolParameters = false, colorPalette = false)
-                        } else {
-                            w.copy(layers = nextLayers)
-                        }
-                    }
-                },
-                onToggleZenMode = { actions.viewport.onToggleZenMode(true) }
-            )
-        }
-
-        // 4. Left-Docked Thumb Tool Rail
-        AnimatedVisibility(
-            visible = !state.viewport.isZenMode,
-            enter = fadeIn() + slideInHorizontally(initialOffsetX = { -it }),
-            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { -it }),
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .safeDrawingPadding()
-                .zIndex(8f)
-        ) {
-            TabletToolRail(
-                activeBrush = state.tool.brushType,
-                isEyedropperActive = state.tool.isEyedropperActive,
-                onSelectBrush = actions.tool.onBrushTypeChange,
-                onOpenToolParameters = {
-                    updateWindows { w ->
-                        val nextTool = !w.toolParameters
-                        w.copy(
-                            toolParameters = nextTool,
-                            colorPalette = false,
-                            layers = if (isCompactWidth && nextTool) false else w.layers
-                        )
-                    }
-                },
-                onToggleEyedropper = actions.tool.onToggleEyedropper,
-                size = state.tool.brushSize,
-                onSizeChange = actions.tool.onBrushSizeChange,
-                opacity = state.tool.brushOpacity,
-                onOpacityChange = actions.tool.onBrushOpacityChange,
-                onBrushAdjustmentActiveChange = actions.tool.onBrushAdjustmentActiveChange,
+                onToggleLayers = { updateWindows { it.toggle(CanvasPanel.Layers, compact) } },
                 colorRgb = state.tool.brushColorRgb,
-                onOpenColorPicker = {
-                    updateWindows { w ->
-                        val nextColor = !w.colorPalette
-                        w.copy(
-                            colorPalette = nextColor,
-                            toolParameters = false,
-                            layers = if (isCompactWidth && nextColor) false else w.layers
-                        )
-                    }
-                }
+                recentColor = state.tool.recentColors.firstOrNull { it != state.tool.brushColorRgb },
+                eyedropper = state.tool.isEyedropperActive,
+                onPickColor = { updateWindows { it.toggle(CanvasPanel.Color, compact) } },
+                onEyedropper = actions.tool.onToggleEyedropper
             )
         }
 
-        // 5a. Anchored Left Popover: Brush Studio
+        AnimatedVisibility(
+            visible = visible, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
+                .padding(edge).zIndex(8f).studioMotion(chrome, y = 12)
+        ) {
+            ViewportControls(state.viewport, actions.viewport)
+        }
+
+        AnimatedVisibility(
+            visible = visible, enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.safeDrawingPadding()
+                .padding(start = edge, end = edge, top = topGap, bottom = bottomGap).zIndex(8f)
+        ) {
+            MovableRail(
+                studio, state.tool, actions.tool, chrome,
+                showQuick = !selectionTool && currentWindows.tool == ToolPanel.Quick,
+                onQuick = { updateWindows { it.toggle(ToolPanel.Quick, compact) } },
+                onStudio = { updateWindows { it.toggle(ToolPanel.Studio, compact) } }
+            )
+        }
+
         AnimatedVisibility(
             visible = showToolParameters,
-            enter = fadeIn() + slideInHorizontally(initialOffsetX = { -it / 3 }),
-            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { -it / 3 }),
+            enter = fadeIn() + slideInHorizontally { side * it / 12 },
+            exit = fadeOut() + slideOutHorizontally { side * it / 12 },
             modifier = Modifier
-                .align(Alignment.CenterStart)
+                .align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
                 .safeDrawingPadding()
-                .padding(start = MiltonUiTokens.RailWidth + MiltonUiTokens.SpaceSm, top = 48.dp, bottom = 12.dp)
-                .zIndex(12f)
+                .padding(start = if (right) edge else inset, top = topGap,
+                    end = if (right) inset else edge, bottom = bottomGap)
+                .zIndex(12f).studioMotion(chrome, x = side * 12)
         ) {
             BrushStudioPopover(
                 brushType = state.tool.brushType,
@@ -389,21 +373,16 @@ fun MiltonTabletUi(
                 onDeleteCustomPreset = actions.tool.onDeleteCustomPreset,
                 onBrushAdjustmentActiveChange = actions.tool.onBrushAdjustmentActiveChange,
                 onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("brush_studio", active) },
-                onClose = { updateWindows { it.copy(toolParameters = false) } },
+                onClose = { updateWindows { it.copy(tool = ToolPanel.Closed) } },
                 containerHeight = containerH
             )
         }
 
-        // 5b. Anchored Left Popover: Color Studio
         AnimatedVisibility(
             visible = showColorPalette,
-            enter = fadeIn() + slideInHorizontally(initialOffsetX = { -it / 3 }),
-            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { -it / 3 }),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .safeDrawingPadding()
-                .padding(start = MiltonUiTokens.RailWidth + MiltonUiTokens.SpaceSm, bottom = 12.dp)
-                .zIndex(12f)
+            enter = fadeIn() + slideInHorizontally { -side * it / 12 },
+            exit = fadeOut() + slideOutHorizontally { -side * it / 12 },
+            modifier = canvasPanel
         ) {
             ColorPalettePopover(
                 currentColorRgb = state.tool.brushColorRgb,
@@ -412,25 +391,20 @@ fun MiltonTabletUi(
                 isEyedropperActive = state.tool.isEyedropperActive,
                 onToggleEyedropper = actions.tool.onToggleEyedropper,
                 onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("color_hex", active) },
-                onClose = { updateWindows { it.copy(colorPalette = false) } }
+                onClose = { updateWindows { it.copy(canvas = CanvasPanel.Closed) } }
             )
         }
 
-        // 5c. Anchored Right Popover: Layers
         AnimatedVisibility(
             visible = showLayers,
-            enter = fadeIn() + slideInHorizontally(initialOffsetX = { it / 3 }),
-            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it / 3 }),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .safeDrawingPadding()
-                .padding(top = MiltonUiTokens.DockHeight + MiltonUiTokens.SpaceSm, end = MiltonUiTokens.SpaceSm)
-                .zIndex(12f)
+            enter = fadeIn() + slideInHorizontally { -side * it / 12 },
+            exit = fadeOut() + slideOutHorizontally { -side * it / 12 },
+            modifier = canvasPanel
         ) {
             LayersPopover(
                 layers = state.layers.layers,
                 activeLayerId = state.layers.activeLayerId,
-                isTransformMode = (state.tool.brushType == BrushType.LASSO || state.tool.brushType == BrushType.LIQUIFY),
+                isTransformMode = selectionTool,
                 selectedTransformLayerIds = state.selectedTransformLayerIds,
                 onToggleTransformLayer = actions.layers.onToggleTransformLayer,
                 onSelectLayer = actions.layers.onSelectLayer,
@@ -448,7 +422,7 @@ fun MiltonTabletUi(
                 backgroundColorRgb = state.document.canvasBackgroundColor,
                 onChangeBackgroundColor = actions.document.onCanvasBackgroundColorChange,
                 onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("layer_rename", active) },
-                onClose = { updateWindows { it.copy(layers = false) } },
+                onClose = { updateWindows { it.copy(canvas = CanvasPanel.Closed) } },
                 containerHeight = containerH
             )
         }
@@ -500,17 +474,8 @@ fun MiltonTabletUi(
                 .safeDrawingPadding()
                 .zIndex(20f)
         ) {
-            val zenShape = RoundedCornerShape(
-                topStart = 0.dp,
-                topEnd = 0.dp,
-                bottomStart = MiltonUiTokens.RadiusDock,
-                bottomEnd = 0.dp
-            )
-            MiltonDockedSurface(
-                corner = DockedCorner.TOP_RIGHT,
-                shape = zenShape,
-                color = MiltonUiTokens.SurfaceZenExit,
-                modifier = Modifier.clickable { actions.viewport.onToggleZenMode(false) }
+            FloatingSurface(
+                modifier = Modifier.padding(edge).clickable { actions.viewport.onToggleZenMode(false) }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
