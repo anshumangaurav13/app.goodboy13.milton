@@ -274,6 +274,7 @@ class MainActivity : ComponentActivity() {
                         onFlowBezierConfigChange = { viewModel.setFlowBezierConfig(it, canvasView) },
                         onFlowVelocityBezierConfigChange = { viewModel.setFlowVelocityBezierConfig(it, canvasView) },
                         onTiltBezierConfigChange = { viewModel.setTiltBezierConfig(it, canvasView) },
+                        onBrushTipChange = { viewModel.setBrushTip(it, canvasView) },
                         onGrainTypeChange = { viewModel.setGrainType(it, canvasView) },
                         onGrainScaleChange = { viewModel.setGrainScale(it, canvasView) },
                         onGrainDepthChange = { viewModel.setGrainDepth(it, canvasView) },

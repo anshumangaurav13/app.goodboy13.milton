@@ -56,6 +56,18 @@ Never worry about canvas boundaries or fixed resolutions again. Just pick up you
 
 ---
 
+## Brush Studio
+
+Tap the selected brush again to open Brush Studio. Start with **Hard Pencil** for construction lines, **Sketch Pencil** for contours and hatching, or **Soft Graphite** for broad shading. Tilt the stylus across the stroke to widen the mark.
+
+Choose a preset, then tap a **Tip** thumbnail below the stroke preview to change its shape. **Save** keeps the tip with your custom preset. After an upgrade, tap a factory preset to load its new pressure curves and settings. Older custom presets keep the round tip.
+
+[Compare all ten brush strokes and eight tips](docs/brush-strokes.png)
+
+The comparison uses simulated pressure and tilt with the native stroke engine and OpenGL ES dab shader. The right column shows each tip at a fixed size and hardness. The samples omit the final wet paint compositing pass.
+
+---
+
 ## Requirements
 
 - **OS**: Android 8.0 (API 26) or newer (optimized for tablets)

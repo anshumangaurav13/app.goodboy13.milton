@@ -7,12 +7,12 @@ import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.model.BezierControlPoints
-import app.goodboy13.milton.core.model.PressureCurveDefaults
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.storage.CanvasExportEngine
 import app.goodboy13.milton.core.storage.DocumentMetadata
@@ -50,12 +50,8 @@ class CanvasViewModel : ViewModel() {
         CanvasUiState(
             tool = ToolUiState(
                 brushType = BrushType.PENCIL,
-                brushSize = 35f,
-                brushOpacity = 0.75f,
                 brushStabilizer = BrushDefaults.getDefaultStabilizer(BrushType.PENCIL),
                 brushColorRgb = 0xFF333333.toInt(),
-                sizeBezierConfig = PressureCurveDefaults.STANDARD.copy(minPercent = 0.05f),
-                opacityBezierConfig = PressureCurveDefaults.SOFT.copy(minPercent = 0.20f),
                 recentColors = listOf(
                     0xFF333333.toInt(), // Graphite Default
                     0xFF111111.toInt(), // Ink Black
@@ -242,6 +238,7 @@ class CanvasViewModel : ViewModel() {
                     flowBezierConfig = canvasView.flowBezierConfig,
                     flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
+                    tip = canvasView.brushEngine.properties.tip,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
@@ -279,6 +276,7 @@ class CanvasViewModel : ViewModel() {
                     flowBezierConfig = canvasView.flowBezierConfig,
                     flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
+                    tip = canvasView.brushEngine.properties.tip,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
@@ -399,6 +397,7 @@ class CanvasViewModel : ViewModel() {
                     flowBezierConfig = canvasView.flowBezierConfig,
                     flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
+                    tip = canvasView.brushEngine.properties.tip,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
@@ -714,6 +713,13 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(tiltBezierConfig = config)) }
     }
 
+    fun setBrushTip(tip: BrushTip, canvasView: MiltonCanvasView) {
+        if (canvasView.brushType != BrushType.PENCIL) return
+        canvasView.brushEngine.properties.pencilTip = tip
+        appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(it, tip) }
+        _uiState.update { it.copy(tool = it.tool.copy(tip = tip)) }
+    }
+
     fun setGrainType(type: Int, canvasView: MiltonCanvasView) {
         canvasView.grainType = type
         appContext?.let { ctx ->
@@ -833,6 +839,7 @@ class CanvasViewModel : ViewModel() {
                     brushHardness = preset.hardness,
                     particleNoise = preset.particleNoise,
                     grainDepth = preset.grainDepth,
+                    tip = preset.tip,
                     grainType = preset.grainType,
                     grainScale = preset.grainScale,
                     grainRotation = preset.grainRotation,
@@ -862,6 +869,7 @@ class CanvasViewModel : ViewModel() {
         val cleanName = name.trim().ifEmpty { "Custom Preset" }
         val newPreset = app.goodboy13.milton.core.constants.GraphitePreset(
             name = cleanName,
+            tip = canvasView.brushEngine.properties.tip,
             size = canvasView.brushSize,
             opacity = canvasView.brushOpacity,
             hardness = canvasView.brushHardness,

@@ -24,12 +24,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.ui.state.BrushStampPreviewState
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
@@ -45,6 +49,7 @@ import kotlin.math.roundToInt
 @Composable
 fun BrushStampPreviewOverlay(
     preview: BrushStampPreviewState,
+    tip: BrushTip,
     zoomLevel: Float,
     modifier: Modifier = Modifier
 ) {
@@ -68,7 +73,7 @@ fun BrushStampPreviewOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Live Stamp Circle
+                val stamp = rememberTipImage(tip, preview.hardness)
                 Box(
                     modifier = Modifier.size(clampedDiameterDp + 16.dp),
                     contentAlignment = Alignment.Center
@@ -109,18 +114,12 @@ fun BrushStampPreviewOverlay(
                                 )
                             }
                             else -> {
-                                // Live pigment stamp with hardness falloff & dual-tone rim
-                                val solidStop = (hardness * 0.90f).coerceIn(0.05f, 0.94f)
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        0.0f to baseColor.copy(alpha = alpha),
-                                        solidStop to baseColor.copy(alpha = alpha * 0.88f),
-                                        1.0f to baseColor.copy(alpha = 0f),
-                                        center = center,
-                                        radius = radius
-                                    ),
-                                    radius = radius,
-                                    center = center
+                                val diameter = (radius * 2f).roundToInt()
+                                drawImage(
+                                    image = stamp,
+                                    dstOffset = IntOffset((center.x - radius).roundToInt(), (center.y - radius).roundToInt()),
+                                    dstSize = IntSize(diameter, diameter),
+                                    colorFilter = ColorFilter.tint(baseColor.copy(alpha = alpha))
                                 )
                                 drawCircle(
                                     color = MiltonUiTokens.OverlayDarkCasing,

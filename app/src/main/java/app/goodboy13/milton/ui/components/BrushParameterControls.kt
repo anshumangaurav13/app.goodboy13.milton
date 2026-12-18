@@ -82,7 +82,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
+import app.goodboy13.milton.core.brush.TipMasks
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.GraphitePreset
 import app.goodboy13.milton.core.model.BezierControlPoints
@@ -594,6 +596,7 @@ private fun renderStrokePreviewIntoScratch(
     hardnessVelocityBezierConfig: BezierControlPoints,
     flowBezierConfig: BezierControlPoints,
     flowVelocityBezierConfig: BezierControlPoints,
+    tip: BrushTip,
     grainType: Int,
     grainScale: Float,
     grainDepth: Float,
@@ -664,9 +667,10 @@ private fun renderStrokePreviewIntoScratch(
     val cp2X = width * 0.66f
     val cp2Y = height * 0.92f
 
-    val dabs = 48
-    for (i in 0..dabs) {
-        val t = i / dabs.toFloat()
+    val spacing = tip.spacing(BrushDefaults.getDefaultSpacing(brushType))
+    var t = 0f
+    var i = 0
+    while (t <= 1f) {
         val omt = 1f - t
         val cx = omt * omt * omt * startX + 3f * omt * omt * t * cp1X + 3f * omt * t * t * cp2X + t * t * t * endX
         val cy = omt * omt * omt * startY + 3f * omt * omt * t * cp1Y + 3f * omt * t * t * cp2Y + t * t * t * endY
@@ -680,14 +684,15 @@ private fun renderStrokePreviewIntoScratch(
         val normOpacityY = opacityBezierConfig.solveNormalizedY(rawP)
         val baseAlphaVal = (minAlpha + (maxAlpha - minAlpha) * normOpacityY) * opacityVelocityBezierConfig.solveY(rawV)
         val flowFactor = if (brushType == BrushType.PENCIL) {
-            (brushFlow * flowBezierConfig.solveY(rawP) * flowVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 1f)
+            (brushFlow * flowBezierConfig.solveY(rawP) * flowVelocityBezierConfig.solveY(rawV)).coerceIn(0f, 1f)
         } else 1f
-        val dabAlpha = (baseAlphaVal * flowFactor).coerceIn(0.03f, 1.0f)
+        val dabAlpha = (baseAlphaVal * flowFactor).coerceIn(0f, 1.0f)
 
-        val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(brushTilt.coerceIn(0f, 1f)) else 0f
-        val tiltFactor = if (brushType == BrushType.PENCIL) 1.0f + tiltResponse * (brushTilt * 1.4f) else 1.0f
-        val radius = ((2.2f + (brushSize / 1000f).coerceIn(0f, 1f) * 14f) * (0.28f + 0.72f * mappedSizeP) * tiltFactor)
-            .coerceIn(1.5f, height * 0.44f)
+        val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(rawP * 0.28f) else 0f
+        val tiltFactor = 1f + tiltResponse * brushTilt * 3.5f
+        val radius = (sqrt(brushSize) * 1.65f * mappedSizeP * tiltFactor).coerceIn(1f, height * 0.42f)
+        t += (radius * 2f * spacing).coerceAtLeast(0.8f) / (endX - startX)
+        i++
         val effHardness = (brushHardness * hardnessBezierConfig.solveY(rawP) * hardnessVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 0.99f)
 
         val x0 = floor(cx - radius - 1f).toInt().coerceIn(0, width - 1)
@@ -714,25 +719,29 @@ private fun renderStrokePreviewIntoScratch(
                 }
                 val wetBleed = (tooth - 0.5f) * 0.22f * wetness * (0.40f + 0.60f * grainDepth)
                 val wSmooth = previewSmoothstep(0.35f, 0.95f, dist)
-                val effDist = dist + (previewClamp01(dist + wetBleed) - dist) * wSmooth
                 val wetHardness = effHardness + (effHardness.coerceAtMost(0.68f) - effHardness) * (wetness * 0.55f)
-                val leadEdge = previewSmoothstep(1.0f, wetHardness, effDist)
-                var coverage = leadEdge * dabAlpha * 0.42f
+                val leadEdge = TipMasks.coverage(tip, dx / radius, dy / radius, wetHardness, wetBleed * wSmooth)
+                var coverage = leadEdge * dabAlpha
 
                 if (brushType == BrushType.PENCIL) {
                     val effectiveTooth = tooth * (1f - wetness) + (1f - tooth * 0.85f) * wetness
-                    val toothMask = previewClamp01(1.0f - grainDepth * (1.0f - effectiveTooth) * (1.15f - rawP * 0.55f))
+                    val toothMod = effectiveTooth * 2f - 1f
+                    val contrast = (0.65f - 0.45f * rawP) * (1f - wetness) + (0.32f - 0.18f * rawP) * wetness
+                    val toothMask = previewClamp01(1f + grainDepth * (0.16f * wetness - 0.30f + toothMod * contrast))
                     val pRand = previewHash12(px + i * 7.13f, py - i * 3.71f)
                     val effNoise = particleNoise * (1f - wetness * 0.80f)
-                    val noiseMask = 1.0f - effNoise * 0.72f * (if (pRand < 0.5f) 1.0f else pRand * 0.35f)
-                    coverage *= toothMask * noiseMask
+                    val pore = previewHash12(px.toFloat(), py.toFloat())
+                    val skip = (1f - previewSmoothstep(0.15f, 0.6f, pore + toothMod * 0.35f)) *
+                        grainDepth * effNoise * (1f - 0.75f * rawP)
+                    coverage *= toothMask * (1f + effNoise * (0.48f * pRand - 0.24f)) * (1f - skip)
                 }
 
                 if (coverage > 0.002f) {
                     val prevA = alphaAccum[idx]
-                    val targetCap = dabAlpha
-                    if (prevA < targetCap) {
-                        alphaAccum[idx] = (prevA + coverage * (1f - prevA)).coerceAtMost(targetCap)
+                    alphaAccum[idx] = if (wetness > 0.005f || multiply > 0.005f) {
+                        maxOf(prevA, coverage)
+                    } else {
+                        prevA + coverage * (1f - prevA)
                     }
                 }
             }
@@ -839,6 +848,7 @@ fun StrokePreviewBox(
     hardnessVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     flowBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     flowVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
+    tip: BrushTip = BrushTip.ROUND,
     grainType: Int = BrushDefaults.GRAIN_MEDIUM,
     grainScale: Float = 1.0f,
     grainDepth: Float = 0.60f,
@@ -885,6 +895,7 @@ fun StrokePreviewBox(
         hardnessVelocityBezierConfig,
         flowBezierConfig,
         flowVelocityBezierConfig,
+        tip,
         grainType,
         grainScale,
         grainDepth,
@@ -912,6 +923,7 @@ fun StrokePreviewBox(
                 hardnessVelocityBezierConfig = hardnessVelocityBezierConfig,
                 flowBezierConfig = flowBezierConfig,
                 flowVelocityBezierConfig = flowVelocityBezierConfig,
+                tip = tip,
                 grainType = grainType,
                 grainScale = grainScale,
                 grainDepth = grainDepth,
@@ -1056,6 +1068,8 @@ fun BrushStudioPopover(
     onFlowVelocityBezierConfigChange: (BezierControlPoints) -> Unit = {},
     tiltBezierConfig: BezierControlPoints = BezierControlPoints(),
     onTiltBezierConfigChange: (BezierControlPoints) -> Unit = {},
+    tip: BrushTip = BrushTip.ROUND,
+    onBrushTipChange: (BrushTip) -> Unit = {},
     grainType: Int = BrushDefaults.GRAIN_MEDIUM,
     onGrainTypeChange: (Int) -> Unit = {},
     grainScale: Float = 1.0f,
@@ -1374,6 +1388,7 @@ fun BrushStudioPopover(
                     hardnessVelocityBezierConfig = hardnessVelocityBezierConfig,
                     flowBezierConfig = flowBezierConfig,
                     flowVelocityBezierConfig = flowVelocityBezierConfig,
+                    tip = tip,
                     grainType = grainType,
                     grainScale = grainScale,
                     grainDepth = grainDepth,
@@ -1382,6 +1397,8 @@ fun BrushStudioPopover(
                     wetness = brushWetness,
                     multiply = brushMultiply
                 )
+
+                if (brushType == BrushType.PENCIL) BrushTipPicker(tip, onBrushTipChange)
 
                 // 3. Parameters with Exclusive Inline Accordion Curves
                 StudioSectionHeader("Stroke & Dynamics")

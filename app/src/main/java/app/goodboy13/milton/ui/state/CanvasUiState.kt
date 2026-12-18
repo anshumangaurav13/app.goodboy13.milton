@@ -1,5 +1,6 @@
 package app.goodboy13.milton.ui.state
 
+import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
@@ -43,6 +44,7 @@ data class ToolUiState(
     val flowBezierConfig: BezierControlPoints = BrushDefaults.getDefaultFlowBezier(BrushType.PENCIL),
     val flowVelocityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultFlowVelocityBezier(BrushType.PENCIL),
     val tiltBezierConfig: BezierControlPoints = BrushDefaults.getDefaultTiltBezier(BrushType.PENCIL),
+    val tip: BrushTip = BrushTip.GRAPHITE,
     val grainType: Int = BrushDefaults.getDefaultGrainType(BrushType.PENCIL),
     val grainScale: Float = BrushDefaults.getDefaultGrainScale(BrushType.PENCIL),
     val grainDepth: Float = BrushDefaults.getDefaultGrainDepth(BrushType.PENCIL),

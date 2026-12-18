@@ -1,5 +1,6 @@
 package app.goodboy13.milton.ui.state
 
+import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.model.BezierControlPoints
 
@@ -24,6 +25,7 @@ data class ToolActions(
     val onFlowBezierConfigChange: (BezierControlPoints) -> Unit = {},
     val onFlowVelocityBezierConfigChange: (BezierControlPoints) -> Unit = {},
     val onTiltBezierConfigChange: (BezierControlPoints) -> Unit = {},
+    val onBrushTipChange: (BrushTip) -> Unit = {},
     val onGrainTypeChange: (Int) -> Unit = {},
     val onGrainScaleChange: (Float) -> Unit = {},
     val onGrainDepthChange: (Float) -> Unit = {},
