@@ -208,7 +208,6 @@ class MiltonCanvasView @JvmOverloads constructor(
         get() = brushEngine.properties.size
         set(value) {
             brushEngine.properties.size = value
-            brushEngine.properties.minRadius = (value * 0.10f).coerceIn(1.2f, 20f)
         }
 
     var brushOpacity: Float
@@ -382,7 +381,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                 stabilizer = brushEngine.properties.stabilizer,
                 zoom = renderer.viewport.zoom,
                 colorRgb = brushEngine.properties.colorRgb,
-                brushMode = brushEngine.properties.brushMode,
+                brushMode = brushEngine.properties.dabMode,
                 pressure = pressure
             )
         } else {

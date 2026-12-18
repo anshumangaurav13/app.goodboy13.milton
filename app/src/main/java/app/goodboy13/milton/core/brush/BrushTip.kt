@@ -1,0 +1,145 @@
+package app.goodboy13.milton.core.brush
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/** Stored by name in preferences. Only in-memory dabs use the texture layer index. */
+enum class BrushTip(val label: String) {
+    ROUND("Round"),
+    GRAPHITE("Graphite"),
+    FLAT_LEAD("Flat lead"),
+    CHARCOAL("Charcoal"),
+    POINTED("Pointed"),
+    CHISEL("Chisel"),
+    FILBERT("Filbert"),
+    BRISTLE("Bristle");
+
+    // Narrow tips need more overlap when travelling across the short axis.
+    fun spacing(requested: Float): Float = when (this) {
+        CHISEL -> requested.coerceAtMost(0.055f)
+        BRISTLE -> requested.coerceAtMost(0.08f)
+        else -> requested
+    }
+
+    fun pack(engineMode: Int): Int {
+        require(engineMode in 0..255)
+        return (ordinal shl 8) or engineMode
+    }
+
+    companion object {
+        fun fromName(name: String?) = entries.firstOrNull { it.name == name } ?: ROUND
+        fun fromMode(mode: Int) = entries.getOrNull(mode ushr 8) ?: ROUND
+    }
+}
+
+/**
+ * Shared relief maps for GLES and the Studio previews. Red stores distance from
+ * the core (1 at the edge), green stores pigment load. Keeping them separate
+ * lets hardness soften the silhouette without filling in the bristle gaps.
+ */
+object TipMasks {
+    const val SIZE = 128
+    const val DISTANCE_RANGE = 1.5f
+    private const val STRIDE = SIZE * SIZE * 2
+    val layers: ByteArray by lazy {
+        ByteArray(STRIDE * BrushTip.entries.size).also { bytes ->
+            for (tip in BrushTip.entries) {
+                for (row in 0 until SIZE) for (col in 0 until SIZE) {
+                    val x = (col + 0.5f) * 2f / SIZE - 1f
+                    val y = (row + 0.5f) * 2f / SIZE - 1f
+                    val offset = tip.ordinal * STRIDE + (row * SIZE + col) * 2
+                    writeSample(bytes, offset, tip, x, y)
+                }
+            }
+        }
+    }
+
+    private fun length(x: Float, y: Float) = sqrt(x * x + y * y)
+
+    private fun wornBlock(x: Float, y: Float, bevel: Float): Float {
+        val a = abs(x)
+        val b = abs(y)
+        return max(max(a, b), (a + b) / (2f - bevel))
+    }
+
+    // Seeded value noise keeps worn edges irregular but identical on every replay.
+    private fun speck(x: Int, y: Int): Float {
+        var h = x * 374761393 + y * 668265263
+        h = (h xor (h ushr 13)) * 1274126177
+        return ((h xor (h ushr 16)) and 65535) / 32767.5f - 1f
+    }
+
+    private fun noise(x: Float, y: Float): Float {
+        val fx = kotlin.math.floor(x).toInt()
+        val fy = kotlin.math.floor(y).toInt()
+        val tx = x - fx
+        val ty = y - fy
+        val a = speck(fx, fy) * (1f - tx) + speck(fx + 1, fy) * tx
+        val b = speck(fx, fy + 1) * (1f - tx) + speck(fx + 1, fy + 1) * tx
+        return a * (1f - ty) + b * ty
+    }
+
+    private fun writeSample(out: ByteArray, index: Int, tip: BrushTip, x: Float, y: Float) {
+        // An angled edge makes cross strokes broader than strokes along the nib.
+        val u = 0.8660254f * x - 0.5f * y
+        val v = 0.5f * x + 0.8660254f * y
+        var load = 1f
+        val distance = when (tip) {
+            BrushTip.ROUND -> length(x, y)
+            BrushTip.GRAPHITE -> {
+                val facet = wornBlock((u + 0.11f * v) / 0.86f, v / 0.74f, 0.56f)
+                val chips = noise(13f * u, 14f * v) + 0.5f * noise(44f * x, 44f * y)
+                load = 0.93f + 0.07f * chips
+                facet + 0.045f * chips
+            }
+            BrushTip.FLAT_LEAD -> {
+                val ridges = noise(33f * u, 3f * v) + 0.35f * noise(55f * u, 31f * v)
+                load = 0.82f + 0.18f * ridges
+                wornBlock(u / 0.92f, (v + 0.08f * u) / 0.44f, 0.36f) + 0.045f * ridges
+            }
+            BrushTip.CHARCOAL -> {
+                val chips = noise(8f * u, 9f * v)
+                val pits = noise(32f * x, 37f * y) + 0.5f * noise(51f * u, 57f * v)
+                load = 0.74f + 0.21f * chips + 0.24f * pits
+                wornBlock(u / 0.81f, v / 0.59f, 0.23f) + 0.12f * chips + 0.07f * pits
+            }
+            BrushTip.POINTED -> length(u / 0.97f, v / (0.56f - 0.26f * u))
+            BrushTip.CHISEL -> {
+                val a = abs(u) / 0.92f
+                val b = abs(v) / 0.36f
+                val a4 = a * a * a * a
+                val b4 = b * b * b * b
+                sqrt(sqrt(length(a4, b4)))
+            }
+            BrushTip.FILBERT -> {
+                val end = (abs(u) - 0.32f).coerceAtLeast(0f)
+                length(end / 0.63f, v / 0.69f) + 0.06f * noise(10f * x, 11f * y)
+            }
+            BrushTip.BRISTLE -> {
+                val strand = y + 0.035f * x * x
+                val tufts = noise(1.5f * x, 19f * strand)
+                val hairs = noise(0.4f * x, 56f * strand)
+                load = 0.83f + 0.30f * tufts + 0.23f * hairs
+                wornBlock(x / 0.45f, y / 0.89f, 0.26f) + 0.13f * tufts + 0.11f * hairs
+            }
+        }
+        val bounded = max(distance, length(x, y) / 0.98f)
+        out[index] = (bounded * 255f / DISTANCE_RANGE).roundToInt().coerceIn(0, 255).toByte()
+        out[index + 1] = (load * 255f).roundToInt().coerceIn(0, 255).toByte()
+    }
+
+    /** CPU sampling for the small Studio thumbnails and simulated pressure stroke. */
+    fun coverage(tip: BrushTip, x: Float, y: Float, hardness: Float, bleed: Float = 0f): Float {
+        if (abs(x) >= 1f || abs(y) >= 1f) return 0f
+        val col = ((x + 1f) * (SIZE / 2)).toInt().coerceAtMost(SIZE - 1)
+        val row = ((y + 1f) * (SIZE / 2)).toInt().coerceAtMost(SIZE - 1)
+        val index = tip.ordinal * STRIDE + (row * SIZE + col) * 2
+        val data = layers
+        val d = (data[index].toInt() and 255) * (DISTANCE_RANGE / 255f)
+        val pigment = (data[index + 1].toInt() and 255) / 255f
+        val t = ((1f - d - bleed) / (1f - hardness.coerceIn(0f, 0.99f))).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t) * pigment
+    }
+}

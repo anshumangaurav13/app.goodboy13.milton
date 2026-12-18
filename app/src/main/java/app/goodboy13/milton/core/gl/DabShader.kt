@@ -2,11 +2,13 @@ package app.goodboy13.milton.core.gl
 
 import android.opengl.GLES30
 import android.util.Log
+import app.goodboy13.milton.core.brush.BrushTip
+import app.goodboy13.milton.core.brush.TipMasks
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * High-performance GPU shader for stamping circular anti-aliased brush dabs.
+ * High-performance GPU shader for stamping anti-aliased brush tips.
  * Supports programmable GL_EXT_shader_framebuffer_fetch with intra-stroke
  * accumulation to fuse overlapping dabs into a continuous stroke ribbon.
  * Gracefully falls back to standard blending if framebuffer fetch is unavailable.
@@ -21,6 +23,8 @@ class DabShader {
         val uColorLoc: Int,
         val uHardnessLoc: Int,
         val uBrushModeLoc: Int,
+        val uTipLoc: Int,
+        val uMasksLoc: Int,
         val uPressureLoc: Int,
         val uWorldOffsetLoc: Int,
         val uIsEraserLoc: Int,
@@ -45,6 +49,8 @@ class DabShader {
                 uRadiusLoc = GLES30.glGetUniformLocation(programId, "uRadius"),
                 uColorLoc = GLES30.glGetUniformLocation(programId, "uColor"),
                 uHardnessLoc = GLES30.glGetUniformLocation(programId, "uHardness"),
+                uTipLoc = GLES30.glGetUniformLocation(programId, "uTip"),
+                uMasksLoc = GLES30.glGetUniformLocation(programId, "uMasks"),
                 uBrushModeLoc = GLES30.glGetUniformLocation(programId, "uBrushMode"),
                 uPressureLoc = GLES30.glGetUniformLocation(programId, "uPressure"),
                 uWorldOffsetLoc = GLES30.glGetUniformLocation(programId, "uWorldOffset"),
@@ -70,6 +76,7 @@ class DabShader {
     private var standardHandles: ProgramHandles? = null
     private var mrtHandles: ProgramHandles? = null
     private var activeHandles: ProgramHandles? = null
+    private var maskTexture = 0
     private var vaoId: Int = 0
     private var vboId: Int = 0
 
@@ -157,6 +164,8 @@ class DabShader {
 
             uniform vec4 uColor;
             uniform float uHardness;
+            uniform highp sampler2DArray uMasks;
+            uniform int uTip;
             uniform int uBrushMode; // 0 = Pen, 1 = Pencil, 2 = Paintbrush
             uniform float uPressure;
             uniform int uIsEraser;
@@ -176,32 +185,38 @@ class DabShader {
 
         val commonDabAlphaEval = """
                 vec2 pixelCoord = floor(vWorldPos + vec2(0.01));
-                float dist = length(vLocalCoord);
+                vec2 local = vLocalCoord;
                 if (uBrushMode == 1) {
-                    vec2 pixelCenter = pixelCoord + vec2(0.5);
-                    dist = length(pixelCenter - vDabCenter) / vRadius;
+                    local = (pixelCoord + vec2(0.5) - vDabCenter) / vRadius;
                 }
-                if (dist > 1.0) {
-                    discard;
+                float dist = length(local);
+                float pigment = 1.0;
+                if (uTip != 0) {
+                    vec2 mask = texture(uMasks, vec3(local * 0.5 + 0.5, float(uTip))).rg;
+                    // Below a few pixels, a thin chisel can fall between pixel centers.
+                    float detail = smoothstep(1.0, 3.0, vRadius);
+                    dist = mix(dist, max(dist, mask.r * ${TipMasks.DISTANCE_RANGE}), detail);
+                    pigment = mix(1.0, mask.g, detail);
                 }
+                float aa = 0.5 / vRadius;
+                if (dist > 1.0 + aa) discard;
 
                 float dabAlpha = 0.0;
                 if (uBrushMode == 1) {
-
-
 $GRAPHITE_PHYSICS_GLSL
                 } else if (uBrushMode == 2) {
                     // Paintbrush: realistic multi-filament bristle dynamics & wet-edge capillary ridge
-                    float edge = smoothstep(1.0, uHardness, dist);
+                    float edge = 1.0 - smoothstep(min(uHardness, 1.0 - aa), 1.0 + aa, dist);
                     float bristleAngle = atan(vLocalCoord.y, vLocalCoord.x);
                     float bristleNoise = sin(bristleAngle * 16.0 + dist * 10.0) * 0.12 + cos(bristleAngle * 32.0 - dist * 18.0) * 0.08;
                     float wetEdge = 1.0 + 0.30 * smoothstep(0.65, 0.95, dist);
                     dabAlpha = clamp(edge * (1.0 + bristleNoise) * wetEdge * uColor.a, 0.0, 1.0);
                 } else {
                     // Pen / Eraser: firm anti-aliased edge
-                    dabAlpha = smoothstep(1.0, uHardness, dist) * uColor.a;
+                    dabAlpha = (1.0 - smoothstep(min(uHardness, 1.0 - aa), 1.0 + aa, dist)) * uColor.a;
                 }
 
+                dabAlpha *= pigment;
                 if (dabAlpha <= 0.001) {
                     discard;
                 }
@@ -369,6 +384,23 @@ $commonDabAlphaEval
         }
         standardHandles = ProgramHandles.fromProgram(programId)
 
+        val textures = IntArray(1)
+        GLES30.glGenTextures(1, textures, 0)
+        maskTexture = textures[0]
+        val target = GLES30.GL_TEXTURE_2D_ARRAY
+        GLES30.glBindTexture(target, maskTexture)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(target, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        val masks = TipMasks.layers
+        val pixels = ByteBuffer.allocateDirect(masks.size).apply { put(masks); rewind() }
+        GLES30.glTexImage3D(
+            target, 0, GLES30.GL_RG8, TipMasks.SIZE, TipMasks.SIZE, BrushTip.entries.size,
+            0, GLES30.GL_RG, GLES30.GL_UNSIGNED_BYTE, pixels
+        )
+        GLES30.glBindTexture(target, 0)
+
         // Setup static Unit Quad in VBO + VAO
         val vaos = IntArray(1)
         GLES30.glGenVertexArrays(1, vaos, 0)
@@ -417,6 +449,9 @@ $commonDabAlphaEval
         if (handles == null || handles.programId == 0) return
 
         GLES30.glUseProgram(handles.programId)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, maskTexture)
+        GLES30.glUniform1i(handles.uMasksLoc, 0)
         GLES30.glUniformMatrix4fv(handles.uProjectionLoc, 1, false, projectionMatrix, 0)
         if (handles.uGrainTypeLoc != -1) GLES30.glUniform1i(handles.uGrainTypeLoc, grainType)
         if (handles.uGrainScaleLoc != -1) GLES30.glUniform1f(handles.uGrainScaleLoc, grainScale)
@@ -476,7 +511,8 @@ $commonDabAlphaEval
 
         if (!hasCachedUniforms || brushMode != cachedBrushMode) {
             cachedBrushMode = brushMode
-            GLES30.glUniform1i(handles.uBrushModeLoc, brushMode)
+            GLES30.glUniform1i(handles.uBrushModeLoc, brushMode and 0xff)
+            GLES30.glUniform1i(handles.uTipLoc, BrushTip.fromMode(brushMode).ordinal)
         }
 
         val clampedPressure = pressure.coerceIn(0.01f, 1.0f)
@@ -509,6 +545,7 @@ $commonDabAlphaEval
     }
 
     fun endBatch() {
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
         GLES30.glBindVertexArray(0)
         activeHandles = null
         hasCachedUniforms = false
@@ -548,6 +585,10 @@ $commonDabAlphaEval
     }
 
     fun releaseGl() {
+        if (maskTexture != 0) {
+            GLES30.glDeleteTextures(1, intArrayOf(maskTexture), 0)
+            maskTexture = 0
+        }
         if (vaoId != 0) {
             GLES30.glDeleteVertexArrays(1, intArrayOf(vaoId), 0)
             vaoId = 0
@@ -713,7 +754,7 @@ $commonDabAlphaEval
                     float wetBleed = (rawTooth - 0.5) * 0.20 * uWetness * (0.40 + 0.60 * uGrainDepth);
                     float effectiveDist = mix(dist, clamp(dist + wetBleed, 0.0, 1.4), smoothstep(0.55, 1.0, dist));
                     float wetHardness = mix(uHardness, min(uHardness, 0.70), uWetness * 0.50);
-                    float leadEdge = smoothstep(1.0, wetHardness, effectiveDist);
+                    float leadEdge = 1.0 - smoothstep(min(wetHardness, 1.0 - aa), 1.0 + aa, effectiveDist);
 
                     // 3. Dry graphite catches paper peaks; wet ink pools into paper valleys
                     float pressureNorm = clamp(uPressure, 0.0, 1.0);
@@ -727,7 +768,12 @@ $commonDabAlphaEval
 
                     // 4. Dry particle stipple dissolves smoothly into liquid wash as wetness rises
                     float effectiveNoise = uParticleNoise * (1.0 - uWetness * 0.80);
-                    float microGrain = mix(1.0, 0.76 + 0.48 * pRand, effectiveNoise);
+                    // Paper pores stay fixed between overlapping dabs. Light strokes skip
+                    // more valleys, while a firm stroke presses pigment into them.
+                    float pore = particleHash(pixelCoord, vec2(0.0));
+                    float skip = (1.0 - smoothstep(0.15, 0.6, pore + toothMod * 0.35))
+                               * uGrainDepth * effectiveNoise * (1.0 - 0.75 * pressureNorm);
+                    float microGrain = mix(1.0, 0.76 + 0.48 * pRand, effectiveNoise) * (1.0 - skip);
 
                     // 5. Continuous deposition (driven per-dab by Flow pressure & velocity curves)
                     float density = uFlow;

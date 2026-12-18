@@ -3,6 +3,7 @@ package app.goodboy13.milton
 import app.goodboy13.milton.core.brush.BrushDab
 import app.goodboy13.milton.core.brush.BrushEngine
 import app.goodboy13.milton.core.brush.BrushProperties
+import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,14 +67,14 @@ class BrushEngineTest {
 
         props.applyPreset(app.goodboy13.milton.core.brush.BrushType.PENCIL)
         assertEquals("Brush", props.brushType.displayName)
-        assertEquals(0.48f, props.hardness, 0.001f)
+        assertEquals(0.64f, props.hardness, 0.001f)
         assertEquals(0.12f, props.spacing, 0.001f)
         assertTrue(!props.isEraser)
         assertTrue(props.brushMode == 1)
-        assertEquals(18.0f, props.size, 0.001f)
-        assertEquals(0.42f, props.opacity, 0.001f)
-        assertEquals(0.35f, props.sizeBezierConfig.minPercent, 0.001f)
-        assertEquals(0.18f, props.opacityBezierConfig.minPercent, 0.001f)
+        assertEquals(14.0f, props.size, 0.001f)
+        assertEquals(0.48f, props.opacity, 0.001f)
+        assertEquals(0.24f, props.sizeBezierConfig.minPercent, 0.001f)
+        assertEquals(0.10f, props.opacityBezierConfig.minPercent, 0.001f)
 
         props.applyPreset(app.goodboy13.milton.core.brush.BrushType.PAINTBRUSH)
         assertTrue(props.hardness == 0.70f)
@@ -237,9 +238,8 @@ class BrushEngineTest {
     @Test
     fun testUnifiedGraphitePresets() {
         val presets = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS
-        assertEquals(8, presets.size)
         assertEquals(
-            listOf("Sketch Pencil", "Fine Ink", "Brush Pen", "Charcoal", "Marker", "Soft Airbrush", "Watercolor", "Painterly Oil"),
+            listOf("Sketch Pencil", "Hard Pencil", "Soft Graphite", "Fine Ink", "Brush Pen", "Charcoal", "Marker", "Soft Airbrush", "Watercolor", "Painterly Oil"),
             presets.map { it.name }
         )
 
@@ -249,12 +249,12 @@ class BrushEngineTest {
         val sketchPencil = presets.first { it.name == "Sketch Pencil" }
         props.applyGraphitePreset(sketchPencil)
         assertEquals("Sketch Pencil", props.activePreset)
-        assertEquals(18.0f, props.size, 0.001f)
-        assertEquals(0.48f, props.hardness, 0.001f)
-        assertEquals(0.30f, props.particleNoise, 0.001f)
-        assertEquals(0.62f, props.grainDepth, 0.001f)
-        assertEquals(0.22f, props.minDensity, 0.001f)
-        assertEquals(0.72f, props.maxDensity, 0.001f)
+        assertEquals(14.0f, props.size, 0.001f)
+        assertEquals(0.64f, props.hardness, 0.001f)
+        assertEquals(0.38f, props.particleNoise, 0.001f)
+        assertEquals(0.70f, props.grainDepth, 0.001f)
+        assertEquals(0.24f, props.minDensity, 0.001f)
+        assertEquals(0.80f, props.maxDensity, 0.001f)
         assertEquals(0.70f, props.tilt, 0.001f)
         assertEquals(0.0f, props.stabilizer, 0.001f)
 
@@ -318,6 +318,7 @@ class BrushEngineTest {
     fun testCustomPresetSerialization() {
         val custom = app.goodboy13.milton.core.constants.GraphitePreset(
             name = "Studio Inker",
+            tip = BrushTip.POINTED,
             size = 45.0f,
             opacity = 0.90f,
             hardness = 0.92f,
@@ -350,6 +351,7 @@ class BrushEngineTest {
         assertEquals(1, deserialized.size)
         val loaded = deserialized[0]
         assertEquals("Studio Inker", loaded.name)
+        assertEquals(BrushTip.POINTED, loaded.tip)
         assertEquals(45.0f, loaded.size, 0.001f)
         assertEquals(0.90f, loaded.opacity, 0.001f)
         assertEquals(0.92f, loaded.hardness, 0.001f)

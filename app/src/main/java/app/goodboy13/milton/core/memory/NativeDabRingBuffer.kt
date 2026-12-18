@@ -25,7 +25,7 @@ import java.nio.IntBuffer
  * [3] alpha: Float
  * [4] colorRgb: Int
  * [5] hardness: Float
- * [6] brushMode: Int
+ * [6] brushMode: Int (low byte engine, next byte stamp)
  * [7] pressure: Float
  * [8] tilt: Float
  * [9] isEraser: Int (1 = true, 0 = false)
@@ -136,7 +136,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
     inline fun getHardnessBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 5)
     inline fun getBrushModeBySlot(slot: Int): Int {
         val raw = intBuffer.get(slot * STRIDE_FLOATS + 6)
-        return if (raw in 0..15) raw else floatBuffer.get(slot * STRIDE_FLOATS + 6).toInt()
+        return if (raw in 0..0xffff) raw else floatBuffer.get(slot * STRIDE_FLOATS + 6).toInt()
     }
     inline fun getPressureBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 7)
     inline fun getTiltBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 8)

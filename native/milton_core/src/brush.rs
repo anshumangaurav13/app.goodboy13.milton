@@ -231,7 +231,7 @@ impl BrushEngine {
         let hard_v = self.properties.hardness_velocity_curve.solve_y(vel_norm);
         let eff_hardness = (self.properties.hardness * hard_p * hard_v).clamp(0.01, 0.99);
 
-        let eff_flow = if self.properties.brush_mode == 1 {
+        let eff_flow = if self.properties.engine_mode() == 1 {
             let flow_p = self.properties.flow_curve.solve_y(raw_p);
             let flow_v = self.properties.flow_velocity_curve.solve_y(vel_norm);
             (self.properties.flow * flow_p * flow_v).clamp(0.0, 1.0)
@@ -563,7 +563,7 @@ impl BrushEngine {
             let ip_tilt_scale = prev_tilt_scale + (current_tilt_scale - prev_tilt_scale) * u;
             let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * ip_size * ip_tilt_scale);
 
-            if self.properties.brush_mode == 2 && ir >= 3.0 && seg_dist > 0.001 {
+            if self.properties.engine_mode() == 2 && ir >= 3.0 && seg_dist > 0.001 {
                 let tan_eval_x = (3.0 * a_x * u + 2.0 * b_x) * u + c_x;
                 let tan_eval_y = (3.0 * a_y * u + 2.0 * b_y) * u + c_y;
                 let tan_len = tan_eval_x.hypot(tan_eval_y);
@@ -763,9 +763,15 @@ impl BrushEngine {
 }
 
 impl BrushProperties {
+    // Keep the stamp index in bits 8..15 on output, but select dynamics by the low byte.
+    #[inline]
+    fn engine_mode(&self) -> i32 {
+        self.brush_mode & 0xff
+    }
+
     #[inline]
     pub fn brush_mode_is_tilt(&self) -> bool {
-        self.brush_mode == 1
+        self.engine_mode() == 1
     }
 }
 

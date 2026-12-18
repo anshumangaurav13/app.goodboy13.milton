@@ -2,6 +2,7 @@ package app.goodboy13.milton.core.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.ColorWheelMode
@@ -174,6 +175,13 @@ object ToolPreferences {
     fun loadToolTiltBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultTiltBezier(type)) = loadBezier(context, "tilt_bezier", type, defaultCurve)
 
     // --- Per-Tool Grain / Paper Texture ---
+    fun savePencilTip(context: Context, tip: BrushTip) {
+        getPrefs(context).edit().putString("pencil_tip", tip.name).apply()
+    }
+
+    fun loadPencilTip(context: Context, fallback: BrushTip): BrushTip =
+        BrushTip.fromName(getPrefs(context).getString("pencil_tip", fallback.name))
+
     fun saveToolGrainType(context: Context, type: BrushType, grainType: Int) {
         getPrefs(context).edit().putInt("grain_type_${type.name}", grainType).apply()
     }
@@ -285,6 +293,7 @@ object ToolPreferences {
         for (p in presets) {
             val obj = org.json.JSONObject().apply {
                 put("name", p.name)
+                put("tip", p.tip.name)
                 put("size", p.size.toDouble())
                 put("opacity", p.opacity.toDouble())
                 put("hardness", p.hardness.toDouble())
@@ -331,6 +340,7 @@ object ToolPreferences {
                 list.add(
                     app.goodboy13.milton.core.constants.GraphitePreset(
                         name = obj.getString("name"),
+                        tip = BrushTip.fromName(obj.optString("tip")),
                         size = obj.optDouble("size", 24.0).toFloat(),
                         opacity = obj.optDouble("opacity", 0.35).toFloat(),
                         hardness = obj.optDouble("hardness", 0.50).toFloat(),

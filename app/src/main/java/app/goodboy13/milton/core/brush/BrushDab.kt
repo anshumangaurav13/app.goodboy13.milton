@@ -16,7 +16,7 @@ data class BrushDab(
     val colorRgb: Int,
     val isEraser: Boolean = false,
     val hardness: Float = 0.85f,
-    val brushMode: Int = 0, // 0 = Pen/Eraser, 1 = Pencil, 2 = Paintbrush
+    val brushMode: Int = 0, // Packed engine and tip, see BrushTip.pack
     val pressure: Float = 0.5f,
     val tilt: Float = 0.0f,
     val strokeId: Long = 0L,
@@ -42,7 +42,6 @@ data class BrushProperties(
     var hardness: Float = BrushDefaults.getDefaultHardness(BrushType.PENCIL),
     var tilt: Float = BrushDefaults.getDefaultTilt(BrushType.PENCIL),
     var flow: Float = BrushDefaults.getDefaultFlow(BrushType.PENCIL),
-    var minRadius: Float = (BrushDefaults.getDefaultSize(BrushType.PENCIL) * 0.12f).coerceAtLeast(1.2f),
     var isEraser: Boolean = BrushDefaults.getDefaultIsEraser(BrushType.PENCIL),
     var brushMode: Int = BrushDefaults.getDefaultBrushMode(BrushType.PENCIL),
     var stabilizer: Float = BrushDefaults.getDefaultStabilizer(BrushType.PENCIL),
@@ -64,8 +63,22 @@ data class BrushProperties(
     var maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,
     var wetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
     var multiply: Float = BrushDefaults.getDefaultMultiply(BrushType.PENCIL),
-    var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET
+    var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
+    var pencilTip: BrushTip = BrushTip.GRAPHITE
 ) {
+    val tip: BrushTip
+        get() = when (brushType) {
+            BrushType.PENCIL -> pencilTip
+            BrushType.PAINTBRUSH -> BrushTip.BRISTLE
+            else -> BrushTip.ROUND
+        }
+
+    val dabMode: Int get() = tip.pack(brushMode)
+
+    // The size curve sets taper. Keep a sub-pixel floor for continuous hairlines.
+    val minRadius: Float
+        get() = if (brushType == BrushType.PENCIL) 0.75f else (size * 0.10f).coerceIn(1.2f, 20f)
+
     // Legacy alias
     var bezierConfig: BezierControlPoints
         get() = sizeBezierConfig
@@ -98,6 +111,7 @@ data class BrushProperties(
 
     fun applyGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset) {
         activePreset = preset.name
+        pencilTip = preset.tip
         size = preset.size
         opacity = preset.opacity
         hardness = preset.hardness
@@ -122,7 +136,6 @@ data class BrushProperties(
         flowBezierConfig = preset.flowBezier
         flowVelocityBezierConfig = preset.flowVelocityBezier
         tiltBezierConfig = preset.tiltBezier
-        minRadius = (size * 0.12f).coerceAtLeast(1.2f)
     }
 
     fun applyPreset(type: BrushType, saveCurrentFirst: Boolean = true) {
@@ -178,7 +191,6 @@ data class BrushProperties(
         maxDensity = savedMaxDensities[type] ?: BrushDefaults.DEFAULT_MAX_DENSITY
         wetness = savedWetnesses[type] ?: BrushDefaults.getDefaultWetness(type)
         multiply = savedMultiplies[type] ?: BrushDefaults.getDefaultMultiply(type)
-        minRadius = (size * 0.12f).coerceAtLeast(1.2f)
 
         val preset = BrushDefaults.getPreset(type)
         spacing = preset.spacing
@@ -225,14 +237,15 @@ data class BrushProperties(
             BrushDefaults.DEFAULT_GRAPHITE_PRESET
         )
         val customPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPresets(context)
-        val validPresetNames = (BrushDefaults.GRAPHITE_PRESETS + customPresets).mapTo(HashSet()) { it.name }
+        val selected = (BrushDefaults.GRAPHITE_PRESETS + customPresets).firstOrNull { it.name == loadedPreset }
         val active = app.goodboy13.milton.core.preferences.ToolPreferences.loadActiveBrushType(context)
 
-        if (loadedPreset !in validPresetNames) {
-            activePreset = BrushDefaults.DEFAULT_GRAPHITE_PRESET
+        activePreset = selected?.name ?: BrushDefaults.DEFAULT_GRAPHITE_PRESET
+        if (selected == null) {
             app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
+            pencilTip = BrushTip.GRAPHITE
         } else {
-            activePreset = loadedPreset
+            pencilTip = app.goodboy13.milton.core.preferences.ToolPreferences.loadPencilTip(context, selected.tip)
         }
         applyPreset(active, saveCurrentFirst = false)
     }
@@ -263,6 +276,7 @@ data class BrushProperties(
         savedWetnesses[brushType] = wetness
         savedMultiplies[brushType] = multiply
         app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
+        app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(context, pencilTip)
         app.goodboy13.milton.core.preferences.ToolPreferences.saveActiveBrushType(context, brushType)
         for (t in BrushType.values()) {
             savedSizes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSize(context, t, it) }
