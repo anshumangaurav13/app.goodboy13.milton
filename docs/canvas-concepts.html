@@ -1,0 +1,199 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Milton · Canvas concepts</title>
+<style>
+*{box-sizing:border-box}body{background:#191a1b;margin:0;color:#f7f7f6;font:14px 'Segoe UI',sans-serif;-webkit-user-select:none;user-select:none}main{margin:auto;width:min(96vw,calc((100dvh - 136px)*1.6),1400px)}header,footer,nav{display:flex;align-items:center;gap:10px}header{height:74px;justify-content:space-between}header b{font-size:18px}button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;border-radius:10px;padding:10px 15px}nav{gap:2px;padding:4px;background:#2b2c2d;border-radius:14px}button:hover{background:#ffffff15}button[aria-pressed=true]{background:#f7f6f2;color:#26272c}footer{padding:16px 1px;color:#c4c4c4;justify-content:space-between}footer b{color:#fff;font-weight:500}.stage{position:relative;width:100%;aspect-ratio:1.6;border-radius:14px;overflow:hidden;background:#faf8f2;touch-action:none;box-shadow:0 15px 55px #0002}
+canvas,svg#controls{position:absolute;width:100%;height:100%;inset:0}#paint{cursor:crosshair}#controls{pointer-events:none}
+#controls g.float{transform-box:fill-box;transform-origin:center;transition:opacity .24s ease-out,transform .32s cubic-bezier(.22,.85,.22,1)}
+.focus g.float{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.91)}
+#rest{opacity:0;transition:opacity .25s}.focus #rest{opacity:.78}
+#controls text{font-family:'Segoe UI',sans-serif;dominant-baseline:middle;font-weight:500}#controls .bold{font-weight:650}
+body.capture main{width:100vw}body.capture .stage{border-radius:0}body.capture header,body.capture footer{display:none}
+@media(max-width:800px){main{width:96vw}header{height:auto;flex-wrap:wrap;padding:10px 0}footer{flex-wrap:wrap}button{padding:8px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><main>
+<header><b>Milton</b><nav><button>01　Side rail</button><button>02　Bottom dock</button><button>03　Thumb wheel</button></nav><button id="hide">Hide tools　↗</button></header>
+<div class="stage"><canvas width="2400" height="1500" id="paper"></canvas><canvas width="2400" height="1500" id="paint"></canvas><svg id="controls" viewBox="0 0 1200 750" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<footer><b id="desc"></b><span>Drag to sketch and hide tools · Release to bring them back <button id="clear">Clear marks</button></span></footer>
+</main><script>
+const $=s=>document.querySelector(s)
+const icons={
+menu:'M4 6h16M4 12h16M4 18h11',
+pencil:'M4 15 16 3q1-1 2 0l3 3q1 1 0 2L9 20l-6 1zM14 5l5 5M4 15l5 5M7 17 17 7',
+eraser:'M3 12 13 2q1-1 2 0l7 7-11 12H8l-6-6q-1-1 1-3M8 8l9 8M10 21h11',
+lasso:'M10 15C1 14 0 6 8 4c11-4 20 8 8 11l-2 .3M12 15a2 2 0 1 1-4 0 2 2 0 1 1 4 0M9 17q-3 4 2 5',
+liquid:'M4 8c3-8 17-6 17 4 0 9-14 13-17 4-3-10 12-12 12-4 0 4-5 5-6 2',
+undo:'M8 5 2 11l6 6M3 11h10q8 0 8 8',
+redo:'M16 5l6 6-6 6M21 11H11q-8 0-8 8',
+layers:'M2 8 12 3l10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+flip:'M12 2v20M8 5v14H2zM16 5v14h6z',
+full:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
+down:'M6 9l6 6 6-6',brush:'M9 14 19 3q3-2 2 2L13 17M9 14q-4-2-5 4l-2 3q11 1 11-4z',
+drop:'M12 2Q5 11 5 15a7 7 0 1 0 14 0Q19 11 12 2zM9 15q0 3 3 3',
+size:'M12 2a10 10 0 1 0 .01 0M12 8a4 4 0 1 0 .01 0',
+tune:'M3 7h4m5 0h9M3 17h10m5 0h3M7 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+close:'M5 5l14 14M19 5 5 19',plus:'M5 12h14M12 5v14',
+check:'M4 12l5 5L20 6',grip:'M9 8v8M15 8v8'
+}
+let color,base,accent,sub
+function box(x,y,w,h,r=17,b=base,shadow=true){return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+b+'" '+(shadow?'filter="url(#shadow)" stroke="#8885" stroke-width=".7"':'')+'/>'}
+function circ(x,y,r,b){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+b+'"/>'}
+function txt(x,y,s,n=14,col=color,b=false,anchor='start'){return '<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="'+n+'" class="'+(b?'bold':'')+'" fill="'+col+'">'+s+'</text>'}
+function ic(id,x,y,n=22,col=color){return '<path transform="translate('+(x-n/2)+' '+(y-n/2)+') scale('+n/24+')" d="'+icons[id]+'" stroke="'+col+'" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="1.85"/>'}
+function floats(x,y,body){return '<g class="float" style="--dx:'+x+'px;--dy:'+y+'px">'+body+'</g>'}
+function sep(x,y,h=23){return box(x,y-h/2,1,h,0,sub+'66',false)}
+function swatch(x,y){return circ(x,y,15,'#fdfbf6')+circ(x,y,13,'#263039')+circ(x+9,y+10,6,base)+circ(x+9,y+10,4,'#ee794b')}
+function selected(id,x,y){return box(x-21,y-21,42,42,13,accent,false)+ic(id,x,y,23,'white')}
+function slider(x,y,w,name,val,f){return txt(x,y,name,13,sub)+txt(x+w,y,val,14,color,true,'end')+box(x,y+16,w,4,2,sub+'44',false)+box(x,y+16,w*f,4,2,accent,false)+circ(x+w*f,y+18,6,accent)+circ(x+w*f,y+18,2.2,base)}
+function render(k){
+ let dark=k===1
+ color=dark?'#f7f8fb':'#252931';base=dark?'#23272c':'#ffffff';accent=['#3466ed','#147b73','#df6035'][k];sub=dark?'#a5aeb9':'#707780'
+ let html='<defs><filter id="shadow" x="-60%" y="-60%" width="220%" height="230%"><feDropShadow dx="0" dy="5" stdDeviation="9" flood-color="#211e19" flood-opacity=".13"/><feDropShadow dx="0" dy="1" stdDeviation="1" flood-opacity=".08"/></filter></defs>'
+ if(k===0){
+ html+=floats(0,-40,box(24,22,208,50)+ic('menu',49,47)+sep(74,47)+txt(90,48,'Alpine study',16,color,true)+ic('down',209,48,15))
+ html+=floats(0,-40,box(890,22,285,50)+ic('undo',918,47)+ic('redo',963,47,21,sub)+sep(990,47)+ic('flip',1016,47)+ic('layers',1061,47)+ic('full',1104,47)+swatch(1149,47))
+ let rail=box(24,187,60,372,22)+box(44,198,20,3,2,'#d5d9df',false)+selected('pencil',54,236)+ic('eraser',54,288)+ic('lasso',54,339)+ic('liquid',54,389)+box(37,419,34,1,0,'#dbdde4',false)+ic('size',54,443,19)+txt(54,466,'14 px',13,color,true,'middle')+ic('drop',54,498,19)+txt(54,522,'48%',13,color,true,'middle')
+ html+=floats(-42,0,rail)
+ html+=floats(-50,0,box(99,212,205,183,20)+txt(117,241,'Sketch Pencil',16,color,true)+ic('tune',277,241,19,accent)+slider(118,281,165,'Size','14 px',.32)+slider(118,341,165,'Opacity','48%',.48))
+ html+=floats(0,35,box(1035,684,140,42,21)+txt(1061,706,'71%',14,color,true)+sep(1104,705,16)+txt(1125,706,'0°',14,color,true))
+ }else if(k===1){
+ html+=floats(0,-45,box(485,22,230,45,23)+ic('menu',514,45,18)+txt(540,46,'Alpine study',15,color,true)+sep(652,45,17)+txt(667,46,'71%',13,sub))
+ html+=floats(0,64,box(199,647,112,64,32)+ic('undo',230,679)+ic('redo',279,679,22,sub)+box(325,647,530,64,31)+selected('pencil',358,679)+ic('eraser',409,679)+ic('lasso',460,679)+ic('liquid',511,679)+sep(542,679)+txt(565,670,'Sketch Pencil',15,color,true)+txt(565,691,'14 px   ·   48%',13,sub)+ic('tune',697,679,21)+sep(725,679)+swatch(760,679)+ic('layers',814,679)+box(869,647,132,64,32)+ic('flip',905,679)+ic('full',966,679))
+ }else{
+ html+=floats(-30,-20,box(25,24,48,48,24)+ic('menu',49,48)+txt(90,49,'Alpine study',16,color,true))
+ html+=floats(25,-20,box(1015,24,160,48,24)+ic('undo',1044,48)+ic('redo',1087,48,21,sub)+sep(1113,48,18)+ic('layers',1145,48))
+ let x=188,y=513,radial=box(x-124,y-124,248,248,124)+circ(x,y,72,'#efeee9')+circ(x,y,70,'#faf9f5')
+ ;['pencil','eraser','lasso','liquid','layers','tune','drop','brush'].forEach((id,i)=>{
+ let t=i*Math.PI/4,xx=x+Math.sin(t)*97,yy=y-Math.cos(t)*97
+ radial+=i?ic(id,xx,yy,23):selected(id,xx,yy)
+ })
+ radial+=swatch(x,y-27)+txt(x,y+5,'Sketch Pencil',14,color,true,'middle')+txt(x,y+28,'14 px  ·  48%',13,sub,false,'middle')
+ html+=floats(-75,35,radial)
+ html+=floats(0,30,box(1004,676,171,48,24)+txt(1028,701,'71%',14,color,true)+txt(1086,701,'0°',14,sub)+sep(1119,700,18)+ic('full',1148,700,19))
+ }
+ html+='<g id="rest">'+box(580,730,40,4,2,'#777977',false)+'</g>'
+ $('#controls').innerHTML=html
+}
+
+// A single repeatable ink study across all three layouts.
+function alpine(c) {
+ const g=c.getContext('2d')
+ g.scale(2,2)
+ let seed=41
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ const j=(s=1)=>(rand()-.5)*s
+ const ink='#242c31', rust='#dd6943',paper='#faf8f2'
+ g.fillStyle=paper;g.fillRect(0,0,1200,750)
+ g.lineCap=g.lineJoin='round'
+ function line(x,y,X,Y,w=1,a=.7,col=ink){
+  g.beginPath();g.moveTo(x+j(.8),y+j(.8))
+  g.quadraticCurveTo((x+X)/2+j(2),(y+Y)/2+j(2),X+j(.8),Y+j(.8))
+  g.strokeStyle=col;g.globalAlpha=a;g.lineWidth=w;g.stroke()
+ }
+ function poly(p,col=null,w=1,a=.8){
+  if(col){g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.fillStyle=col;g.globalAlpha=1;g.fill()}
+  if(w)for(let i=2;i<p.length;i+=2)line(p[i-2],p[i-1],p[i],p[i+1],w,a)
+ }
+ function rag(x,y,X,Y,n,s,w=1,a=.65){
+  if(n<1){line(x,y,X,Y,w*(.5+rand()),a);return}
+  const u=(x+X)/2+j(s),v=(y+Y)/2+j(s)
+  rag(x,y,u,v,n-1,s*.6,w,a);rag(u,v,X,Y,n-1,s*.6,w,a)
+ }
+ function tree(x,y,h,a){
+  let lean=j(h*.085)
+  line(x,y,x+lean,y-h,h*.012,a)
+  for(let i=0;i<h*.55;i++){
+   let t=rand()*.94+.06,W=h*.17*t*(rand()*.75+.35)*(rand()>.5?1:-1)
+   let Y=y-h+h*t,X=x+lean*(1-t)
+   let dy=h*.072*(.4+rand())
+   line(X,Y,X+W,Y+dy,h*.008,a*.74)
+   for(let k=0;k<5;k++){
+    let f=rand()
+    line(X+W*f,Y+dy*f,X+W*(f+.2),Y+dy*f+j(h*.052),rand()*h*.014+.3,a*.8)
+   }
+  }
+ }
+ g.beginPath();g.arc(762,218,88,0,7);g.fillStyle='#efa47b';g.fill()
+ for(let i=0;i<220;i++){let k=j(174),r=Math.sqrt(88*88-k*k);line(762-r,218+k,762+r,218+k,rand()*3,.14,rust)}
+ for(let i=0;i<52;i++){let x=260+rand()*655,y=166+rand()*123;line(x,y,x+rand()*90,y-1,.7,.32,'#fffdf6')}
+ const peaks=[204,400,300,324,328,332,425,232,450,248,552,140,568,159,578,156,645,235,686,205,733,265,765,254,800,294,837,283,936,378,1024,421]
+ poly(peaks.concat([1010,470,201,470]),paper,0)
+ for(let i=2;i<peaks.length;i+=2){
+  let [x,y,X,Y]=peaks.slice(i-2,i+2)
+  rag(x,y,X,Y,4,12,1.35,.65)
+  line(x+j(10),y+j(6),X+j(11),Y+j(8),.7,.31)
+  for(let k=0;k<Math.abs(X-x)*.65;k++){
+   let t=rand(),u=x+(X-x)*t,v=y+(Y-y)*t
+   let h=(Y>y?115:35)*rand()*(1-t)+8
+   let R=Y>y?1:-1
+   rag(u,v+rand()*7,u+h*R*.55+j(9),v+h,2,7,rand()*.95+.2,Y>y?.37:.18)
+  }
+ }
+ for(let [x,y,X,Y] of [[551,139,498,289],[552,145,585,284],[425,231,347,360],[686,205,628,301],[691,210,733,365],[500,246,393,352],[605,197,656,306],[766,254,799,351]]){
+  rag(x,y,X,Y,5,35,1.1,.52)
+  for(let i=0;i<38;i++){let t=rand(),u=x+(X-x)*t,v=y+(Y-y)*t;rag(u,v,u+rand()*52,v+rand()*63,2,11,.8,.22)}
+ }
+ for(let i=0;i<7;i++){let x=298+rand()*118,y=168+rand()*60,r=4+rand()*7;poly([x-r,y-r*.36,x-r*.45,y-r*.3,x,y,x+r*.46,y-r*.58,x+r,y-r*.65],null,1.4)}
+ for(let i=0;i<170;i++){let x=213+rand()*781,h=rand()*63+12,y=441-46*Math.sin(x/62)+j(38);tree(x,y,h,.12)}
+ for(let i=0;i<200;i++){let x=220+rand()*736,Y=490+Math.sin(x/74)*24+j(29);line(x,Y,x+rand()*88,Y+j(5),rand()*1.9,.3)}
+ for(let t of [[307,470,144],[371,485,218],[407,482,119],[840,474,178],[892,466,123],[798,473,124],[325,474,119],[865,467,98],[274,456,71]])tree(...t,.87)
+ // Timber lookout
+ poly([458,394,562,304,699,397,692,519,466,497,458,394],paper,2)
+ poly([568,393,760,376,752,490,565,517,568,393],ink,2)
+ poly([473,391,562,307,659,402,657,514,469,493,473,391],'#ebddc4',1.8)
+ for(let i=0;i<55;i++){let x=474+i*3.35,y=313+Math.abs(x-562)*.94;line(x,y,x+j(2),493+(x-470)*.113,rand()*1.45,.55)}
+ for(let i=0;i<36;i++){let x=660+2.55*i;line(x,409-(x-660)*.24,x-2,513-(x-660)*.26,.8,.28,paper)}
+ poly([438,410,562,280,685,411,678,421,561,299,448,418,438,410],ink,2)
+ poly([562,280,672,275,794,385,683,412,562,280],rust,2)
+ poly([684,412,796,385,790,397,679,423,684,412],ink,1)
+ for(let i=0;i<49;i++){
+  let t=i/49
+  line(563+111*t,281-6*t,683+110*t,411-26*t,i%5===0?2:.7,i%5===0?.7:.4,i%3===1?paper:ink)
+ }
+ poly([655,300,655,244,674,243,674,312,655,300],ink,1.5)
+ line(650,244,677,242,4,.93);line(659,250,658,294,2,.44,paper)
+ function windowPane(x,y,w,h){
+  poly([x,y,x+w,y+1,x+w,y+h,x,y+h-1,x,y],ink,2)
+  for(let k=0;k<4;k++){let d=x+4+k*(w-5)/4;line(d,y+4,d,y+h-4,2,.97,'#ffca84')}
+  line(x,y+h*.5,x+w,y+h*.5,2,.95);line(x-4,y+h+2,x+w+5,y+h+3,2,.97)
+ }
+ windowPane(542,356,36,35);windowPane(485,422,35,40); windowPane(601,429,37,44)
+ poly([543,421,579,423,579,505,542,502,543,421],ink,2);line(551,427,550,496,4,.57,rust)
+ for(let i=0;i<3;i++){let x=678+i*25,y=432-6*i;poly([x,y,x+14,y-3,x+14,y+33,x,y+36,x,y],'#eda365',1);line(x+7,y,x+7,y+34,2,.85)}
+ for(let i=0;i<8;i++){let y=503+i*5;line(541-i*3,y,580+i*1.7,y+4,2,.9)}
+ for(let i=0;i<10;i++){let x=427+i*40;line(x,492+j(6),x,524+j(8),3,.84)}
+ line(414,482,690,507,3,.92);line(690,507,807,472,3,.93)
+ for(let i=0;i<480;i++){
+   let x=212+rand()*740,y=569-77*Math.pow((x-584)/370,2)+j(64)
+   if(y<526 && x>473 && x<660)continue
+   if(rand()<.52)line(x,y,x+rand()*52,y+j(5),.5+rand()*1.4,.4)
+   else line(x,y,x+j(19),y-rand()*19,1,.63)
+ }
+ for(let [x,y,h] of [[409,546,154],[442,544,96],[774,548,102],[811,546,76]])tree(x,y,h,.87)
+ for(let i=0;i<85;i++){let x=406+rand()*390,y=584+j(70);line(x,y,x+rand()*48,y+j(6),rand()*1.1,.38)}
+ for(let i=0;i<110;i++){let x=(rand()>.5?703:380)+j(118),y=570+j(57);line(x,y,x+j(12),y-rand()*29,rand()*1.8,.75);line(x,y-19,x+j(10),y-22,rand()*4,.87,rust)}
+ let data=g.getImageData(0,0,c.width,c.height)
+ for(let i=0;i<data.data.length;i+=4){let d=j(10);for(let k=0;k<3;k++)data.data[i+k]+=d}
+ g.putImageData(data,0,0)
+}
+
+alpine($('#paper'))
+const buttons=document.querySelectorAll('nav button')
+let pinned=false,active=false,x,y,back
+function focusMode(v){$('.stage').classList.toggle('focus',v);$('#hide').textContent=v?'Show tools　↙':'Hide tools　↗'}
+function select(i){
+ buttons.forEach((b,n)=>b.setAttribute('aria-pressed',n===i))
+ $('#desc').textContent=['Side rail   /   Size and opacity beside the pencil.','Bottom dock   /   Keep brush settings and tools together.','Thumb wheel   /   Shortcuts within thumb reach.'][i]
+ pinned=false;focusMode(false);render(i)
+}
+buttons.forEach((b,i)=>b.onclick=()=>select(i))
+$('#hide').onclick=()=>focusMode(pinned=!pinned)
+const paint=$('#paint'),ctx=paint.getContext('2d')
+function point(e){const r=paint.getBoundingClientRect();return [(e.clientX-r.x)*2400/r.width,(e.clientY-r.y)*1500/r.height]}
+paint.onpointerdown=e=>{clearTimeout(back);paint.setPointerCapture(e.pointerId);[x,y]=point(e);active=true;focusMode(true)}
+paint.onpointermove=e=>{if(!active)return;const [a,b]=point(e);ctx.lineCap='round';ctx.strokeStyle='#283037b0';ctx.lineWidth=2+6*e.pressure;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke();x=a;y=b}
+paint.onlostpointercapture=()=>{active=false;back=setTimeout(()=>focusMode(pinned),360)}
+$('#clear').onclick=()=>ctx.clearRect(0,0,2400,1500)
+onkeydown=e=>{if('123'.includes(e.key))select(+e.key-1)}
+const params=new URLSearchParams(location.search)
+if(params.has('capture'))document.body.className='capture'
+select(Number(params.get('capture')||0))
+</script></html>
