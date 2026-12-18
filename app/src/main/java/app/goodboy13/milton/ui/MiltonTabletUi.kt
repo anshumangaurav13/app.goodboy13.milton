@@ -48,7 +48,6 @@ import app.goodboy13.milton.ui.dialogs.KeyboardShortcutsDialog
 import app.goodboy13.milton.ui.palette.ColorPalettePopover
 import app.goodboy13.milton.ui.rail.MovableRail
 import app.goodboy13.milton.ui.topbar.ViewportControls
-import app.goodboy13.milton.ui.state.ToolPanel
 import app.goodboy13.milton.ui.state.CanvasPanel
 import kotlinx.coroutines.flow.StateFlow
 import app.goodboy13.milton.ui.reference.ReferenceImageItem
@@ -117,12 +116,7 @@ fun MiltonTabletUi(
     val showLayers = visible && currentWindows.canvas == CanvasPanel.Layers
     val showColorPalette = visible && currentWindows.canvas == CanvasPanel.Color
     val selectionTool = state.tool.brushType == BrushType.LASSO || state.tool.brushType == BrushType.LIQUIFY
-    val showToolParameters = visible && currentWindows.tool == ToolPanel.Studio
-    LaunchedEffect(selectionTool, currentWindows.tool) {
-        if (selectionTool && currentWindows.tool == ToolPanel.Quick) {
-            actions.viewport.onSetWindowsState(currentWindows.copy(tool = ToolPanel.Closed))
-        }
-    }
+    val showToolParameters = visible && currentWindows.studioOpen
 
     var showZenHint by remember { mutableStateOf(false) }
     LaunchedEffect(state.viewport.isZenMode) {
@@ -146,7 +140,15 @@ fun MiltonTabletUi(
         val edge = if (compact || maxHeight < 540.dp) 10.dp else 20.dp
         val secondRow = if (maxWidth < 610.dp) MiltonUiTokens.DockHeight + 8.dp else 0.dp
         val topGap = edge + secondRow + MiltonUiTokens.DockHeight + 10.dp
-        val bottomGap = edge + 54.dp
+        val liquifying = state.selectionState is SelectionState.ActiveLiquify
+        val editing = liquifying || state.selectionState is SelectionState.ActiveTransform
+        val stacked = liquifying && maxWidth < 780.dp
+        val bottomGap = when {
+            stacked -> 140.dp
+            editing -> 88.dp
+            else -> edge + 54.dp
+        }
+        val roomForViewport = !editing || maxWidth >= (if (liquifying) 1180.dp else 910.dp)
         val inset = edge + MiltonUiTokens.RailWidth + 12.dp
         val canvasPanel = Modifier
             .align(if (right && !compact) Alignment.TopStart else Alignment.TopEnd)
@@ -156,9 +158,11 @@ fun MiltonTabletUi(
             .zIndex(12f)
             .studioMotion(chrome, y = -12)
 
-        LaunchedEffect(compact) {
-            if (compact && currentWindows.canvas != CanvasPanel.Closed && currentWindows.tool != ToolPanel.Closed) {
-                actions.viewport.onSetWindowsState(currentWindows.copy(tool = ToolPanel.Closed))
+        LaunchedEffect(compact, editing) {
+            val panelsOverlap = compact && currentWindows.canvas != CanvasPanel.Closed
+            val replacedByToolbar = editing && selectionTool
+            if (currentWindows.studioOpen && (panelsOverlap || replacedByToolbar)) {
+                actions.viewport.onSetWindowsState(currentWindows.setStudio(false, compact))
             }
         }
 
@@ -189,6 +193,7 @@ fun MiltonTabletUi(
             when (val sel = state.selectionState) {
                 is SelectionState.ActiveLiquify -> {
                     LiquifyOverlay(
+                        compact = stacked,
                         session = sel.session,
                         revision = sel.revision,
                         viewport = viewport,
@@ -283,7 +288,7 @@ fun MiltonTabletUi(
         }
 
         AnimatedVisibility(
-            visible = visible, enter = fadeIn(), exit = fadeOut(),
+            visible = visible && roomForViewport, enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
                 .padding(edge).zIndex(8f).studioMotion(chrome, y = 12)
         ) {
@@ -297,9 +302,8 @@ fun MiltonTabletUi(
         ) {
             MovableRail(
                 studio, state.tool, actions.tool, chrome,
-                showQuick = !selectionTool && currentWindows.tool == ToolPanel.Quick,
-                onQuick = { updateWindows { it.toggle(ToolPanel.Quick, compact) } },
-                onStudio = { updateWindows { it.toggle(ToolPanel.Studio, compact) } }
+                studioOpen = currentWindows.studioOpen,
+                onStudio = { open -> updateWindows { it.setStudio(open, compact) } }
             )
         }
 
@@ -373,7 +377,7 @@ fun MiltonTabletUi(
                 onDeleteCustomPreset = actions.tool.onDeleteCustomPreset,
                 onBrushAdjustmentActiveChange = actions.tool.onBrushAdjustmentActiveChange,
                 onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("brush_studio", active) },
-                onClose = { updateWindows { it.copy(tool = ToolPanel.Closed) } },
+                onClose = { updateWindows { it.setStudio(false, compact) } },
                 containerHeight = containerH
             )
         }

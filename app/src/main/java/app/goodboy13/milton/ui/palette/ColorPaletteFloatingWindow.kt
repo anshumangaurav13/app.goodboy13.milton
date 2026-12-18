@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,7 +22,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.HorizontalDivider
@@ -62,6 +60,7 @@ import app.goodboy13.milton.core.constants.ColorWheelMode
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.ui.components.HsvColorWheel
+import app.goodboy13.milton.ui.components.PanelHeader
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlin.math.cos
@@ -159,48 +158,13 @@ fun ColorPalettePopover(
 
     MiltonPopoverSurface(
         shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-        modifier = modifier.width(256.dp)
+        modifier = modifier.width(272.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiltonUiTokens.SurfaceHeader)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color(activeColorInt))
-                            .border(1.dp, MiltonUiTokens.TextPrimary.copy(alpha = 0.7f), CircleShape)
-                    )
-                    Text(
-                        text = "Color · ${wheelMode.label}",
-                        fontSize = MiltonUiTokens.TypeSection,
-                        fontWeight = FontWeight.Bold,
-                        color = MiltonUiTokens.TextPrimary
-                    )
-                }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close Color Picker",
-                        tint = MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+            PanelHeader("Color", onClose, detail = wheelMode.label, leading = {
+                Box(Modifier.size(18.dp).clip(CircleShape).background(Color(activeColorInt))
+                    .border(1.dp, MiltonUiTokens.BorderStrong, CircleShape))
+            })
 
             Column(
                 modifier = Modifier

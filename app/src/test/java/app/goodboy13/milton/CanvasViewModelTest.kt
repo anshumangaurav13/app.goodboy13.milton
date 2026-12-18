@@ -5,7 +5,6 @@ import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.ui.CanvasViewModel
 import app.goodboy13.milton.ui.EyedropperReticleState
 import app.goodboy13.milton.ui.state.CanvasPanel
-import app.goodboy13.milton.ui.state.ToolPanel
 import app.goodboy13.milton.ui.state.WorkspaceLayoutMode
 import app.goodboy13.milton.ui.state.WorkspaceWindowsState
 import org.junit.Assert.assertEquals
@@ -47,29 +46,30 @@ class CanvasViewModelTest {
     }
 
     @Test
-    fun zenRestoresBrushAndLayersAfterOpeningStudioFromQuickControls() {
+    fun zenRestoresFullStudioAlongsideLayers() {
         val vm = CanvasViewModel()
         val windows = WorkspaceWindowsState()
-            .toggle(ToolPanel.Quick, compact = false)
             .toggle(CanvasPanel.Layers, compact = false)
-            .toggle(ToolPanel.Studio, compact = false)
+            .setStudio(true, compact = false)
         vm.setWorkspaceWindows(windows)
         vm.setZenMode(true)
         vm.setZenMode(false)
         val restored = vm.uiState.value.viewport.layoutMode as WorkspaceLayoutMode.Standard
-        assertEquals(ToolPanel.Studio, restored.windows.tool)
+        assertTrue(restored.windows.studioOpen)
         assertEquals(CanvasPanel.Layers, restored.windows.canvas)
     }
 
     @Test
     fun compactPanelsReplaceEachOtherAndSecondTapCloses() {
-        val layers = WorkspaceWindowsState(tool = ToolPanel.Quick).toggle(CanvasPanel.Layers, compact = true)
-        assertEquals(ToolPanel.Closed, layers.tool)
+        val layers = WorkspaceWindowsState(studioOpen = true).toggle(CanvasPanel.Layers, compact = true)
+        assertFalse(layers.studioOpen)
         val color = layers.toggle(CanvasPanel.Color, compact = true)
         assertEquals(CanvasPanel.Color, color.canvas)
-        val quick = color.toggle(ToolPanel.Quick, compact = true)
-        assertEquals(CanvasPanel.Closed, quick.canvas)
-        assertEquals(WorkspaceWindowsState(), quick.toggle(ToolPanel.Quick, compact = true))
+        assertEquals(WorkspaceWindowsState(), color.toggle(CanvasPanel.Color, compact = true))
+        val studio = color.setStudio(true, compact = true)
+        assertEquals(CanvasPanel.Closed, studio.canvas)
+        assertTrue(studio.studioOpen)
+        assertEquals(WorkspaceWindowsState(), studio.setStudio(false, compact = true))
     }
 
     @Test

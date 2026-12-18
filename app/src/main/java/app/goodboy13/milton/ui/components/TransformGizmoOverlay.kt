@@ -7,56 +7,37 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.core.model.Vec2
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.selection.TransformSession
 import app.goodboy13.milton.core.viewport.Viewport
-import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
+import app.goodboy13.milton.ui.theme.FloatingSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -233,14 +214,11 @@ private fun TransformSessionOverlay(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
     val currentSession by rememberUpdatedState(session)
     val currentViewport by rememberUpdatedState(viewport)
     val currentOnUpdateTransform by rememberUpdatedState(onUpdateTransform)
-    val currentOnToggleFlipCanvas by rememberUpdatedState(onToggleFlipCanvas)
 
     var interactionState by remember { mutableStateOf<GizmoInteractionState>(GizmoInteractionState.Idle) }
-    var isActionInFlight by remember { mutableStateOf(false) }
 
     val handleHitRadiusPx = with(density) { 24.dp.toPx() }
     val stemLengthPx = with(density) { 32.dp.toPx() }
@@ -515,167 +493,43 @@ private fun TransformSessionOverlay(
         if (interactionState !is GizmoInteractionState.Idle) {
             val deg = ((Math.toDegrees(session.rotationRad.toDouble()).toFloat() % 360f) + 360f) % 360f
             val scalePct = (session.scaleX * 100f).roundToInt()
-            MiltonPopoverSurface(
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
+            FloatingSurface(
+                radius = 22.dp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
-                    .padding(top = 56.dp),
-                elevation = 10.dp
+                    .padding(top = 80.dp)
             ) {
                 Text(
                     text = "${scalePct}% · ${deg.roundToInt()}°",
                     fontSize = MiltonUiTokens.TypeLabel,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
                     color = MiltonUiTokens.AccentPrimary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
         }
 
-        // Compact Floating Transform Action Dock
-        MiltonPopoverSurface(
-            shape = RoundedCornerShape(999.dp),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .safeDrawingPadding()
-                .padding(bottom = 12.dp),
-            elevation = MiltonUiTokens.ElevationPopover
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val modeTitle = if (session.isImagePlacement) {
-                    "Place Image"
-                } else {
-                    "Transform (${session.targetLayerIds.size})"
-                }
-                Text(
-                    text = modeTitle,
-                    fontSize = MiltonUiTokens.TypeCaption,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiltonUiTokens.AccentPrimary,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-
-                IconButton(
-                    onClick = { onUpdateTransform(null, null, null, null, null, !session.flipH, null) },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(if (session.flipH) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
-                ) {
-                    FlipSelectionIcon(
-                        tint = if (session.flipH) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = { onUpdateTransform(null, null, null, null, null, null, !session.flipV) },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(if (session.flipV) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
-                ) {
-                    FlipSelectionIcon(
-                        tint = if (session.flipV) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                        modifier = Modifier
-                            .size(17.dp)
-                            .rotate(90f)
-                    )
-                }
-
-                if (!session.isImagePlacement) {
-                    IconButton(
-                        onClick = onEnterLiquify,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        LiquifyIcon(
-                            tint = MiltonUiTokens.AccentPrimary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = onReset,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Reset Transform",
-                        tint = MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(18.dp)
-                        .background(MiltonUiTokens.DividerSubtle)
-                )
-
-                IconButton(
-                    onClick = currentOnToggleFlipCanvas,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(if (isCanvasFlipped) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
-                ) {
-                    FlipCanvasIcon(
-                        tint = if (isCanvasFlipped) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-
-                // Cancel (✕)
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MiltonUiTokens.AccentDestructiveContainer)
-                        .border(1.dp, MiltonUiTokens.AccentDestructive.copy(alpha = 0.7f), CircleShape)
-                        .clickable(enabled = !isActionInFlight) {
-                            isActionInFlight = true
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onCancel()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Cancel Transform",
-                        tint = MiltonUiTokens.AccentDestructive,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                // Apply (✓)
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MiltonUiTokens.AccentSuccessContainer)
-                        .border(1.dp, MiltonUiTokens.AccentSuccess, CircleShape)
-                        .clickable(enabled = !isActionInFlight) {
-                            isActionInFlight = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onCommit()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Apply Transform",
-                        tint = MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+        EditToolbar(tool = "Transform", onCancel = onCancel, onCommit = onCommit) {
+            Text(
+                text = if (session.isImagePlacement) "Place image" else "Transform (${session.targetLayerIds.size})",
+                fontSize = MiltonUiTokens.TypeSection, fontWeight = FontWeight.SemiBold,
+                color = MiltonUiTokens.TextPrimary, modifier = Modifier.padding(horizontal = 10.dp)
+            )
+            EditDivider()
+            EditButton("Flip selection horizontally", session.flipH, onClick = {
+                onUpdateTransform(null, null, null, null, null, !session.flipH, null)
+            }) { FlipSelectionIcon(it, Modifier.size(22.dp)) }
+            EditButton("Flip selection vertically", session.flipV, onClick = {
+                onUpdateTransform(null, null, null, null, null, null, !session.flipV)
+            }) { FlipSelectionIcon(it, Modifier.size(22.dp).rotate(90f)) }
+            if (!session.isImagePlacement) {
+                EditButton("Liquify", onClick = onEnterLiquify) { LiquifyIcon(it, Modifier.size(23.dp)) }
+            }
+            ResetEditButton("Transform", onReset)
+            EditDivider()
+            EditButton("Flip canvas", isCanvasFlipped, onClick = onToggleFlipCanvas) {
+                FlipCanvasIcon(it, Modifier.size(22.dp))
             }
         }
     }

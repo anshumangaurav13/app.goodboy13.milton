@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun PenIcon(tint: Color, modifier: Modifier = Modifier) {
+    val detail = if (tint.luminance() > 0.55f) Color.Black else Color.White
     Canvas(modifier = modifier.size(24.dp)) {
         val w = size.width
         val scale = w / 24f
@@ -45,7 +47,7 @@ fun PenIcon(tint: Color, modifier: Modifier = Modifier) {
 
         // Center ink slit
         drawLine(
-            color = Color(0xFF181A1F),
+            color = detail,
             start = pt(5.5f, 18.5f),
             end = pt(11f, 13f),
             strokeWidth = 1.4f * scale,
@@ -54,7 +56,7 @@ fun PenIcon(tint: Color, modifier: Modifier = Modifier) {
 
         // Breather hole
         drawCircle(
-            color = Color(0xFF181A1F),
+            color = detail,
             radius = 1.2f * scale,
             center = pt(11f, 13f)
         )
@@ -67,6 +69,7 @@ fun PenIcon(tint: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 fun PencilIcon(tint: Color, modifier: Modifier = Modifier) {
+    val detail = if (tint.luminance() > 0.55f) Color.Black else Color.White
     Canvas(modifier = modifier.size(24.dp)) {
         val w = size.width
         val scale = w / 24f
@@ -103,7 +106,7 @@ fun PencilIcon(tint: Color, modifier: Modifier = Modifier) {
 
         // 4. Center spine facet line
         drawLine(
-            color = Color(0xFF181A1F).copy(alpha = 0.55f),
+            color = detail.copy(alpha = 0.55f),
             start = pt(11.5f, 12.5f),
             end = pt(18.5f, 5.5f),
             strokeWidth = 1.3f * scale
@@ -125,6 +128,7 @@ fun PencilIcon(tint: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 fun PaintbrushIcon(tint: Color, modifier: Modifier = Modifier) {
+    val detail = if (tint.luminance() > 0.55f) Color.Black else Color.White
     Canvas(modifier = modifier.size(24.dp)) {
         val w = size.width
         val scale = w / 24f
@@ -160,7 +164,7 @@ fun PaintbrushIcon(tint: Color, modifier: Modifier = Modifier) {
 
         // Ferrule crimp ridge
         drawLine(
-            color = Color(0xFF181A1F).copy(alpha = 0.60f),
+            color = detail.copy(alpha = 0.60f),
             start = pt(11.5f, 10.5f),
             end = pt(13.5f, 12.5f),
             strokeWidth = 1.1f * scale
@@ -184,6 +188,7 @@ fun PaintbrushIcon(tint: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 fun EraserIcon(tint: Color, modifier: Modifier = Modifier) {
+    val detail = if (tint.luminance() > 0.55f) Color.Black else Color.White
     Canvas(modifier = modifier.size(24.dp)) {
         val w = size.width
         val scale = w / 24f
@@ -230,7 +235,7 @@ fun EraserIcon(tint: Color, modifier: Modifier = Modifier) {
 
         // Sleeve edge line
         drawLine(
-            color = Color(0xFF181A1F).copy(alpha = 0.70f),
+            color = detail.copy(alpha = 0.70f),
             start = pt(8.5f, 8f),
             end = pt(13.5f, 11f),
             strokeWidth = 1.3f * scale
@@ -405,6 +410,7 @@ fun FlipSelectionIcon(tint: Color, modifier: Modifier = Modifier) {
  */
 @Composable
 fun ClearLayerIcon(tint: Color, modifier: Modifier = Modifier) {
+    val detail = if (tint.luminance() > 0.55f) Color.Black else Color.White
     Canvas(modifier = modifier.size(24.dp)) {
         val w = size.width
         val scale = w / 24f
@@ -445,7 +451,7 @@ fun ClearLayerIcon(tint: Color, modifier: Modifier = Modifier) {
             lineTo(10.5f * scale, 18.5f * scale)
             close()
         }
-        drawPath(tipBand, color = Color(0xFF181A1F).copy(alpha = 0.35f))
+        drawPath(tipBand, color = detail.copy(alpha = 0.35f))
 
         // 3. Dynamic sweep sparks / motion lines
         drawLine(

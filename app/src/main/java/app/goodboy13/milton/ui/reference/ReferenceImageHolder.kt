@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -165,7 +164,7 @@ fun FloatingReferenceImageBox(
     val density = LocalDensity.current
     val minWidthPx = with(density) { 148.dp.toPx() }
     val minHeightPx = with(density) { 104.dp.toPx() }
-    val headerHeightDp = 32.dp
+    val headerHeightDp = 40.dp
     val headerHeightPx = with(density) { headerHeightDp.toPx() }
     val safeEdgeMarginPx = with(density) { 12.dp.toPx() }
 
@@ -208,7 +207,7 @@ fun FloatingReferenceImageBox(
                 },
             shape = pillShape,
             color = MiltonUiTokens.SurfaceWindow,
-            border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault)
+            border = BorderStroke(1.dp, MiltonUiTokens.BorderSubtle)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -227,7 +226,7 @@ fun FloatingReferenceImageBox(
                 Text(
                     text = item.title,
                     color = MiltonUiTokens.TextPrimary,
-                    fontSize = MiltonUiTokens.TypeCaption,
+                    fontSize = MiltonUiTokens.TypeLabel,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -239,7 +238,7 @@ fun FloatingReferenceImageBox(
                         onBringToFront()
                     },
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(32.dp)
                         .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                         .background(MiltonUiTokens.SurfaceControl)
                 ) {
@@ -247,18 +246,18 @@ fun FloatingReferenceImageBox(
                         Icons.Default.OpenInFull,
                         contentDescription = "Expand Reference",
                         tint = MiltonUiTokens.AccentPrimary,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close Reference",
                         tint = MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -276,7 +275,7 @@ fun FloatingReferenceImageBox(
                 .shadow(MiltonUiTokens.ElevationPopover, windowShape)
                 .clip(windowShape)
                 .background(MiltonUiTokens.SurfaceWindow)
-                .border(1.dp, MiltonUiTokens.BorderDefault, windowShape)
+                .border(1.dp, MiltonUiTokens.BorderSubtle, windowShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -295,7 +294,7 @@ fun FloatingReferenceImageBox(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(headerHeightDp)
-                    .background(MiltonUiTokens.SurfaceHeader)
+                    .background(MiltonUiTokens.SurfaceDock)
                     .pointerInput(containerWidth, containerHeight) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
@@ -318,12 +317,12 @@ fun FloatingReferenceImageBox(
                     Icons.Default.DragIndicator,
                     contentDescription = "Move Window",
                     tint = MiltonUiTokens.TextMuted,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(17.dp)
                 )
                 Text(
                     text = item.title,
                     color = MiltonUiTokens.TextPrimary,
-                    fontSize = MiltonUiTokens.TypeCaption,
+                    fontSize = MiltonUiTokens.TypeLabel,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -341,7 +340,7 @@ fun FloatingReferenceImageBox(
                         Icons.Default.Flip,
                         contentDescription = "Flip Reference",
                         tint = if (item.isFlipped) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
@@ -367,7 +366,7 @@ fun FloatingReferenceImageBox(
                             Text(
                                 text = "Fit",
                                 color = MiltonUiTokens.AccentPrimary,
-                                fontSize = MiltonUiTokens.TypeCaption,
+                                fontSize = MiltonUiTokens.TypeLabel,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -376,25 +375,25 @@ fun FloatingReferenceImageBox(
 
                 IconButton(
                     onClick = { item.isMinimized = true },
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         Icons.Default.Remove,
                         contentDescription = "Minimize Reference",
                         tint = MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onClose,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = "Close Reference",
                         tint = MiltonUiTokens.TextSecondary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }

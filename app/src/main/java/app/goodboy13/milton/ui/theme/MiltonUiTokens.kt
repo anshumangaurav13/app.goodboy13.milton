@@ -32,12 +32,10 @@ object MiltonUiTokens {
     val SurfaceWindow @Composable get() = if (LocalDarkStudio.current) Color(0xF7181A20) else Color(0xF9FFFFFF)
     val SurfacePopover @Composable get() = if (LocalDarkStudio.current) Color(0xFA1A1D24) else Color(0xFAFFFFFF)
     val SurfaceDialog @Composable get() = if (LocalDarkStudio.current) Color(0xFF1B1E25) else Color(0xFFFFFFFF)
-    val SurfaceHeader @Composable get() = if (LocalDarkStudio.current) Color(0xFF20242D) else Color(0xFFF7F8FB)
     val SurfaceCard @Composable get() = if (LocalDarkStudio.current) Color(0xFF222630) else Color(0xFFF1F4F8)
     val SurfaceCardSelected @Composable get() = if (LocalDarkStudio.current) Color(0x2E3B669E) else Color(0xFFE4EDFF)
     val SurfaceControl @Composable get() = if (LocalDarkStudio.current) Color(0xFF262B36) else Color(0xFFF0F3F8)
     val SurfaceInset @Composable get() = if (LocalDarkStudio.current) Color(0xFF111318) else Color(0xFFE9EDF4)
-    val SurfaceZenExit @Composable get() = if (LocalDarkStudio.current) Color(0xE015171C) else Color(0xEFFFFFFF)
     val SurfaceScrim @Composable get() = if (LocalDarkStudio.current) Color(0x880B0D12) else Color(0x660B0D12)
 
     // --- Borders & Dividers ---
@@ -54,6 +52,7 @@ object MiltonUiTokens {
     val TextDisabled @Composable get() = if (LocalDarkStudio.current) Color(0x52FFFFFF) else Color(0xFF9EA7B5)
 
     // --- Semantic Accents ---
+    val SelectionFill = Color(0xFF3466ED)
     val AccentPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFF64B5F6) else Color(0xFF285BE0)
     val AccentPrimarySoft @Composable get() = if (LocalDarkStudio.current) Color(0xFF90CAF9) else Color(0xFF1D51CC)
     val AccentPrimaryContainer @Composable get() = if (LocalDarkStudio.current) Color(0xFF243B5E) else Color(0xFFE3EDFF)
@@ -91,15 +90,15 @@ object MiltonUiTokens {
     // --- Corner Radius Scale ---
     val RadiusDock = 17.dp
     val RadiusWindow = 19.dp
-    val RadiusDialog = 14.dp
-    val RadiusCard = 8.dp
+    val RadiusDialog = 22.dp
+    val RadiusCard = 12.dp
     val RadiusControl = 10.dp
-    val RadiusChip = 5.dp
+    val RadiusChip = 8.dp
 
     // --- Elevation Scale ---
     val ElevationDock = 7.dp
-    val ElevationPopover = 10.dp
-    val ElevationDialog = 24.dp
+    val ElevationPopover = 8.dp
+    val ElevationDialog = 12.dp
 
     // --- Legible Typography Scale ---
     val TypeTitle = 14.sp
@@ -182,7 +181,7 @@ fun MiltonPopoverSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
     color: Color = MiltonUiTokens.SurfacePopover,
-    borderColor: Color = MiltonUiTokens.BorderDefault,
+    borderColor: Color = MiltonUiTokens.BorderSubtle,
     elevation: Dp = MiltonUiTokens.ElevationPopover,
     content: @Composable () -> Unit
 ) {

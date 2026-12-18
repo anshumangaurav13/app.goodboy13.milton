@@ -60,6 +60,9 @@ fun KeyboardShortcutsDialog(
             items = listOf(
                 ShortcutItem(listOf("1-Finger Drag"), "Pan canvas"),
                 ShortcutItem(listOf("2-Finger Pinch / Twist"), "Zoom & rotate canvas"),
+                ShortcutItem(listOf("Tap active tool"), "Open full settings"),
+                ShortcutItem(listOf("Drag rail grip"), "Move toolbar or tap to switch sides"),
+                ShortcutItem(listOf("Hold color"), "Eyedropper"),
                 ShortcutItem(listOf("2-Finger Tap"), "Undo"),
                 ShortcutItem(listOf("3-Finger Tap"), "Redo"),
                 ShortcutItem(listOf("Tap / Hold Zoom Pill"), "Cycle 50% / 100% · Hold to lock"),
@@ -137,7 +140,7 @@ fun KeyboardShortcutsDialog(
                 .padding(MiltonUiTokens.SpaceMd),
             shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog),
             color = MiltonUiTokens.SurfaceDialog,
-            border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
+            border = BorderStroke(1.dp, MiltonUiTokens.BorderSubtle),
             shadowElevation = MiltonUiTokens.ElevationDialog
         ) {
             Column(modifier = Modifier.padding(MiltonUiTokens.SpaceLg)) {
@@ -165,7 +168,7 @@ fun KeyboardShortcutsDialog(
                     }
                     IconButton(
                         onClick = onDismissRequest,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,

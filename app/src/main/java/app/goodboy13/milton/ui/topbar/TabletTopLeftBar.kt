@@ -197,7 +197,7 @@ fun TabletTopLeftBar(
                         ) {
                             MiltonPopoverSurface(
                                 shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-                                modifier = Modifier.width(210.dp)
+                                modifier = Modifier.width(224.dp)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -638,7 +638,7 @@ private fun CompactMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = 40.dp)
             .padding(horizontal = 4.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
             .background(if (isSubmenuOpen) MiltonUiTokens.SurfaceCardSelected else Color.Transparent)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,7 +54,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -261,90 +259,21 @@ fun LayersPopover(
 
     MiltonPopoverSurface(
         shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-        modifier = modifier.width(268.dp)
+        modifier = modifier.width(288.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiltonUiTokens.SurfaceHeader)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            PanelHeader(
+                "Layers", onClose,
+                detail = if (isTransformMode) "${selectedTransformLayerIds.size} selected"
+                    else "${layers.size}/${LayerManager.MAX_LAYERS}"
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Layers",
-                        fontSize = MiltonUiTokens.TypeSection,
-                        fontWeight = FontWeight.Bold,
-                        color = MiltonUiTokens.TextPrimary
-                    )
-                    Text(
-                        text = "${layers.size}/${LayerManager.MAX_LAYERS}",
-                        fontSize = MiltonUiTokens.TypeCaption,
-                        fontFamily = FontFamily.Monospace,
-                        color = MiltonUiTokens.TextMuted
-                    )
-                    if (isTransformMode) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                                .background(MiltonUiTokens.AccentPrimaryContainer)
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "Multi (${selectedTransformLayerIds.size})",
-                                fontSize = MiltonUiTokens.TypeCaption,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MiltonUiTokens.AccentPrimarySoft
-                            )
-                        }
-                    }
+                IconButton(onImportImage, Modifier.size(40.dp), enabled = canAdd) {
+                    Icon(Icons.Default.AddPhotoAlternate, "Import Image Layer", Modifier.size(20.dp),
+                        tint = if (canAdd) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled)
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = onImportImage,
-                        enabled = canAdd,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
-                            contentDescription = "Import Image Layer",
-                            tint = if (canAdd) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onAddLayer,
-                        enabled = canAdd,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Add Layer",
-                            tint = if (canAdd) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextDisabled,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close Layers",
-                            tint = MiltonUiTokens.TextMuted,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                IconButton(onAddLayer, Modifier.size(40.dp), enabled = canAdd) {
+                    Icon(Icons.Default.Add, "Add Layer", Modifier.size(22.dp),
+                        tint = if (canAdd) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextDisabled)
                 }
             }
 

@@ -2,7 +2,6 @@ package app.goodboy13.milton.ui.rail
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -17,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -25,7 +23,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.brush.BrushType
@@ -37,8 +34,6 @@ import app.goodboy13.milton.ui.state.ToolUiState
 import app.goodboy13.milton.ui.theme.FloatingSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
 import kotlin.math.abs
-import kotlin.math.ln
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
 @Composable
@@ -46,8 +41,8 @@ fun TabletToolRail(
     tool: ToolUiState,
     actions: ToolActions,
     grip: Modifier,
-    onQuick: () -> Unit,
-    onStudio: () -> Unit
+    studioOpen: Boolean,
+    onStudio: (Boolean) -> Unit
 ) {
     FloatingSurface(radius = 22.dp) {
         Column(
@@ -64,21 +59,20 @@ fun TabletToolRail(
             }
             for (brush in listOf(BrushType.PENCIL, BrushType.ERASER, BrushType.LASSO, BrushType.LIQUIFY)) {
                 val selected = active == brush && !tool.isEyedropperActive
-                val sketch = brush == BrushType.PENCIL || brush == BrushType.ERASER
                 ToolButton(brush, selected, onTap = {
                     if (!selected) actions.onBrushTypeChange(brush)
-                    else if (sketch) onQuick() else onStudio()
+                    else onStudio(!studioOpen)
                 }, onHold = {
                     if (!selected) actions.onBrushTypeChange(brush)
-                    onStudio()
+                    onStudio(true)
                 })
             }
             if (active == BrushType.LASSO || active == BrushType.LIQUIFY) return@Column
             HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Style.DividerSubtle)
             Scrubber("Size", Icons.Outlined.Adjust, tool.brushSize, actions.onBrushSizeChange,
-                actions.onBrushAdjustmentActiveChange, onQuick)
+                actions.onBrushAdjustmentActiveChange) { onStudio(!studioOpen) }
             Scrubber("Opacity", Icons.Outlined.WaterDrop, tool.brushOpacity, actions.onBrushOpacityChange,
-                actions.onBrushAdjustmentActiveChange, onQuick)
+                actions.onBrushAdjustmentActiveChange) { onStudio(!studioOpen) }
         }
     }
 }
@@ -89,10 +83,13 @@ private fun ToolButton(brush: BrushType, active: Boolean, onTap: () -> Unit, onH
     val hold by rememberUpdatedState(onHold)
     val haptic = LocalHapticFeedback.current
     val bg by animateColorAsState(
-        if (active) Color(0xFF3466ED) else Color.Transparent,
+        if (active) Style.SelectionFill else Color.Transparent,
         spring(stiffness = 850f), label = "Tool selection"
     )
-    val tint = if (active) Color.White else Style.TextPrimary
+    val tint by animateColorAsState(
+        if (active) Color.White else Style.TextPrimary,
+        spring(stiffness = 850f), label = "Tool icon"
+    )
     val icon = Modifier.size(25.dp)
     Box(
         Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(bg)
@@ -174,69 +171,5 @@ private fun Scrubber(
     ) {
         Icon(icon, null, Modifier.size(20.dp), tint)
         Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
-    }
-}
-
-@Composable
-fun QuickBrushPanel(tool: ToolUiState, actions: ToolActions, onStudio: () -> Unit) {
-    FloatingSurface(radius = 20.dp) {
-        Column(Modifier.width(212.dp).padding(horizontal = 18.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (tool.brushType == BrushType.PENCIL) tool.activePreset else tool.brushType.displayName,
-                    Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                    color = Style.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                IconButton(onStudio, Modifier.size(40.dp)) {
-                    Icon(Icons.Outlined.Tune, "Brush Studio", tint = Style.AccentPrimary, modifier = Modifier.size(21.dp))
-                }
-            }
-            QuickSlider("Size", "${tool.brushSize.roundToInt()} px", ln(tool.brushSize.coerceAtLeast(1f)) / ln(1000f),
-                { actions.onBrushSizeChange(1000f.pow(it)) }, actions.onBrushAdjustmentActiveChange)
-            QuickSlider("Opacity", "${(tool.brushOpacity * 100).roundToInt()}%", tool.brushOpacity,
-                { actions.onBrushOpacityChange(it.coerceAtLeast(0.01f)) }, actions.onBrushAdjustmentActiveChange)
-        }
-    }
-}
-
-@Composable
-private fun QuickSlider(
-    label: String, readout: String, fraction: Float, change: (Float) -> Unit, adjust: (Boolean, String) -> Unit
-) {
-    val set by rememberUpdatedState(change)
-    val preview by rememberUpdatedState(adjust)
-    val accent = Style.AccentPrimary
-    val track = Style.BorderSubtle
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 13.sp, color = Style.TextMuted)
-        Text(readout, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Style.TextPrimary)
-    }
-    Canvas(Modifier.fillMaxWidth().height(36.dp).semantics {
-        contentDescription = label
-        stateDescription = readout
-        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-        setProgress { set(it.coerceIn(0f, 1f)); true }
-    }.pointerInput(label) {
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            down.consume()
-            val inset = 7.dp.toPx()
-            fun update(x: Float) = set(((x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f))
-            preview(true, label)
-            try {
-                update(down.position.x)
-                drag(down.id) { update(it.position.x); it.consume() }
-            } finally {
-                preview(false, label)
-            }
-        }
-    }) {
-        val r = 7.dp.toPx()
-        val thumb = Offset(r + (size.width - 2 * r) * fraction, center.y)
-        val left = Offset(r, center.y)
-        drawLine(track, left, Offset(size.width - r, center.y), 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-        drawLine(accent, left, thumb, 4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-        drawCircle(accent, r, thumb)
-        drawCircle(Color.White, 2.5.dp.toPx(), thumb)
     }
 }

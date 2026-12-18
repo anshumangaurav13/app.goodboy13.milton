@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,13 +30,12 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.ui.state.BrushStampPreviewState
-import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
+import app.goodboy13.milton.ui.theme.FloatingSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlin.math.roundToInt
 
@@ -149,9 +147,8 @@ fun BrushStampPreviewOverlay(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Crisp Value Readout Pill
-                MiltonPopoverSurface(
-                    shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
-                    elevation = 10.dp
+                FloatingSurface(
+                    radius = 22.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -170,7 +167,6 @@ fun BrushStampPreviewOverlay(
                             text = "${preview.sizePx.roundToInt()} px",
                             fontSize = MiltonUiTokens.TypeLabel,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
                             color = MiltonUiTokens.TextPrimary
                         )
                         Text(
@@ -182,7 +178,6 @@ fun BrushStampPreviewOverlay(
                             text = "${(preview.opacity.coerceIn(0f, 1f) * 100f).roundToInt()}%",
                             fontSize = MiltonUiTokens.TypeLabel,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
                             color = MiltonUiTokens.AccentCaution
                         )
                         if (isScaleClamped) {

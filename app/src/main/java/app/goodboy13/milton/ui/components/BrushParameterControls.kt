@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1186,51 +1185,21 @@ fun BrushStudioPopover(
 
     MiltonPopoverSurface(
         shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-        modifier = modifier.width(248.dp)
+        modifier = modifier.width(278.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiltonUiTokens.SurfaceHeader)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val tint = MiltonUiTokens.AccentPrimary
-                    when (brushType) {
-                        BrushType.PEN -> PenIcon(tint = tint, modifier = Modifier.size(16.dp))
-                        BrushType.PENCIL -> PencilIcon(tint = tint, modifier = Modifier.size(16.dp))
-                        BrushType.PAINTBRUSH -> PaintbrushIcon(tint = tint, modifier = Modifier.size(16.dp))
-                        BrushType.ERASER -> EraserIcon(tint = tint, modifier = Modifier.size(16.dp))
-                        BrushType.LASSO -> LassoIcon(tint = tint, modifier = Modifier.size(16.dp))
-                        BrushType.LIQUIFY -> LiquifyIcon(tint = tint, modifier = Modifier.size(16.dp))
-                    }
-                    Text(
-                        text = brushType.displayName,
-                        fontSize = MiltonUiTokens.TypeSection,
-                        fontWeight = FontWeight.Bold,
-                        color = MiltonUiTokens.TextPrimary
-                    )
+            PanelHeader(brushType.displayName, onClose, leading = {
+                val tint = MiltonUiTokens.AccentPrimary
+                val icon = Modifier.size(21.dp)
+                when (brushType) {
+                    BrushType.PEN -> PenIcon(tint, icon)
+                    BrushType.PENCIL -> PencilIcon(tint, icon)
+                    BrushType.PAINTBRUSH -> PaintbrushIcon(tint, icon)
+                    BrushType.ERASER -> EraserIcon(tint, icon)
+                    BrushType.LASSO -> LassoIcon(tint, icon)
+                    BrushType.LIQUIFY -> LiquifyIcon(tint, icon)
                 }
-
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close Brush Studio",
-                        tint = MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+            })
 
             Column(
                 modifier = Modifier
@@ -1818,7 +1787,7 @@ private fun PaperTextureTileCard(
                 .fillMaxWidth()
                 .height(30.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(Color(0xFF232730))
+                .background(MiltonUiTokens.SurfaceInset)
         ) {
             if (thumbnail != null) {
                 Image(

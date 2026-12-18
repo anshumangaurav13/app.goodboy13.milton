@@ -1,0 +1,133 @@
+package app.goodboy13.milton.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
+
+/** Keep the two exit actions reachable even when the tool options need to scroll. */
+@Composable
+internal fun BoxScope.EditToolbar(
+    tool: String,
+    onCancel: () -> Unit,
+    onCommit: () -> Unit,
+    secondRow: Boolean = false,
+    modes: (@Composable () -> Unit)? = null,
+    controls: @Composable RowScope.() -> Unit
+) {
+    var finishing by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val entrance = remember { MutableTransitionState(false).apply { targetState = true } }
+    AnimatedVisibility(
+        visibleState = entrance,
+        modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        enter = fadeIn() + slideInVertically(spring(dampingRatio = 1f, stiffness = 550f)) { it / 4 }
+    ) {
+        FloatingSurface(radius = 21.dp) {
+            Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (secondRow && modes != null) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp)) { modes() }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!secondRow && modes != null) {
+                            modes()
+                            EditDivider()
+                        }
+                        controls()
+                    }
+                    EditDivider()
+                    EditButton("Cancel $tool", enabled = !finishing, onClick = {
+                        if (!finishing) {
+                            finishing = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCancel()
+                        }
+                    }) { Icon(Icons.Outlined.Close, null, tint = it) }
+                    EditButton("Apply $tool", primary = true, enabled = !finishing, onClick = {
+                        if (!finishing) {
+                            finishing = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onCommit()
+                        }
+                    }) { Icon(Icons.Outlined.Check, null, tint = it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EditDivider() {
+    VerticalDivider(Modifier.padding(horizontal = 7.dp).height(23.dp), color = Style.DividerSubtle)
+}
+
+@Composable
+internal fun ResetEditButton(tool: String, onReset: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    EditButton("Reset $tool", onClick = {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onReset()
+    }) { Icon(Icons.Outlined.Refresh, null, tint = it) }
+}
+
+@Composable
+internal fun EditButton(
+    label: String,
+    active: Boolean? = null,
+    primary: Boolean = false,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit
+) {
+    val filled = active == true || primary
+    val background by animateColorAsState(
+        if (filled) Style.SelectionFill else Color.Transparent,
+        spring(stiffness = 850f), label = "Edit button"
+    )
+    val tint by animateColorAsState(
+        if (filled) Color.White else Style.TextPrimary,
+        spring(stiffness = 850f), label = "Edit icon"
+    )
+    Box(
+        modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(background)
+            .semantics {
+                contentDescription = label
+                if (active != null) selected = active
+            }.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { icon(tint) }
+}
