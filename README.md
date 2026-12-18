@@ -60,7 +60,11 @@ Never worry about canvas boundaries or fixed resolutions again. Just pick up you
 
 Tap the selected brush again to open Brush Studio. Start with **Hard Pencil** for construction lines, **Sketch Pencil** for contours and hatching, or **Soft Graphite** for broad shading. Tilt the stylus across the stroke to widen the mark.
 
-Choose a preset, then tap a **Tip** thumbnail below the stroke preview to change its shape. **Save** keeps the tip with your custom preset. After an upgrade, tap a factory preset to load its new pressure curves and settings. Older custom presets keep the round tip.
+Choose a preset, then tap a **Tip** thumbnail below the stroke preview to change its shape.
+
+- For a non-round tip, drag **Tip angle** or tap it to enter a clockwise rotation. At 0° the stamp keeps its original cut. For example, 30° makes the Chisel horizontal.
+- Turn on **Follow stylus** to align the tip with the direction the pen leans. **Tip offset** adds a rotation to that direction. Near vertical, the tip holds its last reliable angle. A new stroke starts at the fixed angle if the pen is upright or lacks orientation data.
+- **Save** stores the shape, angle and follow setting in a custom preset. Paper rotation stays independent. After an upgrade, tap a factory preset to load its new pressure curves and settings. Older custom presets keep the round tip.
 
 [Compare all ten brush strokes and eight tips](docs/brush-strokes.png)
 

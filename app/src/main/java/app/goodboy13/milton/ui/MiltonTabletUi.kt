@@ -366,6 +366,8 @@ fun MiltonTabletUi(
                 onTiltBezierConfigChange = actions.tool.onTiltBezierConfigChange,
                 tip = state.tool.tip,
                 onBrushTipChange = actions.tool.onBrushTipChange,
+                tipRotation = state.tool.tipRotation,
+                onTipRotationChange = actions.tool.onTipRotationChange,
                 grainType = state.tool.grainType,
                 onGrainTypeChange = actions.tool.onGrainTypeChange,
                 grainScale = state.tool.grainScale,
@@ -481,6 +483,8 @@ fun MiltonTabletUi(
         // 7. Live Brush Stamp Adjustment Preview Indicator
         BrushStampPreviewOverlay(
             tip = state.tool.tip,
+            rotationDegrees = state.tool.tipRotation.degrees + state.viewport.rotationDegrees,
+            flipped = state.viewport.isCanvasFlipped,
             preview = state.tool.stampPreview,
             zoomLevel = state.viewport.zoomLevel,
             modifier = Modifier.zIndex(15f)

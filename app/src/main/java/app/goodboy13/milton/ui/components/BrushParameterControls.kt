@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
+import app.goodboy13.milton.core.brush.TipRotation
 import app.goodboy13.milton.core.brush.TipMasks
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.GraphitePreset
@@ -216,7 +217,9 @@ fun ValueDragControl(
                                 val dx = curX - lastX
                                 lastX = curX
 
-                                val factor = if (unit != "%" && span > 150f) {
+                                val factor = if (unit == "°") {
+                                    span / size.width.coerceAtLeast(1)
+                                } else if (unit != "%" && span > 150f) {
                                     (0.03f + 0.0065f * accumulatedValue).coerceIn(0.03f, 7.0f)
                                 } else {
                                     (span / 260f).coerceAtLeast(0.22f)
@@ -597,6 +600,7 @@ private fun renderStrokePreviewIntoScratch(
     flowBezierConfig: BezierControlPoints,
     flowVelocityBezierConfig: BezierControlPoints,
     tip: BrushTip,
+    tipDegrees: Float,
     grainType: Int,
     grainScale: Float,
     grainDepth: Float,
@@ -667,6 +671,9 @@ private fun renderStrokePreviewIntoScratch(
     val cp2X = width * 0.66f
     val cp2Y = height * 0.92f
 
+    val radians = tipDegrees * (PI.toFloat() / 180f)
+    val cosTip = cos(radians)
+    val sinTip = sin(radians)
     val spacing = tip.spacing(BrushDefaults.getDefaultSpacing(brushType))
     var t = 0f
     var i = 0
@@ -720,7 +727,9 @@ private fun renderStrokePreviewIntoScratch(
                 val wetBleed = (tooth - 0.5f) * 0.22f * wetness * (0.40f + 0.60f * grainDepth)
                 val wSmooth = previewSmoothstep(0.35f, 0.95f, dist)
                 val wetHardness = effHardness + (effHardness.coerceAtMost(0.68f) - effHardness) * (wetness * 0.55f)
-                val leadEdge = TipMasks.coverage(tip, dx / radius, dy / radius, wetHardness, wetBleed * wSmooth)
+                val tipX = (dx * cosTip + dy * sinTip) / radius
+                val tipY = (dy * cosTip - dx * sinTip) / radius
+                val leadEdge = TipMasks.coverage(tip, tipX, tipY, wetHardness, wetBleed * wSmooth)
                 var coverage = leadEdge * dabAlpha
 
                 if (brushType == BrushType.PENCIL) {
@@ -849,6 +858,7 @@ fun StrokePreviewBox(
     flowBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     flowVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     tip: BrushTip = BrushTip.ROUND,
+    tipDegrees: Float = 0f,
     grainType: Int = BrushDefaults.GRAIN_MEDIUM,
     grainScale: Float = 1.0f,
     grainDepth: Float = 0.60f,
@@ -896,6 +906,7 @@ fun StrokePreviewBox(
         flowBezierConfig,
         flowVelocityBezierConfig,
         tip,
+        tipDegrees,
         grainType,
         grainScale,
         grainDepth,
@@ -924,6 +935,7 @@ fun StrokePreviewBox(
                 flowBezierConfig = flowBezierConfig,
                 flowVelocityBezierConfig = flowVelocityBezierConfig,
                 tip = tip,
+                tipDegrees = tipDegrees,
                 grainType = grainType,
                 grainScale = grainScale,
                 grainDepth = grainDepth,
@@ -1070,6 +1082,8 @@ fun BrushStudioPopover(
     onTiltBezierConfigChange: (BezierControlPoints) -> Unit = {},
     tip: BrushTip = BrushTip.ROUND,
     onBrushTipChange: (BrushTip) -> Unit = {},
+    tipRotation: TipRotation = TipRotation.DEFAULT,
+    onTipRotationChange: (TipRotation) -> Unit = {},
     grainType: Int = BrushDefaults.GRAIN_MEDIUM,
     onGrainTypeChange: (Int) -> Unit = {},
     grainScale: Float = 1.0f,
@@ -1389,6 +1403,7 @@ fun BrushStudioPopover(
                     flowBezierConfig = flowBezierConfig,
                     flowVelocityBezierConfig = flowVelocityBezierConfig,
                     tip = tip,
+                    tipDegrees = tipRotation.degrees,
                     grainType = grainType,
                     grainScale = grainScale,
                     grainDepth = grainDepth,
@@ -1398,7 +1413,9 @@ fun BrushStudioPopover(
                     multiply = brushMultiply
                 )
 
-                if (brushType == BrushType.PENCIL) BrushTipPicker(tip, onBrushTipChange)
+                if (brushType == BrushType.PENCIL) {
+                    BrushTipPicker(tip, onBrushTipChange, tipRotation, onTipRotationChange, onTextInputActiveChanged)
+                }
 
                 // 3. Parameters with Exclusive Inline Accordion Curves
                 StudioSectionHeader("Stroke & Dynamics")

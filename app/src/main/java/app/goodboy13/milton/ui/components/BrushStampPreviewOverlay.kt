@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +51,8 @@ import kotlin.math.roundToInt
 fun BrushStampPreviewOverlay(
     preview: BrushStampPreviewState,
     tip: BrushTip,
+    rotationDegrees: Float,
+    flipped: Boolean,
     zoomLevel: Float,
     modifier: Modifier = Modifier
 ) {
@@ -115,12 +118,17 @@ fun BrushStampPreviewOverlay(
                             }
                             else -> {
                                 val diameter = (radius * 2f).roundToInt()
-                                drawImage(
-                                    image = stamp,
-                                    dstOffset = IntOffset((center.x - radius).roundToInt(), (center.y - radius).roundToInt()),
-                                    dstSize = IntSize(diameter, diameter),
-                                    colorFilter = ColorFilter.tint(baseColor.copy(alpha = alpha))
-                                )
+                                withTransform({
+                                    if (flipped) scale(-1f, 1f, center)
+                                    rotate(rotationDegrees, center)
+                                }) {
+                                    drawImage(
+                                        image = stamp,
+                                        dstOffset = IntOffset((center.x - radius).roundToInt(), (center.y - radius).roundToInt()),
+                                        dstSize = IntSize(diameter, diameter),
+                                        colorFilter = ColorFilter.tint(baseColor.copy(alpha = alpha))
+                                    )
+                                }
                                 drawCircle(
                                     color = MiltonUiTokens.OverlayDarkCasing,
                                     radius = radius,

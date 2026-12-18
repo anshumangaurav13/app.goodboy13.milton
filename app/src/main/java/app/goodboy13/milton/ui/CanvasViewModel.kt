@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
+import app.goodboy13.milton.core.brush.TipRotation
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
@@ -239,6 +240,7 @@ class CanvasViewModel : ViewModel() {
                     flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
                     tip = canvasView.brushEngine.properties.tip,
+                    tipRotation = canvasView.brushEngine.properties.tipRotation,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
@@ -277,6 +279,7 @@ class CanvasViewModel : ViewModel() {
                     flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
                     tip = canvasView.brushEngine.properties.tip,
+                    tipRotation = canvasView.brushEngine.properties.tipRotation,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
@@ -398,6 +401,7 @@ class CanvasViewModel : ViewModel() {
                     flowVelocityBezierConfig = canvasView.flowVelocityBezierConfig,
                     tiltBezierConfig = canvasView.tiltBezierConfig,
                     tip = canvasView.brushEngine.properties.tip,
+                    tipRotation = canvasView.brushEngine.properties.tipRotation,
                     grainType = canvasView.grainType,
                     grainScale = canvasView.grainScale,
                     grainDepth = canvasView.grainDepth,
@@ -717,7 +721,15 @@ class CanvasViewModel : ViewModel() {
         if (canvasView.brushType != BrushType.PENCIL) return
         canvasView.brushEngine.properties.pencilTip = tip
         appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(it, tip) }
-        _uiState.update { it.copy(tool = it.tool.copy(tip = tip)) }
+        val rotation = canvasView.brushEngine.properties.tipRotation
+        _uiState.update { it.copy(tool = it.tool.copy(tip = tip, tipRotation = rotation)) }
+    }
+
+    fun setTipRotation(rotation: TipRotation, canvasView: MiltonCanvasView) {
+        if (canvasView.brushType != BrushType.PENCIL) return
+        canvasView.brushEngine.properties.pencilRotation = rotation
+        appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(it, rotation) }
+        _uiState.update { it.copy(tool = it.tool.copy(tipRotation = rotation)) }
     }
 
     fun setGrainType(type: Int, canvasView: MiltonCanvasView) {
@@ -840,6 +852,7 @@ class CanvasViewModel : ViewModel() {
                     particleNoise = preset.particleNoise,
                     grainDepth = preset.grainDepth,
                     tip = preset.tip,
+                    tipRotation = preset.tipRotation,
                     grainType = preset.grainType,
                     grainScale = preset.grainScale,
                     grainRotation = preset.grainRotation,
@@ -870,6 +883,7 @@ class CanvasViewModel : ViewModel() {
         val newPreset = app.goodboy13.milton.core.constants.GraphitePreset(
             name = cleanName,
             tip = canvasView.brushEngine.properties.tip,
+            tipRotation = canvasView.brushEngine.properties.tipRotation,
             size = canvasView.brushSize,
             opacity = canvasView.brushOpacity,
             hardness = canvasView.brushHardness,
