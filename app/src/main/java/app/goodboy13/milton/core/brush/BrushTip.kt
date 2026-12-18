@@ -6,15 +6,16 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Stored by name in preferences. Only in-memory dabs use the texture layer index. */
-enum class BrushTip(val label: String) {
-    ROUND("Round"),
+// Major axis as drawn by TipMasks, measured clockwise from positive canvas X.
+enum class BrushTip(val label: String, val axisDegrees: Float = -30f) {
+    ROUND("Round", 0f),
     GRAPHITE("Graphite"),
     FLAT_LEAD("Flat lead"),
     CHARCOAL("Charcoal"),
     POINTED("Pointed"),
     CHISEL("Chisel"),
     FILBERT("Filbert"),
-    BRISTLE("Bristle");
+    BRISTLE("Bristle", 90f);
 
     // Narrow tips need more overlap when travelling across the short axis.
     fun spacing(requested: Float): Float = when (this) {
@@ -30,7 +31,7 @@ enum class BrushTip(val label: String) {
 
     companion object {
         fun fromName(name: String?) = entries.firstOrNull { it.name == name } ?: ROUND
-        fun fromMode(mode: Int) = entries.getOrNull(mode ushr 8) ?: ROUND
+        fun fromMode(mode: Int) = entries.getOrNull((mode ushr 8) and 0xff) ?: ROUND
     }
 }
 

@@ -4,6 +4,7 @@ import android.opengl.GLES30
 import android.util.Log
 import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.TipMasks
+import app.goodboy13.milton.core.brush.TipRotation
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -24,6 +25,7 @@ class DabShader {
         val uHardnessLoc: Int,
         val uBrushModeLoc: Int,
         val uTipLoc: Int,
+        val uTipAxisLoc: Int,
         val uMasksLoc: Int,
         val uPressureLoc: Int,
         val uWorldOffsetLoc: Int,
@@ -49,6 +51,7 @@ class DabShader {
                 uRadiusLoc = GLES30.glGetUniformLocation(programId, "uRadius"),
                 uColorLoc = GLES30.glGetUniformLocation(programId, "uColor"),
                 uHardnessLoc = GLES30.glGetUniformLocation(programId, "uHardness"),
+                uTipAxisLoc = GLES30.glGetUniformLocation(programId, "uTipAxis"),
                 uTipLoc = GLES30.glGetUniformLocation(programId, "uTip"),
                 uMasksLoc = GLES30.glGetUniformLocation(programId, "uMasks"),
                 uBrushModeLoc = GLES30.glGetUniformLocation(programId, "uBrushMode"),
@@ -166,6 +169,7 @@ class DabShader {
             uniform float uHardness;
             uniform highp sampler2DArray uMasks;
             uniform int uTip;
+            uniform vec2 uTipAxis;
             uniform int uBrushMode; // 0 = Pen, 1 = Pencil, 2 = Paintbrush
             uniform float uPressure;
             uniform int uIsEraser;
@@ -192,7 +196,9 @@ class DabShader {
                 float dist = length(local);
                 float pigment = 1.0;
                 if (uTip != 0) {
-                    vec2 mask = texture(uMasks, vec3(local * 0.5 + 0.5, float(uTip))).rg;
+                    // Inverse-rotate only the tip. Paper and pigment pores stay in world space.
+                    vec2 uv = vec2(dot(local, uTipAxis), dot(local, vec2(-uTipAxis.y, uTipAxis.x)));
+                    vec2 mask = texture(uMasks, vec3(uv * 0.5 + 0.5, float(uTip))).rg;
                     // Below a few pixels, a thin chisel can fall between pixel centers.
                     float detail = smoothstep(1.0, 3.0, vRadius);
                     dist = mix(dist, max(dist, mask.r * ${TipMasks.DISTANCE_RANGE}), detail);
@@ -509,11 +515,16 @@ $commonDabAlphaEval
             GLES30.glUniform1f(handles.uHardnessLoc, clampedHardness)
         }
 
-        if (!hasCachedUniforms || brushMode != cachedBrushMode) {
-            cachedBrushMode = brushMode
+        val changed = brushMode xor cachedBrushMode
+        if (!hasCachedUniforms || (changed and 0xffff) != 0) {
             GLES30.glUniform1i(handles.uBrushModeLoc, brushMode and 0xff)
             GLES30.glUniform1i(handles.uTipLoc, BrushTip.fromMode(brushMode).ordinal)
         }
+        if (!hasCachedUniforms || (changed ushr 16) != 0) {
+            val angle = Math.toRadians(TipRotation.fromMode(brushMode).toDouble())
+            GLES30.glUniform2f(handles.uTipAxisLoc, Math.cos(angle).toFloat(), Math.sin(angle).toFloat())
+        }
+        cachedBrushMode = brushMode
 
         val clampedPressure = pressure.coerceIn(0.01f, 1.0f)
         if (!hasCachedUniforms || clampedPressure != cachedPressure) {

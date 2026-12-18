@@ -397,6 +397,7 @@ object MiltonNative {
         pressure: Float,
         eventTimeMillis: Long,
         tilt: Float,
+        tipAngleTenths: Int,
         outDirectBuf: java.nio.ByteBuffer,
         headIndex: Long,
         capacity: Int
@@ -410,6 +411,7 @@ object MiltonNative {
         pressure: Float,
         eventTimeMillis: Long,
         tilt: Float,
+        tipAngleTenths: Int,
         outDirectBuf: java.nio.ByteBuffer,
         headIndex: Long,
         capacity: Int

@@ -64,7 +64,8 @@ data class BrushProperties(
     var wetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
     var multiply: Float = BrushDefaults.getDefaultMultiply(BrushType.PENCIL),
     var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
-    var pencilTip: BrushTip = BrushTip.GRAPHITE
+    var pencilTip: BrushTip = BrushTip.GRAPHITE,
+    var pencilRotation: TipRotation = TipRotation.DEFAULT
 ) {
     val tip: BrushTip
         get() = when (brushType) {
@@ -72,6 +73,9 @@ data class BrushProperties(
             BrushType.PAINTBRUSH -> BrushTip.BRISTLE
             else -> BrushTip.ROUND
         }
+
+    val tipRotation: TipRotation
+        get() = if (brushType == BrushType.PENCIL && tip != BrushTip.ROUND) pencilRotation else TipRotation.DEFAULT
 
     val dabMode: Int get() = tip.pack(brushMode)
 
@@ -112,6 +116,7 @@ data class BrushProperties(
     fun applyGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset) {
         activePreset = preset.name
         pencilTip = preset.tip
+        pencilRotation = preset.tipRotation
         size = preset.size
         opacity = preset.opacity
         hardness = preset.hardness
@@ -244,8 +249,10 @@ data class BrushProperties(
         if (selected == null) {
             app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
             pencilTip = BrushTip.GRAPHITE
+            pencilRotation = TipRotation.DEFAULT
         } else {
             pencilTip = app.goodboy13.milton.core.preferences.ToolPreferences.loadPencilTip(context, selected.tip)
+            pencilRotation = app.goodboy13.milton.core.preferences.ToolPreferences.loadTipRotation(context, selected.tipRotation)
         }
         applyPreset(active, saveCurrentFirst = false)
     }
@@ -277,6 +284,7 @@ data class BrushProperties(
         savedMultiplies[brushType] = multiply
         app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
         app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(context, pencilTip)
+        app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(context, pencilRotation)
         app.goodboy13.milton.core.preferences.ToolPreferences.saveActiveBrushType(context, brushType)
         for (t in BrushType.values()) {
             savedSizes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSize(context, t, it) }

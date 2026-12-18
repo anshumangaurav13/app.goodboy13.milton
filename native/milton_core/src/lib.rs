@@ -1479,6 +1479,7 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushS
     pressure: jfloat,
     event_time_millis: jlong,
     tilt: jfloat,
+    tip_angle: jint,
     out_direct_buf: JByteBuffer<'local>,
     head_index: jlong,
     capacity: jint,
@@ -1504,7 +1505,7 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushS
     };
 
     let count = engine.start_stroke_ring(
-        world_x, world_y, pressure, event_time_millis, tilt,
+        world_x, world_y, pressure, event_time_millis, tilt, tip_angle,
         base_slice, head_index as u64, capacity as usize,
     );
     count as jint
@@ -1520,6 +1521,7 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushA
     pressure: jfloat,
     event_time_millis: jlong,
     tilt: jfloat,
+    tip_angle: jint,
     out_direct_buf: JByteBuffer<'local>,
     head_index: jlong,
     capacity: jint,
@@ -1545,7 +1547,7 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushA
     };
 
     let count = engine.add_point_ring(
-        world_x, world_y, pressure, event_time_millis, tilt,
+        world_x, world_y, pressure, event_time_millis, tilt, tip_angle,
         base_slice, head_index as u64, capacity as usize,
     );
     count as jint

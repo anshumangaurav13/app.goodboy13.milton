@@ -18,18 +18,19 @@ import java.nio.IntBuffer
  * - Asynchronous frames on the GL render thread never experience race conditions with
  *   subsequent strokes starting on the UI thread.
  *
- * Stride (11 ints/floats = 44 bytes per dab):
+ * Stride (12 ints/floats = 48 bytes per dab):
  * [0] x: Float
  * [1] y: Float
  * [2] radius: Float
  * [3] alpha: Float
  * [4] colorRgb: Int
  * [5] hardness: Float
- * [6] brushMode: Int (low byte engine, next byte stamp)
+ * [6] brushMode: Int (low byte engine, next byte stamp, bits 16..27 rotation in 0.1 degrees)
  * [7] pressure: Float
  * [8] tilt: Float
  * [9] isEraser: Int (1 = true, 0 = false)
  * [10] flow: Float
+ * [11] arcLength: Float
  */
 class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
 
@@ -136,7 +137,7 @@ class NativeDabRingBuffer(val capacity: Int = DEFAULT_CAPACITY) {
     inline fun getHardnessBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 5)
     inline fun getBrushModeBySlot(slot: Int): Int {
         val raw = intBuffer.get(slot * STRIDE_FLOATS + 6)
-        return if (raw in 0..0xffff) raw else floatBuffer.get(slot * STRIDE_FLOATS + 6).toInt()
+        return if (raw in 0..0x0fffffff) raw else floatBuffer.get(slot * STRIDE_FLOATS + 6).toInt()
     }
     inline fun getPressureBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 7)
     inline fun getTiltBySlot(slot: Int): Float = floatBuffer.get(slot * STRIDE_FLOATS + 8)

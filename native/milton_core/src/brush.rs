@@ -167,6 +167,7 @@ pub struct BrushEngine {
     last_flow: f32,
     last_raw_p: f32,
     last_velocity_norm: f32,
+    last_tip_angle: i32,
     last_tilt: f32,
     last_tilt_scale: f32,
     distance_from_last_dab: f32,
@@ -196,6 +197,7 @@ impl BrushEngine {
             last_flow: 1.0,
             last_raw_p: 0.5,
             last_velocity_norm: 0.0,
+            last_tip_angle: 0,
             last_tilt: 0.0,
             last_tilt_scale: 1.0,
             distance_from_last_dab: 0.0,
@@ -291,10 +293,12 @@ impl BrushEngine {
         pressure: f32,
         event_time_millis: i64,
         tilt: f32,
+        tip_angle: i32,
         base_slice: &mut [f32],
         head_index: u64,
         capacity: usize,
     ) -> usize {
+        self.last_tip_angle = tip_angle;
         self.is_stroke_active = true;
         self.current_stroke_id += 1;
         self.last_x = world_x;
@@ -341,7 +345,7 @@ impl BrushEngine {
                 self.last_alpha,
                 self.properties.color_rgb,
                 self.last_hardness,
-                self.properties.brush_mode,
+                self.properties.brush_mode | (tip_angle << 16),
                 self.last_raw_p,
                 clamped_tilt,
                 self.properties.is_eraser,
@@ -365,7 +369,7 @@ impl BrushEngine {
         out_slice: &mut [f32],
     ) -> usize {
         let cap = out_slice.len() / STRIDE_FLOATS;
-        self.start_stroke_ring(world_x, world_y, pressure, event_time_millis, tilt, out_slice, 0, cap)
+        self.start_stroke_ring(world_x, world_y, pressure, event_time_millis, tilt, 0, out_slice, 0, cap)
     }
 
     /// Adds a continuous stylus motion point with Procreate StreamLine adaptive stabilization,
@@ -377,12 +381,13 @@ impl BrushEngine {
         pressure: f32,
         event_time_millis: i64,
         tilt: f32,
+        tip_angle: i32,
         base_slice: &mut [f32],
         head_index: u64,
         capacity: usize,
     ) -> usize {
         if !self.is_stroke_active {
-            return self.start_stroke_ring(world_x, world_y, pressure, event_time_millis, tilt, base_slice, head_index, capacity);
+            return self.start_stroke_ring(world_x, world_y, pressure, event_time_millis, tilt, tip_angle, base_slice, head_index, capacity);
         }
         if capacity == 0 {
             return 0;
@@ -483,6 +488,12 @@ impl BrushEngine {
         let dy = p2_y - p1_y;
         let chord_dist = dx.hypot(dy);
 
+        // Bits 16..27 carry clockwise tenths of a degree in canvas coordinates.
+        // Interpolate across the seam on the short arc (359 to 1 goes through 0).
+        let start_angle = self.last_tip_angle;
+        let angle_delta = (tip_angle - start_angle + 1800).rem_euclid(3600) - 1800;
+        self.last_tip_angle = tip_angle;
+
         if chord_dist < 0.001 {
             return 0;
         }
@@ -556,6 +567,12 @@ impl BrushEngine {
             let ix = ((a_x * u + b_x) * u + c_x) * u + d_x;
             let iy = ((a_y * u + b_y) * u + c_y) * u + d_y;
             let ip_size = prev_size_p + (current_size_p - prev_size_p) * u;
+            let angle = if angle_delta == 0 {
+                start_angle
+            } else {
+                (start_angle + (angle_delta as f32 * u).round() as i32).rem_euclid(3600)
+            };
+            let dab_mode = self.properties.brush_mode | (angle << 16);
             let dab_alpha = prev_alpha + (current_alpha - prev_alpha) * u;
             let ip_hardness = prev_hardness + (current_hardness - prev_hardness) * u;
             let ip_flow = prev_flow + (current_flow - prev_flow) * u;
@@ -590,7 +607,7 @@ impl BrushEngine {
                         dab_alpha * 0.85,
                         self.properties.color_rgb,
                         ip_hardness,
-                        self.properties.brush_mode,
+                        dab_mode,
                         ip_raw_p,
                         clamped_tilt,
                         self.properties.is_eraser,
@@ -616,7 +633,7 @@ impl BrushEngine {
                             fil_alpha,
                             self.properties.color_rgb,
                             ip_hardness,
-                            self.properties.brush_mode,
+                            dab_mode,
                             ip_raw_p,
                             clamped_tilt,
                             self.properties.is_eraser,
@@ -643,7 +660,7 @@ impl BrushEngine {
                             fil_alpha,
                             self.properties.color_rgb,
                             ip_hardness,
-                            self.properties.brush_mode,
+                            dab_mode,
                             ip_raw_p,
                             clamped_tilt,
                             self.properties.is_eraser,
@@ -668,7 +685,7 @@ impl BrushEngine {
                         dab_alpha,
                         self.properties.color_rgb,
                         ip_hardness,
-                        self.properties.brush_mode,
+                        dab_mode,
                         ip_raw_p,
                         clamped_tilt,
                         self.properties.is_eraser,
@@ -709,7 +726,7 @@ impl BrushEngine {
         out_slice: &mut [f32],
     ) -> usize {
         let cap = out_slice.len() / STRIDE_FLOATS;
-        self.add_point_ring(world_x, world_y, pressure, event_time_millis, tilt, out_slice, 0, cap)
+        self.add_point_ring(world_x, world_y, pressure, event_time_millis, tilt, 0, out_slice, 0, cap)
     }
 
     /// Ends the stroke cleanly at the current stabilized tip position without appending
@@ -937,12 +954,12 @@ mod tests {
         let mut ring = [0.0f32; STRIDE_FLOATS * CAP];
 
         // Start stroke at head 6 (slot 6)
-        let c1 = engine.start_stroke_ring(0.0, 0.0, 0.5, 1000, 0.0, &mut ring, 6, CAP);
+        let c1 = engine.start_stroke_ring(0.0, 0.0, 0.5, 1000, 0.0, 0, &mut ring, 6, CAP);
         assert_eq!(c1, 1);
         assert_eq!(ring[6 * STRIDE_FLOATS], 0.0); // placed at slot 6
 
         // Add point with head 7 (should place dabs wrapping from slot 7 to 0, 1, 2...)
-        let c2 = engine.add_point_ring(50.0, 0.0, 0.5, 1016, 0.0, &mut ring, 7, CAP);
+        let c2 = engine.add_point_ring(50.0, 0.0, 0.5, 1016, 0.0, 0, &mut ring, 7, CAP);
         assert!(c2 > 0);
         // Dab at slot 7 (head 7)
         assert!(ring[7 * STRIDE_FLOATS] > 0.0);

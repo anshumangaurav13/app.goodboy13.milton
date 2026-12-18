@@ -12,6 +12,7 @@ import app.goodboy13.milton.core.brush.BrushDab
 import app.goodboy13.milton.core.brush.BrushEngine
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.brush.PencilDynamics
+import app.goodboy13.milton.core.brush.TipOrientation
 import app.goodboy13.milton.core.gl.DabPacket
 import app.goodboy13.milton.core.gl.MiltonCanvasRenderer
 import app.goodboy13.milton.core.history.AddLayerCommand
@@ -381,7 +382,7 @@ class MiltonCanvasView @JvmOverloads constructor(
                 stabilizer = brushEngine.properties.stabilizer,
                 zoom = renderer.viewport.zoom,
                 colorRgb = brushEngine.properties.colorRgb,
-                brushMode = brushEngine.properties.dabMode,
+                brushMode = strokeRingBuffer.getBrushMode(strokeRingBuffer.headIndex - 1L),
                 pressure = pressure
             )
         } else {
@@ -597,6 +598,10 @@ class MiltonCanvasView @JvmOverloads constructor(
     private var lastStylusScreenX: Float = 0f
     private var lastStylusScreenY: Float = 0f
     private var lastStylusAlignment: Float = 0f
+    private val tipOrientation = TipOrientation()
+
+    private fun tipAngle(tilt: Float, azimuth: Float) =
+        tipOrientation.sample(tilt, azimuth, currentRotation, isCanvasFlipped)
 
     fun resetCanvas() {
         val currentZoom = renderer.viewport.zoom
@@ -1261,7 +1266,15 @@ class MiltonCanvasView @JvmOverloads constructor(
                 brushEngine.viewportZoom = renderer.viewport.zoom
                 activeLiveStrokeId++
                 val startHead = strokeRingBuffer.headIndex
-                brushEngine.startStroke(worldPos.x, worldPos.y, pressure, event.eventTime, downTilt, strokeRingBuffer)
+                val props = brushEngine.properties
+                tipOrientation.begin(
+                    props.tip, props.tipRotation,
+                    props.tipRotation.followStylus && event.device?.getMotionRange(MotionEvent.AXIS_ORIENTATION) != null
+                )
+                brushEngine.startStroke(
+                    worldPos.x, worldPos.y, pressure, event.eventTime, downTilt, strokeRingBuffer,
+                    tipDegrees = tipAngle(rawTilt, orientation)
+                )
                 dispatchFrontBufferUpdate(startHead, isEraser, pressure)
             }
 
@@ -1296,7 +1309,10 @@ class MiltonCanvasView @JvmOverloads constructor(
                     } else {
                         htilt
                     }
-                    brushEngine.addPoint(touchCoords[0], touchCoords[1], hp, ht, effectiveHtilt, strokeRingBuffer)
+                    brushEngine.addPoint(
+                        touchCoords[0], touchCoords[1], hp, ht, effectiveHtilt, strokeRingBuffer,
+                        tipDegrees = tipAngle(htiltRaw, horientation)
+                    )
                 }
 
                 // Add current point
@@ -1312,7 +1328,10 @@ class MiltonCanvasView @JvmOverloads constructor(
                 } else {
                     tilt
                 }
-                brushEngine.addPoint(worldPos.x, worldPos.y, pressure, event.eventTime, effectiveTilt, strokeRingBuffer)
+                brushEngine.addPoint(
+                    worldPos.x, worldPos.y, pressure, event.eventTime, effectiveTilt, strokeRingBuffer,
+                    tipDegrees = tipAngle(rawTilt, orientation)
+                )
 
                 dispatchFrontBufferUpdate(startHead, isEraser, pressure)
             }

@@ -2,6 +2,7 @@ package app.goodboy13.milton.core.constants
 
 import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
+import app.goodboy13.milton.core.brush.TipRotation
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.model.PressureCurveDefaults
 
@@ -442,5 +443,6 @@ data class GraphitePreset(
     val wetness: Float = 0.0f,
     val multiply: Float = 0.0f,
     val tip: BrushTip = BrushTip.ROUND,
+    val tipRotation: TipRotation = TipRotation.DEFAULT,
     val isCustom: Boolean = false
 )

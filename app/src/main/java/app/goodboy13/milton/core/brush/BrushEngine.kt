@@ -130,7 +130,8 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
         pressure: Float,
         eventTimeMillis: Long = -1L,
         tilt: Float = 0f,
-        outRing: NativeDabRingBuffer
+        outRing: NativeDabRingBuffer,
+        tipDegrees: Float = properties.tipRotation.degrees
     ) {
         if (nativeEnginePtr != 0L) {
             syncNativeProperties()
@@ -143,6 +144,7 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
                 pressure,
                 eventTimeMillis,
                 tilt,
+                TipRotation.encode(tipDegrees),
                 outRing.byteBuffer,
                 outRing.headIndex,
                 outRing.capacity
@@ -160,7 +162,8 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
         pressure: Float,
         eventTimeMillis: Long = -1L,
         tilt: Float = 0f,
-        outRing: NativeDabRingBuffer
+        outRing: NativeDabRingBuffer,
+        tipDegrees: Float = properties.tipRotation.degrees
     ) {
         if (nativeEnginePtr != 0L) {
             val placed = MiltonNative.brushAddPoint(
@@ -170,6 +173,7 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
                 pressure,
                 eventTimeMillis,
                 tilt,
+                TipRotation.encode(tipDegrees),
                 outRing.byteBuffer,
                 outRing.headIndex,
                 outRing.capacity
