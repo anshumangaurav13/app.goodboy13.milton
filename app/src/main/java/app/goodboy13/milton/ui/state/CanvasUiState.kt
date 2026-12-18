@@ -46,7 +46,7 @@ data class ToolUiState(
     val flowVelocityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultFlowVelocityBezier(BrushType.PENCIL),
     val tiltBezierConfig: BezierControlPoints = BrushDefaults.getDefaultTiltBezier(BrushType.PENCIL),
     val tip: BrushTip = BrushTip.GRAPHITE,
-    val tipRotation: TipRotation = TipRotation.DEFAULT,
+    val tipRotation: TipRotation = BrushDefaults.SKETCH_ROTATION,
     val grainType: Int = BrushDefaults.getDefaultGrainType(BrushType.PENCIL),
     val grainScale: Float = BrushDefaults.getDefaultGrainScale(BrushType.PENCIL),
     val grainDepth: Float = BrushDefaults.getDefaultGrainDepth(BrushType.PENCIL),

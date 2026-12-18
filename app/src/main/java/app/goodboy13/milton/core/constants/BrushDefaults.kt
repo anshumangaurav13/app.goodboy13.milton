@@ -202,11 +202,14 @@ object BrushDefaults {
     const val DEFAULT_MULTIPLY = 0.0f
     const val DEFAULT_GRAPHITE_PRESET = "Sketch Pencil"
 
+    val SKETCH_ROTATION = TipRotation(followStylus = true)
+
     val GRAPHITE_PRESETS: List<GraphitePreset> = listOf(
         // Keep fresh installs and reselecting Sketch Pencil on the same dynamics.
         GraphitePreset(
             name = DEFAULT_GRAPHITE_PRESET,
             tip = BrushTip.GRAPHITE,
+            tipRotation = SKETCH_ROTATION,
             size = PENCIL.size,
             opacity = PENCIL.opacity,
             hardness = PENCIL.hardness,
@@ -243,6 +246,7 @@ object BrushDefaults {
         GraphitePreset(
             name = "Soft Graphite",
             tip = BrushTip.FLAT_LEAD,
+            tipRotation = TipRotation(followStylus = true),
             size = 26f,
             opacity = 0.56f,
             hardness = 0.49f,
@@ -281,6 +285,7 @@ object BrushDefaults {
         GraphitePreset(
             name = "Brush Pen",
             tip = BrushTip.POINTED,
+            tipRotation = TipRotation(followStylus = true),
             size = 28.0f,
             opacity = 0.98f,
             hardness = 0.88f,
@@ -303,6 +308,7 @@ object BrushDefaults {
         GraphitePreset(
             name = "Charcoal",
             tip = BrushTip.CHARCOAL,
+            tipRotation = TipRotation(followStylus = true),
             size = 40.0f,
             opacity = 0.58f,
             hardness = 0.28f,
@@ -325,6 +331,7 @@ object BrushDefaults {
         GraphitePreset(
             name = "Marker",
             tip = BrushTip.CHISEL,
+            tipRotation = TipRotation(followStylus = true),
             size = 38.0f,
             opacity = 0.45f,
             hardness = 0.78f,
@@ -367,6 +374,7 @@ object BrushDefaults {
         GraphitePreset(
             name = "Watercolor",
             tip = BrushTip.FILBERT,
+            tipRotation = TipRotation(followStylus = true),
             size = 64.0f,
             opacity = 0.34f,
             hardness = 0.55f,
@@ -390,6 +398,7 @@ object BrushDefaults {
         GraphitePreset(
             name = "Painterly Oil",
             tip = BrushTip.BRISTLE,
+            tipRotation = TipRotation(followStylus = true),
             size = 56.0f,
             opacity = 0.88f,
             hardness = 0.68f,

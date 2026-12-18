@@ -18,6 +18,20 @@ class TipRotationTest {
     private val right = (PI / 2).toFloat()
 
     @Test
+    fun directionalPresetsFollowByDefaultAndCustomOptOutSurvivesSaving() {
+        val props = BrushProperties()
+        assertTrue(props.tipRotation.followStylus)
+        val fixed = setOf("Hard Pencil", "Fine Ink", "Soft Airbrush")
+        for (preset in BrushDefaults.GRAPHITE_PRESETS) {
+            props.applyGraphitePreset(preset)
+            assertEquals(preset.name, preset.name !in fixed, props.tipRotation.followStylus)
+        }
+        val locked = BrushDefaults.GRAPHITE_PRESETS.first().copy(tipRotation = TipRotation(25f, false))
+        props.applyGraphitePreset(ToolPreferences.deserializePresets(ToolPreferences.serializePresets(listOf(locked))).single())
+        assertEquals(TipRotation(25f, false), props.tipRotation)
+    }
+
+    @Test
     fun fixedRotationIgnoresTiltAndCanvasTransform() {
         val tip = TipOrientation()
         tip.begin(BrushTip.CHISEL, TipRotation(35f), true)
@@ -84,7 +98,7 @@ class TipRotationTest {
         props.applyPreset(BrushType.PENCIL)
         assertEquals(preset.tipRotation, props.tipRotation)
         props.applyGraphitePreset(BrushDefaults.GRAPHITE_PRESETS.first())
-        assertEquals(TipRotation.DEFAULT, props.tipRotation)
+        assertEquals(TipRotation(0f, true), props.tipRotation)
         val legacy = ToolPreferences.deserializePresets("""[{"name":"Old","tip":"CHISEL"}]""").single()
         assertEquals(TipRotation.DEFAULT, legacy.tipRotation)
     }

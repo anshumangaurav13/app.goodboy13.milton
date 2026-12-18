@@ -65,7 +65,7 @@ data class BrushProperties(
     var multiply: Float = BrushDefaults.getDefaultMultiply(BrushType.PENCIL),
     var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     var pencilTip: BrushTip = BrushTip.GRAPHITE,
-    var pencilRotation: TipRotation = TipRotation.DEFAULT
+    var pencilRotation: TipRotation = BrushDefaults.SKETCH_ROTATION
 ) {
     val tip: BrushTip
         get() = when (brushType) {
@@ -249,7 +249,7 @@ data class BrushProperties(
         if (selected == null) {
             app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
             pencilTip = BrushTip.GRAPHITE
-            pencilRotation = TipRotation.DEFAULT
+            pencilRotation = BrushDefaults.SKETCH_ROTATION
         } else {
             pencilTip = app.goodboy13.milton.core.preferences.ToolPreferences.loadPencilTip(context, selected.tip)
             pencilRotation = app.goodboy13.milton.core.preferences.ToolPreferences.loadTipRotation(context, selected.tipRotation)
