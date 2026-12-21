@@ -422,11 +422,11 @@ object ToolPreferences {
     }
 
     fun loadColorWheelMode(context: Context): ColorWheelMode {
-        val name = getPrefs(context).getString(KEY_COLOR_WHEEL_MODE, ColorWheelMode.SQUARE.name)
+        val name = getPrefs(context).getString(KEY_COLOR_WHEEL_MODE, ColorWheelMode.OKLAB.name)
         return try {
-            ColorWheelMode.valueOf(name ?: ColorWheelMode.SQUARE.name)
+            ColorWheelMode.valueOf(name ?: ColorWheelMode.OKLAB.name)
         } catch (_: Exception) {
-            ColorWheelMode.SQUARE
+            ColorWheelMode.OKLAB
         }
     }
 

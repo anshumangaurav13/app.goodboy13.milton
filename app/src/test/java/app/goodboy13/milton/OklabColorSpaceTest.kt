@@ -1,6 +1,7 @@
 package app.goodboy13.milton
 
-import app.goodboy13.milton.ui.components.ColorOklabMapping
+import app.goodboy13.milton.ui.components.ColorOklabAbMapping
+import app.goodboy13.milton.ui.components.ColorOklchMapping
 import app.goodboy13.milton.ui.components.OklabColorSpace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -116,30 +117,53 @@ class OklabColorSpaceTest {
     }
 
     @Test
-    fun oklabMappingRoundTripsInsideGamutAndClampsOutside() {
+    fun oklchMappingRoundTripsInsideGamutAndClampsOutside() {
         for (h in listOf(29f, 110f, 142f, 200f, 264f, 328f)) {
-            val (lTop, cTop) = ColorOklabMapping.touchToLc(0.8f, 0f, h)
+            val (lTop, cTop) = ColorOklchMapping.touchToLc(0.8f, 0f, h)
             assertEquals(1f, lTop, 1e-4f)
             assertEquals(0f, cTop, 1e-4f)
 
-            val (lBot, cBot) = ColorOklabMapping.touchToLc(0.8f, 1f, h)
+            val (lBot, cBot) = ColorOklchMapping.touchToLc(0.8f, 1f, h)
             assertEquals(0f, lBot, 1e-4f)
             assertEquals(0f, cBot, 1e-4f)
 
             for (li in 1..9) {
                 val l = li / 10f
                 val maxC = OklabColorSpace.maxChromaAtLightness(l, h)
-                // Outside touch clamps to exact maxC at constant L
-                val (clampedL, clampedC) = ColorOklabMapping.touchToLc(1f, 1f - l, h)
+                val (clampedL, clampedC) = ColorOklchMapping.touchToLc(1f, 1f - l, h)
                 assertEquals(l, clampedL, 1e-4f)
                 assertEquals(maxC, clampedC, 1e-4f)
 
                 val midC = maxC * 0.5f
-                val (nx, ny) = ColorOklabMapping.lcToCoordinates(l, midC, h)
-                val (backL, backC) = ColorOklabMapping.touchToLc(nx, ny, h)
+                val (nx, ny) = ColorOklchMapping.lcToCoordinates(l, midC, h)
+                val (backL, backC) = ColorOklchMapping.touchToLc(nx, ny, h)
                 assertEquals(l, backL, 1e-3f)
                 assertEquals(midC, backC, 1e-3f)
             }
         }
+    }
+
+    @Test
+    fun oklabAbMappingMapsCenterNeutralAndClampsRadially() {
+        val (a0, b0) = ColorOklabAbMapping.touchToAb(0.5f, 0.5f, 0.65f)
+        assertEquals(0f, a0, 1e-4f)
+        assertEquals(0f, b0, 1e-4f)
+
+        val (nx0, ny0) = ColorOklabAbMapping.abToCoordinates(0.65f, 0f, 0f)
+        assertEquals(0.5f, nx0, 1e-4f)
+        assertEquals(0.5f, ny0, 1e-4f)
+
+        // Pure red lies in +a, +b quadrant (right, upper half)
+        val redLab = OklabColorSpace.rgbIntToOklab(0xFFFF0000.toInt())
+        val (rx, ry) = ColorOklabAbMapping.abToCoordinates(redLab.l, redLab.a, redLab.b)
+        assertTrue("Red a coordinate should be > 0.5, got $rx", rx > 0.5f)
+        assertTrue("Red b coordinate should be < 0.5 (upper half), got $ry", ry < 0.5f)
+
+        // Out-of-gamut corner touch clamps radially onto the exact sRGB boundary at fixed L
+        val (ca, cb) = ColorOklabAbMapping.touchToAb(1f, 0f, 0.65f)
+        val clampedRgb = OklabColorSpace.oklabToLinearSrgb(0.65f, ca, cb)
+        assertTrue("Clamped point must lie inside linear sRGB gamut: $clampedRgb",
+            OklabColorSpace.isInLinearSrgbGamut(clampedRgb, eps = 1e-3f)
+        )
     }
 }

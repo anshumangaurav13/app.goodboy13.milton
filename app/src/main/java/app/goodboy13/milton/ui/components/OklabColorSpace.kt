@@ -23,7 +23,8 @@ data class GamutCusp(val l: Float, val c: Float)
  * following Björn Ottosson's D65 reference definitions.
  */
 object OklabColorSpace {
-    const val MAX_SRGB_CHROMA_BOUND = 0.4f
+    /** Symmetric range for OKLab a and b axes covering all of sRGB (a ∈ [-0.234, +0.275], b ∈ [-0.312, +0.199]). */
+    const val OKLAB_AB_BOUND = 0.32f
     const val EPS_CHROMA = 1e-4f
     private const val GAMUT_BISECTION_ITERS = 18
 
@@ -155,6 +156,25 @@ object OklabColorSpace {
     fun oklchToRgbInt(lch: Oklch): Int = oklchToRgbInt(lch.l, lch.c, lch.hDeg)
 
     fun oklabToRgbInt(lab: Oklab): Int = oklchToRgbInt(oklabToOklch(lab))
+
+    /**
+     * Clips (a, b) radially onto the sRGB gamut boundary at fixed perceptual lightness [l].
+     * Preserves lightness and hue angle while pulling out-of-gamut points onto the edge.
+     */
+    fun clampAbToGamut(l: Float, a: Float, b: Float): Pair<Float, Float> {
+        val clampedL = l.coerceIn(0f, 1f)
+        if (clampedL <= EPS_CHROMA || clampedL >= 1f - EPS_CHROMA) return 0f to 0f
+        val c = hypot(a, b)
+        if (c <= EPS_CHROMA) return a to b
+        val aUnit = a / c
+        val bUnit = b / c
+        val maxC = maxChromaAtLightness(clampedL, aUnit, bUnit)
+        return if (c <= maxC) {
+            a to b
+        } else {
+            (aUnit * maxC) to (bUnit * maxC)
+        }
+    }
 
     /**
      * Computes maximum saturation S = C / L where the channel hits 0 for
@@ -306,14 +326,37 @@ object OklabColorSpace {
 }
 
 /**
- * Coordinate mapping for the OKLab/OKLCH gamut-slice inner square:
+ * Coordinate mapping for the true OKLab a × b chromaticity square at fixed lightness L:
+ * - Horizontal axis: nx = 0 -> a = -OKLAB_AB_BOUND (green), nx = 1 -> a = +OKLAB_AB_BOUND (red)
+ * - Vertical axis:   ny = 0 -> b = +OKLAB_AB_BOUND (yellow), ny = 1 -> b = -OKLAB_AB_BOUND (blue)
+ * - Center (0.5, 0.5): neutral gray (a = 0, b = 0)
+ *
+ * Out-of-gamut touches clamp radially along constant L and hue angle onto the sRGB boundary.
+ */
+object ColorOklabAbMapping {
+    fun touchToAb(nx: Float, ny: Float, l: Float): Pair<Float, Float> {
+        val rawA = (nx.coerceIn(0f, 1f) * 2f - 1f) * OklabColorSpace.OKLAB_AB_BOUND
+        val rawB = (1f - ny.coerceIn(0f, 1f) * 2f) * OklabColorSpace.OKLAB_AB_BOUND
+        return OklabColorSpace.clampAbToGamut(l, rawA, rawB)
+    }
+
+    fun abToCoordinates(l: Float, a: Float, b: Float): Pair<Float, Float> {
+        val (clampedA, clampedB) = OklabColorSpace.clampAbToGamut(l, a, b)
+        val nx = ((clampedA / OklabColorSpace.OKLAB_AB_BOUND) + 1f) * 0.5f
+        val ny = (1f - (clampedB / OklabColorSpace.OKLAB_AB_BOUND)) * 0.5f
+        return nx.coerceIn(0f, 1f) to ny.coerceIn(0f, 1f)
+    }
+}
+
+/**
+ * Coordinate mapping for the OKLCH C × L gamut-slice square at fixed hue H:
  * - Vertical axis: ny = 0 -> White (L = 1.0), ny = 1 -> Black (L = 0.0)
  * - Horizontal axis: nx = 0 -> Neutral gray (C = 0), nx = 1 -> Hue cusp chroma (C = cusp.c)
  *
- * Out-of-gamut touches (nx beyond maxChromaAtLightness(L, h) / cusp.c) clamp cleanly
- * along constant lightness L so dragging the right edge rides the exact sRGB gamut curve.
+ * Out-of-gamut touches clamp cleanly along constant lightness L so dragging the right edge
+ * rides the exact sRGB gamut curve.
  */
-object ColorOklabMapping {
+object ColorOklchMapping {
     fun touchToLc(nx: Float, ny: Float, hDeg: Float): Pair<Float, Float> {
         val l = (1f - ny.coerceIn(0f, 1f)).coerceIn(0f, 1f)
         val rad = Math.toRadians(OklabColorSpace.normalizeHueDeg(hDeg).toDouble())

@@ -1,16 +1,13 @@
 package app.goodboy13.milton.core.constants
 
 /**
- * Supported color wheel / picker geometries in the color palette.
+ * Supported color space modes in the color picker.
  */
 enum class ColorWheelMode(val label: String) {
-    SQUARE("Square"),
-    TRIANGLE("Triangle"),
-    CIRCLE("Circle"),
-    DIAMOND("Diamond"),
-    HEXAGON("Hexagon"),
-    CLASSIC("Classic"),
-    OKLAB("OKLab")
+    OKLAB("OKLab"),
+    OKLCH("OKLCH"),
+    HSV("HSV"),
+    HSL("HSL")
 }
 
 /**

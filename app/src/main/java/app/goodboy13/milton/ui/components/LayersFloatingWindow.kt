@@ -498,23 +498,6 @@ private fun CanvasBackgroundButton(
         }
 
         if (showMenu) {
-            val initialHsv = remember(currentColorRgb) {
-                val hsv = FloatArray(3)
-                android.graphics.Color.colorToHSV(currentColorRgb, hsv)
-                hsv
-            }
-            var hue by remember { mutableFloatStateOf(if (initialHsv[1] > 0.05f) initialHsv[0] else 40f) }
-            var saturation by remember { mutableFloatStateOf(initialHsv[1]) }
-            var value by remember { mutableFloatStateOf(initialHsv[2]) }
-
-            LaunchedEffect(currentColorRgb) {
-                val hsv = FloatArray(3)
-                android.graphics.Color.colorToHSV(currentColorRgb, hsv)
-                if (hsv[1] > 0.04f && hsv[2] > 0.04f) hue = hsv[0]
-                if (hsv[2] > 0.04f) saturation = hsv[1]
-                value = hsv[2]
-            }
-
             val bgPresets = listOf(
                 0xFFFFFFFF.toInt(),
                 0xFFF6F4ED.toInt(),
@@ -525,6 +508,16 @@ private fun CanvasBackgroundButton(
 
             val context = LocalContext.current
             val wheelMode = remember(showMenu) { ToolPreferences.loadColorWheelMode(context) }
+            var pickerState by remember(showMenu) {
+                mutableStateOf(PickerColorState.fromRgb(currentColorRgb, wheelMode))
+            }
+            var lastEmittedBgRgb by remember { mutableStateOf<Int?>(null) }
+
+            LaunchedEffect(currentColorRgb) {
+                if (lastEmittedBgRgb == currentColorRgb) return@LaunchedEffect
+                pickerState = PickerColorState.fromRgb(currentColorRgb, wheelMode, previous = pickerState)
+            }
+
             val popoverOffsetX = with(density) { (-206).dp.roundToPx() }
             val popoverOffsetY = with(density) { (-160).dp.roundToPx() }
 
@@ -568,16 +561,15 @@ private fun CanvasBackgroundButton(
                             }
                         }
 
-                        HsvColorWheel(
-                            hue = hue,
-                            onHueChange = { hue = it },
-                            saturation = saturation,
-                            onSaturationChange = { saturation = it },
-                            value = value,
-                            onValueChange = { value = it },
-                            onColorChanged = onColorChange,
-                            wheelSize = 148.dp,
-                            mode = wheelMode
+                        ColorSpacePicker(
+                            state = pickerState,
+                            onStateChange = { pickerState = it },
+                            onColorChanged = { col ->
+                                lastEmittedBgRgb = col
+                                onColorChange(col)
+                            },
+                            squareSize = 148.dp,
+                            sliderHeight = 12.dp
                         )
 
                         HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
@@ -586,11 +578,8 @@ private fun CanvasBackgroundButton(
                             colors = bgPresets,
                             activeColorInt = currentColorRgb,
                             onSelect = { colorInt ->
-                                val hsv = FloatArray(3)
-                                android.graphics.Color.colorToHSV(colorInt, hsv)
-                                hue = hsv[0]
-                                saturation = hsv[1]
-                                value = hsv[2]
+                                pickerState = PickerColorState.fromRgb(colorInt, wheelMode, previous = pickerState)
+                                lastEmittedBgRgb = colorInt
                                 onColorChange(colorInt)
                             }
                         )
