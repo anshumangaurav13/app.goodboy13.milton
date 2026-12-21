@@ -143,6 +143,32 @@ fun HsvColorWheel(
                 modifier = modifier
             )
         }
+        ColorWheelMode.OKLAB -> {
+            val rgbInt = android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
+            val lch = OklabColorSpace.rgbIntToOklch(rgbInt, fallbackHueDeg = hue)
+            var lastHue by remember { mutableFloatStateOf(lch.hDeg) }
+            val currentHue = if (lch.c > OklabColorSpace.EPS_CHROMA) lch.hDeg.also { lastHue = it } else lastHue
+            OklabColorWheel(
+                okL = lch.l,
+                okC = lch.c,
+                okH = currentHue,
+                onLchChange = { _, _, hDeg ->
+                    lastHue = hDeg
+                },
+                onColorChanged = { nextRgb ->
+                    val nextHsv = FloatArray(3)
+                    android.graphics.Color.colorToHSV(nextRgb, nextHsv)
+                    if (nextHsv[1] > 0.02f && nextHsv[2] > 0.02f) {
+                        onHueChange(nextHsv[0])
+                    }
+                    onSaturationChange(nextHsv[1])
+                    onValueChange(nextHsv[2])
+                    onColorChanged(nextRgb)
+                },
+                wheelSize = wheelSize,
+                modifier = modifier
+            )
+        }
     }
 }
 

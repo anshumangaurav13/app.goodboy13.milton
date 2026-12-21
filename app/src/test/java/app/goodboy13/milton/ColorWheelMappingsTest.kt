@@ -144,5 +144,6 @@ class ColorWheelMappingsTest {
         assertTrue(modes.contains(ColorWheelMode.DIAMOND))
         assertTrue(modes.contains(ColorWheelMode.HEXAGON))
         assertTrue(modes.contains(ColorWheelMode.CLASSIC))
+        assertTrue(modes.contains(ColorWheelMode.OKLAB))
     }
 }

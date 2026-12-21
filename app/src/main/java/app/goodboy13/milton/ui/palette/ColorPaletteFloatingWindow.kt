@@ -60,6 +60,9 @@ import app.goodboy13.milton.core.constants.ColorWheelMode
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.ui.components.HsvColorWheel
+import app.goodboy13.milton.ui.components.OklabColorSpace
+import app.goodboy13.milton.ui.components.OklabColorWheel
+import app.goodboy13.milton.ui.components.OklabLchSliders
 import app.goodboy13.milton.ui.components.PanelHeader
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
@@ -95,12 +98,38 @@ fun ColorPalettePopover(
         hsv
     }
 
+    val initialOklch = remember {
+        OklabColorSpace.rgbIntToOklch(currentColorRgb, fallbackHueDeg = 240f)
+    }
+
     var hue by remember { mutableFloatStateOf(if (initialHsv[1] > 0.05f) initialHsv[0] else 210f) }
     var saturation by remember { mutableFloatStateOf(initialHsv[1]) }
     var value by remember { mutableFloatStateOf(initialHsv[2]) }
+    var okL by remember { mutableFloatStateOf(initialOklch.l) }
+    var okC by remember { mutableFloatStateOf(initialOklch.c) }
+    var okH by remember { mutableFloatStateOf(initialOklch.hDeg) }
+    var lastEmittedRgb by remember { mutableStateOf<Int?>(null) }
     var isEditingHex by remember { mutableStateOf(false) }
     var hexDraft by remember { mutableStateOf("") }
     val hexFocusRequester = remember { FocusRequester() }
+
+    fun syncFromRgb(col: Int) {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(col, hsv)
+        if (hsv[1] > 0.04f && hsv[2] > 0.04f) {
+            hue = hsv[0]
+        }
+        if (hsv[2] > 0.04f) {
+            saturation = hsv[1]
+        }
+        value = hsv[2]
+        val lch = OklabColorSpace.rgbIntToOklch(col, fallbackHueDeg = okH)
+        okL = lch.l
+        okC = lch.c
+        if (lch.c > OklabColorSpace.EPS_CHROMA) {
+            okH = lch.hDeg
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -119,19 +148,23 @@ fun ColorPalettePopover(
     }
 
     LaunchedEffect(currentColorRgb) {
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(currentColorRgb, hsv)
-        if (hsv[1] > 0.04f && hsv[2] > 0.04f) {
-            hue = hsv[0]
+        if (lastEmittedRgb == currentColorRgb) {
+            return@LaunchedEffect
         }
-        if (hsv[2] > 0.04f) {
-            saturation = hsv[1]
-        }
-        value = hsv[2]
+        syncFromRgb(currentColorRgb)
     }
 
-    val activeColorInt = remember(hue, saturation, value) {
-        android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
+    val activeColorInt = remember(wheelMode, hue, saturation, value, okL, okC, okH) {
+        if (wheelMode == ColorWheelMode.OKLAB) {
+            OklabColorSpace.oklchToRgbInt(okL, okC, okH)
+        } else {
+            android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value))
+        }
+    }
+
+    fun emitColor(col: Int) {
+        lastEmittedRgb = col
+        onColorSelected(col)
     }
 
     fun selectColor(col: Int) {
@@ -142,7 +175,13 @@ fun ColorPalettePopover(
         }
         saturation = hsv[1]
         value = hsv[2]
-        onColorSelected(col)
+        val lch = OklabColorSpace.rgbIntToOklch(col, fallbackHueDeg = okH)
+        okL = lch.l
+        okC = lch.c
+        if (lch.c > OklabColorSpace.EPS_CHROMA) {
+            okH = lch.hDeg
+        }
+        emitColor(col)
     }
 
     fun commitHexInput() {
@@ -177,22 +216,51 @@ fun ColorPalettePopover(
                 ColorWheelModeSwitcher(
                     selectedMode = wheelMode,
                     onSelectMode = { next ->
-                        wheelMode = next
-                        ToolPreferences.saveColorWheelMode(context, next)
+                        if (next != wheelMode) {
+                            syncFromRgb(activeColorInt)
+                            wheelMode = next
+                            ToolPreferences.saveColorWheelMode(context, next)
+                        }
                     }
                 )
 
-                HsvColorWheel(
-                    hue = hue,
-                    onHueChange = { hue = it },
-                    saturation = saturation,
-                    onSaturationChange = { saturation = it },
-                    value = value,
-                    onValueChange = { value = it },
-                    onColorChanged = onColorSelected,
-                    wheelSize = 176.dp,
-                    mode = wheelMode
-                )
+                if (wheelMode == ColorWheelMode.OKLAB) {
+                    OklabColorWheel(
+                        okL = okL,
+                        okC = okC,
+                        okH = okH,
+                        onLchChange = { nextL, nextC, nextH ->
+                            okL = nextL
+                            okC = nextC
+                            okH = nextH
+                        },
+                        onColorChanged = ::emitColor,
+                        wheelSize = 176.dp
+                    )
+                    OklabLchSliders(
+                        okL = okL,
+                        okC = okC,
+                        okH = okH,
+                        onLchChange = { nextL, nextC, nextH ->
+                            okL = nextL
+                            okC = nextC
+                            okH = nextH
+                        },
+                        onColorChanged = ::emitColor
+                    )
+                } else {
+                    HsvColorWheel(
+                        hue = hue,
+                        onHueChange = { hue = it },
+                        saturation = saturation,
+                        onSaturationChange = { saturation = it },
+                        value = value,
+                        onValueChange = { value = it },
+                        onColorChanged = ::emitColor,
+                        wheelSize = 176.dp,
+                        mode = wheelMode
+                    )
+                }
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -476,6 +544,14 @@ private fun ColorWheelModeIcon(
                     size = Size(w * 0.84f, h * 0.16f),
                     cornerRadius = CornerRadius(1.dp.toPx())
                 )
+            }
+            ColorWheelMode.OKLAB -> {
+                drawCircle(color = tint.copy(alpha = 0.65f), radius = w * 0.44f, style = stroke)
+                iconPath.reset()
+                iconPath.moveTo(cx - w * 0.14f, cy - h * 0.27f)
+                iconPath.quadraticTo(cx + w * 0.30f, cy - h * 0.05f, cx - w * 0.14f, cy + h * 0.27f)
+                iconPath.close()
+                drawPath(path = iconPath, color = tint, style = stroke)
             }
         }
     }

@@ -9,7 +9,8 @@ enum class ColorWheelMode(val label: String) {
     CIRCLE("Circle"),
     DIAMOND("Diamond"),
     HEXAGON("Hexagon"),
-    CLASSIC("Classic")
+    CLASSIC("Classic"),
+    OKLAB("OKLab")
 }
 
 /**
