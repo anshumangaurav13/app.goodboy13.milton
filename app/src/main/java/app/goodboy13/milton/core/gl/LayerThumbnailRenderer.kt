@@ -93,7 +93,7 @@ class LayerThumbnailRenderer(
             -1f, 1f
         )
 
-        tileBlitShader.begin(orthoMatrix, flipY = true)
+        tileBlitShader.begin(orthoMatrix, flipY = true, useMinFilter = true)
         tileBlitShader.setOpacity(1.0f)
         for (tile in visibleTiles) {
             tileBlitShader.renderTile(

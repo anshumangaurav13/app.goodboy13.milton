@@ -41,7 +41,9 @@ class DabShader {
         val uWetnessLoc: Int,
         val uMultiplyLoc: Int,
         val uArcLengthLoc: Int,
-        val uMaxEnvelopeLoc: Int
+        val uMaxEnvelopeLoc: Int,
+        val uAaScaleLoc: Int,
+        val uQuadPadLoc: Int
     ) {
         companion object {
             fun fromProgram(programId: Int): ProgramHandles = ProgramHandles(
@@ -69,7 +71,9 @@ class DabShader {
                 uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness"),
                 uMultiplyLoc = GLES30.glGetUniformLocation(programId, "uMultiply"),
                 uArcLengthLoc = GLES30.glGetUniformLocation(programId, "uArcLength"),
-                uMaxEnvelopeLoc = GLES30.glGetUniformLocation(programId, "uMaxEnvelope")
+                uMaxEnvelopeLoc = GLES30.glGetUniformLocation(programId, "uMaxEnvelope"),
+                uAaScaleLoc = GLES30.glGetUniformLocation(programId, "uAaScale"),
+                uQuadPadLoc = GLES30.glGetUniformLocation(programId, "uQuadPad")
             )
         }
     }
@@ -143,6 +147,7 @@ class DabShader {
             uniform mat4 uProjection;
             uniform vec2 uCenter;
             uniform float uRadius;
+            uniform float uQuadPad;
             uniform vec2 uWorldOffset;
             out vec2 vLocalCoord;
             out vec2 vWorldPos;
@@ -151,7 +156,7 @@ class DabShader {
             void main() {
                 vDabCenter = uWorldOffset + uCenter;
                 vRadius = uRadius;
-                float quadRadius = uRadius + 2.0;
+                float quadRadius = uRadius + uQuadPad;
                 vLocalCoord = aPosition * (quadRadius / uRadius);
                 vec2 worldPos = uCenter + aPosition * quadRadius;
                 vWorldPos = uWorldOffset + worldPos;
@@ -185,6 +190,7 @@ class DabShader {
             uniform float uMultiply;
             uniform float uArcLength;
             uniform int uMaxEnvelope;
+            uniform float uAaScale;
         """.trimIndent()
 
         val commonDabAlphaEval = """
@@ -204,7 +210,25 @@ class DabShader {
                     dist = mix(dist, max(dist, mask.r * ${TipMasks.DISTANCE_RANGE}), detail);
                     pigment = mix(1.0, mask.g, detail);
                 }
-                float aa = 0.5 / vRadius;
+
+                // Exact isotropic Euclidean derivative computed in uniform control flow (before discard).
+                // Tile FBO passes uAaScale = 1.0; screen front buffer passes max(1.0, zoom) so live
+                // edges match committed world-space tiles resampled onto the display at every zoom.
+                float rawGrad;
+                if (uBrushMode == 1) {
+                    float contDist = length(vLocalCoord);
+                    if (uTip != 0) {
+                        vec2 uvC = vec2(dot(vLocalCoord, uTipAxis), dot(vLocalCoord, vec2(-uTipAxis.y, uTipAxis.x)));
+                        float dC = texture(uMasks, vec3(uvC * 0.5 + 0.5, float(uTip))).r * ${TipMasks.DISTANCE_RANGE};
+                        float detC = smoothstep(1.0, 3.0, vRadius);
+                        contDist = mix(contDist, max(contDist, dC), detC);
+                    }
+                    rawGrad = length(vec2(dFdx(contDist), dFdy(contDist)));
+                } else {
+                    rawGrad = length(vec2(dFdx(dist), dFdy(dist)));
+                }
+                float grad = max(rawGrad * uAaScale, 0.5 / max(vRadius, 0.5));
+                float aa = grad * 0.625;
                 if (dist > 1.0 + aa) discard;
 
                 float dabAlpha = 0.0;
@@ -448,7 +472,9 @@ $commonDabAlphaEval
     fun beginBatch(
         projectionMatrix: FloatArray,
         useMaxEnvelope: Boolean = (wetness > 0.005f || multiply > 0.005f),
-        useSelfMultiplyMrt: Boolean = (multiply > 0.005f && usesMrtFetch)
+        useSelfMultiplyMrt: Boolean = (multiply > 0.005f && usesMrtFetch),
+        aaScale: Float = 1.0f,
+        quadPadWorld: Float = 2.0f
     ) {
         val handles = if (useSelfMultiplyMrt && mrtHandles != null) mrtHandles else standardHandles
         activeHandles = handles
@@ -469,6 +495,8 @@ $commonDabAlphaEval
         if (handles.uWetnessLoc != -1) GLES30.glUniform1f(handles.uWetnessLoc, wetness)
         if (handles.uMultiplyLoc != -1) GLES30.glUniform1f(handles.uMultiplyLoc, multiply)
         if (handles.uMaxEnvelopeLoc != -1) GLES30.glUniform1i(handles.uMaxEnvelopeLoc, if (useMaxEnvelope) 1 else 0)
+        if (handles.uAaScaleLoc != -1) GLES30.glUniform1f(handles.uAaScaleLoc, aaScale)
+        if (handles.uQuadPadLoc != -1) GLES30.glUniform1f(handles.uQuadPadLoc, quadPadWorld)
         GLES30.glBindVertexArray(vaoId)
         hasCachedUniforms = false
     }

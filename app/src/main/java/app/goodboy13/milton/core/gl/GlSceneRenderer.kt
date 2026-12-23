@@ -30,6 +30,18 @@ class GlSceneRenderer {
 
     companion object {
         private const val TAG = "GlSceneRenderer"
+        const val MIN_FILTER_ZOOM_THRESHOLD = 0.85f
+
+        /**
+         * Matches live front-buffer edge AA width to committed world-space tiles displayed at [zoom].
+         */
+        fun computeLiveAaScale(zoom: Float): Float = maxOf(1.0f, zoom)
+
+        /**
+         * Ensures dab vertex quads extend past the screen-space AA ramp when zoomed out.
+         */
+        fun computeLiveQuadPadWorld(zoom: Float): Float =
+            (2.5f / zoom.coerceAtLeast(0.05f)).coerceIn(2.0f, 32.0f)
     }
 
     val dabShader = DabShader()
@@ -129,9 +141,9 @@ class GlSceneRenderer {
         scratchTextureId = textures[0]
         scratchBaseTexId = textures[1]
         scratchStateTexId = textures[2]
-        for (texId in textures) {
-            configureRgba8NearestTexture(texId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE)
-        }
+        configureRgba8Texture(scratchTextureId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE, linear = true)
+        configureRgba8Texture(scratchBaseTexId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE, linear = false)
+        configureRgba8Texture(scratchStateTexId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE, linear = false)
 
         val fbos = IntArray(1)
         GLES30.glGenFramebuffers(1, fbos, 0)
@@ -147,15 +159,16 @@ class GlSceneRenderer {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
     }
 
-    private fun configureRgba8NearestTexture(texId: Int, width: Int, height: Int) {
+    private fun configureRgba8Texture(texId: Int, width: Int, height: Int, linear: Boolean) {
+        val filter = if (linear) GLES30.GL_LINEAR else GLES30.GL_NEAREST
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
         GLES30.glTexImage2D(
             GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8,
             width, height, 0,
             GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null
         )
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, filter)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, filter)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
@@ -218,7 +231,11 @@ class GlSceneRenderer {
         }
 
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
-        dabShader.beginBatch(mvp)
+        dabShader.beginBatch(
+            projectionMatrix = mvp,
+            aaScale = computeLiveAaScale(viewport.zoom),
+            quadPadWorld = computeLiveQuadPadWorld(viewport.zoom)
+        )
         for (dab in dabs) {
             if (dab.isEraser) continue // Eraser is never drawn into front buffer overlay
 
@@ -271,7 +288,11 @@ class GlSceneRenderer {
         }
 
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
-        dabShader.beginBatch(mvp)
+        dabShader.beginBatch(
+            projectionMatrix = mvp,
+            aaScale = computeLiveAaScale(viewport.zoom),
+            quadPadWorld = computeLiveQuadPadWorld(viewport.zoom)
+        )
         ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
             if (!isEraser) {
                 dabShader.renderDabFast(
@@ -310,7 +331,7 @@ class GlSceneRenderer {
         val texIds = IntArray(1)
         GLES30.glGenTextures(1, texIds, 0)
         val texId = texIds[0]
-        configureRgba8NearestTexture(texId, width, height)
+        configureRgba8Texture(texId, width, height, linear = true)
 
         val fboIds = IntArray(1)
         GLES30.glGenFramebuffers(1, fboIds, 0)
@@ -351,8 +372,8 @@ class GlSceneRenderer {
         GLES30.glGenTextures(2, extraTexs, 0)
         liveBaseTexId = extraTexs[0]
         liveStateTexId = extraTexs[1]
-        configureRgba8NearestTexture(liveBaseTexId, width, height)
-        configureRgba8NearestTexture(liveStateTexId, width, height)
+        configureRgba8Texture(liveBaseTexId, width, height, linear = false)
+        configureRgba8Texture(liveStateTexId, width, height, linear = false)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
         GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT1, GLES30.GL_TEXTURE_2D, liveBaseTexId, 0)
         GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT2, GLES30.GL_TEXTURE_2D, liveStateTexId, 0)
@@ -374,7 +395,8 @@ class GlSceneRenderer {
         forceOpacity: Float? = null,
         visibleBounds: WorldRect,
         mvp: FloatArray,
-        selectionState: app.goodboy13.milton.core.selection.SelectionState?
+        selectionState: app.goodboy13.milton.core.selection.SelectionState?,
+        useMinFilter: Boolean = false
     ) {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId)
         GLES30.glViewport(0, 0, width, height)
@@ -388,7 +410,7 @@ class GlSceneRenderer {
         val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
 
         if (useArrayBlit) {
-            tileArrayBlitShader.begin(mvp, true, textureArrayId, false)
+            tileArrayBlitShader.begin(mvp, true, textureArrayId, false, useMinFilter)
             for (layer in layersGroup) {
                 val layerAlpha = forceOpacity ?: layer.opacity
                 if (!layer.isVisible || layerAlpha <= 0.001f) continue
@@ -407,18 +429,18 @@ class GlSceneRenderer {
                 }
                 if (reusableFallbackTiles.isNotEmpty()) {
                     tileArrayBlitShader.end()
-                    tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = false)
+                    tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = false, useMinFilter = useMinFilter)
                     tileBlitShader.setOpacity(layerAlpha)
                     for (tile in reusableFallbackTiles) {
                         tileBlitShader.renderTile(tile.coord.worldLeft, tile.coord.worldTop, tile.textureId)
                     }
                     tileBlitShader.end()
-                    tileArrayBlitShader.begin(mvp, true, textureArrayId, false)
+                    tileArrayBlitShader.begin(mvp, true, textureArrayId, false, useMinFilter)
                 }
             }
             tileArrayBlitShader.end()
         } else {
-            tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = false)
+            tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = false, useMinFilter = useMinFilter)
             for (layer in layersGroup) {
                 val layerAlpha = forceOpacity ?: layer.opacity
                 if (!layer.isVisible || layerAlpha <= 0.001f) continue
@@ -525,6 +547,7 @@ class GlSceneRenderer {
             val bgG = Color.green(backgroundColorRgb) / 255f
             val bgB = Color.blue(backgroundColorRgb) / 255f
 
+            val useMinFilter = viewport.zoom < MIN_FILTER_ZOOM_THRESHOLD
             renderLayerGroupToFbo(
                 fboId = preBelowFboId,
                 width = bufferInfo.width,
@@ -533,7 +556,8 @@ class GlSceneRenderer {
                 layersGroup = belowLayers,
                 visibleBounds = visibleBounds,
                 mvp = mvp,
-                selectionState = selectionState
+                selectionState = selectionState,
+                useMinFilter = useMinFilter
             )
 
             renderLayerGroupToFbo(
@@ -545,7 +569,8 @@ class GlSceneRenderer {
                 forceOpacity = 1.0f,
                 visibleBounds = visibleBounds,
                 mvp = mvp,
-                selectionState = selectionState
+                selectionState = selectionState,
+                useMinFilter = useMinFilter
             )
 
             liveHasAboveLayers = aboveLayers.isNotEmpty()
@@ -564,7 +589,8 @@ class GlSceneRenderer {
                     layersGroup = aboveLayers,
                     visibleBounds = visibleBounds,
                     mvp = mvp,
-                    selectionState = selectionState
+                    selectionState = selectionState,
+                    useMinFilter = useMinFilter
                 )
             }
         }
@@ -667,7 +693,13 @@ class GlSceneRenderer {
                 GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             }
 
-            dabShader.beginBatch(mvp, useMaxEnvelope = isWetOrMultiply, useSelfMultiplyMrt = useSelfMultiplyMrt)
+            dabShader.beginBatch(
+                projectionMatrix = mvp,
+                useMaxEnvelope = isWetOrMultiply,
+                useSelfMultiplyMrt = useSelfMultiplyMrt,
+                aaScale = computeLiveAaScale(viewport.zoom),
+                quadPadWorld = computeLiveQuadPadWorld(viewport.zoom)
+            )
             ringBuffer.forEachDab(startHead, count) { slot, x, y, radius, alpha, colorRgb, hardness, brushMode, pressure, _, isEraser ->
                 if (!isEraser) {
                     dabShader.renderDabFast(
@@ -724,7 +756,13 @@ class GlSceneRenderer {
                     GLES30.glBlendEquation(GLES30.GL_MAX)
                     GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
                 }
-                dabShader.beginBatch(mvp, useMaxEnvelope = true, useSelfMultiplyMrt = false)
+                dabShader.beginBatch(
+                    projectionMatrix = mvp,
+                    useMaxEnvelope = true,
+                    useSelfMultiplyMrt = false,
+                    aaScale = computeLiveAaScale(viewport.zoom),
+                    quadPadWorld = computeLiveQuadPadWorld(viewport.zoom)
+                )
                 for (i in 1..predStepCount) {
                     val u = i / predStepCount.toFloat()
                     val ix = ((predAx * u + predBx) * u + predCx) * u + predDx
@@ -814,11 +852,12 @@ class GlSceneRenderer {
         val allowArrayBlit = true
 
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
+        val useMinFilter = viewport.zoom < MIN_FILTER_ZOOM_THRESHOLD
         val textureArrayId = GlTexturePool.textureArrayId
         val useArrayBlit = allowArrayBlit && GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
 
         if (useArrayBlit) {
-            tileArrayBlitShader.begin(mvp, true, textureArrayId, showBorders)
+            tileArrayBlitShader.begin(mvp, true, textureArrayId, showBorders, useMinFilter)
 
             if (nativeDoc != null && nativeDoc.isValid &&
                 (selectionState == null || selectionState is app.goodboy13.milton.core.selection.SelectionState.Idle) &&
@@ -890,7 +929,7 @@ class GlSceneRenderer {
                     }
                     if (reusableFallbackTiles.isNotEmpty()) {
                         tileArrayBlitShader.end()
-                        tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = showBorders)
+                        tileBlitShader.begin(mvp, true, backgroundColorRgb = 0, showBorders = showBorders, useMinFilter = useMinFilter)
                         tileBlitShader.setOpacity(layer.opacity)
                         for (tile in reusableFallbackTiles) {
                             tileBlitShader.renderTile(
@@ -900,7 +939,7 @@ class GlSceneRenderer {
                             ); drawCallCounter++
                         }
                         tileBlitShader.end()
-                        tileArrayBlitShader.begin(mvp, true, textureArrayId, showBorders)
+                        tileArrayBlitShader.begin(mvp, true, textureArrayId, showBorders, useMinFilter)
                     }
                 }
 
@@ -917,7 +956,7 @@ class GlSceneRenderer {
                             layerOpacity = layer.opacity,
                             mvpMatrix = mvp
                         ); drawCallCounter++
-                        tileArrayBlitShader.begin(mvp, true, textureArrayId)
+                        tileArrayBlitShader.begin(mvp, true, textureArrayId, false, useMinFilter)
                     }
                 } else if (selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
                     selectionState.session.targetLayerIds.contains(layer.id)
@@ -931,13 +970,13 @@ class GlSceneRenderer {
                             layerOpacity = layer.opacity,
                             mvpMatrix = mvp
                         ); drawCallCounter++
-                        tileArrayBlitShader.begin(mvp, true, textureArrayId)
+                        tileArrayBlitShader.begin(mvp, true, textureArrayId, false, useMinFilter)
                     }
                 }
             }
             tileArrayBlitShader.end()
         } else {
-            tileBlitShader.begin(mvp, true, backgroundColorRgb, showBorders)
+            tileBlitShader.begin(mvp, true, backgroundColorRgb, showBorders, useMinFilter)
 
             for (layer in layers) {
                 if (!layer.isVisible || layer.opacity <= 0.001f) continue
@@ -988,7 +1027,7 @@ class GlSceneRenderer {
                             layerOpacity = layer.opacity,
                             mvpMatrix = mvp
                         ); drawCallCounter++
-                        tileBlitShader.begin(mvp, true, backgroundColorRgb)
+                        tileBlitShader.begin(mvp, true, backgroundColorRgb, false, useMinFilter)
                     }
                 } else if (selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
                     selectionState.session.targetLayerIds.contains(layer.id)
@@ -1002,7 +1041,7 @@ class GlSceneRenderer {
                             layerOpacity = layer.opacity,
                             mvpMatrix = mvp
                         ); drawCallCounter++
-                        tileBlitShader.begin(mvp, true, backgroundColorRgb)
+                        tileBlitShader.begin(mvp, true, backgroundColorRgb, false, useMinFilter)
                     }
                 }
             }
@@ -1299,8 +1338,8 @@ class GlSceneRenderer {
                 exportWidth, exportHeight, 0,
                 GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null
             )
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
-            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
 
@@ -1338,11 +1377,13 @@ class GlSceneRenderer {
             }
 
             val visibleBounds = viewport.getVisibleWorldBounds()
+            val effectiveExportZoom = viewport.zoom * (exportWidth.toFloat() / screenW.coerceAtLeast(1f))
+            val exportUseMinFilter = effectiveExportZoom < MIN_FILTER_ZOOM_THRESHOLD
             val textureArrayId = GlTexturePool.textureArrayId
             val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
 
             if (useArrayBlit) {
-                tileArrayBlitShader.begin(exportMvp, true, textureArrayId, false)
+                tileArrayBlitShader.begin(exportMvp, true, textureArrayId, false, exportUseMinFilter)
                 for (layer in layers) {
                     if (!layer.isVisible || layer.opacity <= 0.001f) continue
                     val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, maxRestores = Int.MAX_VALUE)
@@ -1367,7 +1408,7 @@ class GlSceneRenderer {
                     }
                     if (fallbackTiles.isNotEmpty()) {
                         tileArrayBlitShader.end()
-                        tileBlitShader.begin(exportMvp, true, backgroundColorRgb = 0, showBorders = false)
+                        tileBlitShader.begin(exportMvp, true, backgroundColorRgb = 0, showBorders = false, useMinFilter = exportUseMinFilter)
                         tileBlitShader.setOpacity(layer.opacity)
                         for (tile in fallbackTiles) {
                             tileBlitShader.renderTile(
@@ -1377,12 +1418,12 @@ class GlSceneRenderer {
                             )
                         }
                         tileBlitShader.end()
-                        tileArrayBlitShader.begin(exportMvp, true, textureArrayId, false)
+                        tileArrayBlitShader.begin(exportMvp, true, textureArrayId, false, exportUseMinFilter)
                     }
                 }
                 tileArrayBlitShader.end()
             } else {
-                tileBlitShader.begin(exportMvp, flipY = true, backgroundColorRgb = backgroundColorRgb, showBorders = false)
+                tileBlitShader.begin(exportMvp, flipY = true, backgroundColorRgb = backgroundColorRgb, showBorders = false, useMinFilter = exportUseMinFilter)
                 for (layer in layers) {
                     if (!layer.isVisible || layer.opacity <= 0.001f) continue
                     val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, maxRestores = Int.MAX_VALUE)

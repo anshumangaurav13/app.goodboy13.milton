@@ -33,6 +33,7 @@ class TileArrayBlitShader {
     private var uFlipYLoc: Int = -1
     private var uTextureArrayLoc: Int = -1
     private var uShowBordersLoc: Int = -1
+    private var uUseMinFilterLoc: Int = -1
 
     private var instanceCapacity: Int = INITIAL_INSTANCE_CAPACITY
     private var instanceByteBuffer: ByteBuffer = ByteBuffer.allocateDirect(INITIAL_INSTANCE_CAPACITY * BYTES_PER_INSTANCE)
@@ -83,10 +84,25 @@ class TileArrayBlitShader {
 
             uniform sampler2DArray uTextureArray;
             uniform int uShowBorders;
+            uniform int uUseMinFilter;
 
             layout(location = 0) inout vec4 fragColor;
 
+            vec4 sampleTile(vec3 coord, vec2 dx, vec2 dy) {
+                if (uUseMinFilter == 0) {
+                    return texture(uTextureArray, coord);
+                }
+                vec4 s0 = texture(uTextureArray, vec3(coord.xy + dx * -0.125 + dy * -0.375, coord.z));
+                vec4 s1 = texture(uTextureArray, vec3(coord.xy + dx *  0.375 + dy * -0.125, coord.z));
+                vec4 s2 = texture(uTextureArray, vec3(coord.xy + dx *  0.125 + dy *  0.375, coord.z));
+                vec4 s3 = texture(uTextureArray, vec3(coord.xy + dx * -0.375 + dy *  0.125, coord.z));
+                return (s0 + s1 + s2 + s3) * 0.25;
+            }
+
             void main() {
+                vec2 dx = dFdx(vTexCoord.xy);
+                vec2 dy = dFdy(vTexCoord.xy);
+
                 if (uShowBorders == 1) {
                     if (vUnitPos.x < 0.008 || vUnitPos.x > 0.992 || vUnitPos.y < 0.008 || vUnitPos.y > 0.992) {
                         fragColor = vec4(0.0, 0.9, 1.0, 1.0);
@@ -94,27 +110,26 @@ class TileArrayBlitShader {
                     }
                 }
 
-                vec4 tex = texture(uTextureArray, vTexCoord);
+                vec4 tex = sampleTile(vTexCoord, dx, dy);
                 float alpha = tex.a * vOpacity;
                 if (alpha <= 0.001) {
                     discard;
                 }
 
-                vec3 srcColor = tex.rgb / max(tex.a, 0.001);
                 vec4 dst = fragColor;
 
-                // True premultiplied Porter-Duff Over: matches opaque backbuffers (dst.a == 1) identically
-                // while preserving transparency when rendering single layers into transparent snapshot FBOs.
+                // True premultiplied Porter-Duff Over without unnecessary unpremultiply division:
+                // matches opaque backbuffers (dst.a == 1) while preserving transparency in snapshot FBOs.
                 float outAlpha = dst.a + alpha * (1.0 - dst.a);
-                vec3 outPremul = srcColor * alpha + dst.rgb * (1.0 - alpha);
+                vec3 outPremul = tex.rgb * vOpacity + dst.rgb * (1.0 - alpha);
                 fragColor = vec4(clamp(outPremul, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
             }
         """.trimIndent()
 
         val fragmentShaderCodeFallback = """
             #version 300 es
-            precision mediump float;
-            precision mediump sampler2DArray;
+            precision highp float;
+            precision highp sampler2DArray;
 
             in vec3 vTexCoord;
             in vec2 vUnitPos;
@@ -122,9 +137,24 @@ class TileArrayBlitShader {
 
             uniform sampler2DArray uTextureArray;
             uniform int uShowBorders;
+            uniform int uUseMinFilter;
             out vec4 fragColor;
 
+            vec4 sampleTile(vec3 coord, vec2 dx, vec2 dy) {
+                if (uUseMinFilter == 0) {
+                    return texture(uTextureArray, coord);
+                }
+                vec4 s0 = texture(uTextureArray, vec3(coord.xy + dx * -0.125 + dy * -0.375, coord.z));
+                vec4 s1 = texture(uTextureArray, vec3(coord.xy + dx *  0.375 + dy * -0.125, coord.z));
+                vec4 s2 = texture(uTextureArray, vec3(coord.xy + dx *  0.125 + dy *  0.375, coord.z));
+                vec4 s3 = texture(uTextureArray, vec3(coord.xy + dx * -0.375 + dy *  0.125, coord.z));
+                return (s0 + s1 + s2 + s3) * 0.25;
+            }
+
             void main() {
+                vec2 dx = dFdx(vTexCoord.xy);
+                vec2 dy = dFdy(vTexCoord.xy);
+
                 if (uShowBorders == 1) {
                     if (vUnitPos.x < 0.008 || vUnitPos.x > 0.992 || vUnitPos.y < 0.008 || vUnitPos.y > 0.992) {
                         fragColor = vec4(0.0, 0.9, 1.0, 1.0);
@@ -132,7 +162,7 @@ class TileArrayBlitShader {
                     }
                 }
 
-                vec4 tex = texture(uTextureArray, vTexCoord);
+                vec4 tex = sampleTile(vTexCoord, dx, dy);
                 if (tex.a <= 0.001) {
                     discard;
                 }
@@ -154,6 +184,7 @@ class TileArrayBlitShader {
         uFlipYLoc = GLES30.glGetUniformLocation(programId, "uFlipY")
         uTextureArrayLoc = GLES30.glGetUniformLocation(programId, "uTextureArray")
         uShowBordersLoc = GLES30.glGetUniformLocation(programId, "uShowBorders")
+        uUseMinFilterLoc = GLES30.glGetUniformLocation(programId, "uUseMinFilter")
 
         // Setup VAO and VBOs
         val vaos = IntArray(1)
@@ -220,13 +251,22 @@ class TileArrayBlitShader {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
-    fun begin(mvpMatrix: FloatArray, flipY: Boolean, textureArrayId: Int, showBorders: Boolean = false) {
+    fun begin(
+        mvpMatrix: FloatArray,
+        flipY: Boolean,
+        textureArrayId: Int,
+        showBorders: Boolean = false,
+        useMinFilter: Boolean = false
+    ) {
         if (!isReady) return
 
         GLES30.glUseProgram(programId)
         GLES30.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0)
         GLES30.glUniform1i(uFlipYLoc, if (flipY) 1 else 0)
         GLES30.glUniform1i(uShowBordersLoc, if (showBorders) 1 else 0)
+        if (uUseMinFilterLoc != -1) {
+            GLES30.glUniform1i(uUseMinFilterLoc, if (useMinFilter) 1 else 0)
+        }
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, textureArrayId)
