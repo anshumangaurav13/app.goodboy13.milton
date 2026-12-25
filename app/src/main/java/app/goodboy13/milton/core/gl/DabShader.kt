@@ -849,11 +849,12 @@ $commonDabAlphaEval
                     float dryContrast = mix(0.65, 0.20, pressureNorm);
                     float wetContrast = mix(0.32, 0.14, pressureNorm);
                     float contrast = mix(dryContrast, wetContrast, uWetness) * uGrainDepth;
-                    float toothCenter = mix(1.0, mix(0.70, 0.86, uWetness), uGrainDepth);
+                    float dryToothCenter = mix(0.72, 0.96, pressureNorm * pressureNorm);
+                    float toothCenter = mix(1.0, mix(dryToothCenter, 0.92, uWetness), uGrainDepth);
                     float toothCoverage = clamp(toothCenter + toothMod * contrast, 0.0, 1.0);
 
                     float biteK = clamp(uPaperBite, 0.0, 1.0);
-                    float biteThreshold = mix(0.62, 0.04, pressureNorm * pressureNorm);
+                    float biteThreshold = mix(0.54, 0.02, smoothstep(0.05, 0.82, pressureNorm));
                     float biteSoft = mix(0.28, 0.08, biteK);
                     float biteMask = smoothstep(biteThreshold - biteSoft, biteThreshold + biteSoft, effectiveTooth);
                     toothCoverage *= mix(1.0, biteMask, uGrainDepth * biteK);
@@ -880,9 +881,9 @@ $commonDabAlphaEval
                         vec2 perpAxis = vec2(-fwd.y, fwd.x);
                         float perpDist = abs(dot(local, perpAxis));
                         if (uTip == 0 || uTip == ${BrushTip.BALLPOINT.ordinal}) {
-                            float centerGap = 1.0 - smoothstep(0.18, 0.56, perpDist);
+                            float centerGap = 1.0 - smoothstep(0.10, 0.54, perpDist);
                             float trackBreak = smoothstep(0.20, 0.78, (1.0 - rawTooth) * 0.65 + (1.0 - pore) * 0.35);
-                            starveMask = 1.0 - clamp(skipF * centerGap * (0.48 + 0.52 * trackBreak), 0.0, 0.88);
+                            starveMask = 1.0 - clamp(skipF * centerGap * (0.58 + 0.42 * trackBreak), 0.0, 0.92);
                         } else {
                             float streak = sin(dot(local, perpAxis) * 18.0 + dot(vWorldPos, perpAxis) * 0.45) * 0.5 + 0.5;
                             float dryBreak = smoothstep(0.15, 0.82, streak * 0.55 + (1.0 - rawTooth) * 0.45);

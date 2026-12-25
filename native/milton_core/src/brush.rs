@@ -644,14 +644,24 @@ impl BrushEngine {
         self.prev_dir_y = dir_y;
         self.has_prev_dir = true;
 
-        // Socket collar buildup along rolling distance; occasional release on long continuous sweeps
+        // Socket collar buildup along rolling distance; fuels corner reversal beads and
+        // rare aperiodic micro-clinkers (avoiding metronomic polka dots on straight strokes).
         if pool_k > 0.001 {
-            let accum_gain = (seg_dist / (self.properties.size.max(4.0) * 28.0)) * (0.4 + 0.6 * raw_p);
+            let prev_bucket = (self.total_arc_length / (self.properties.size.max(4.0) * 62.0)) as u64;
+            let next_bucket = ((self.total_arc_length + seg_dist) / (self.properties.size.max(4.0) * 62.0)) as u64;
+            let accum_gain = (seg_dist / (self.properties.size.max(4.0) * 32.0)) * (0.4 + 0.6 * raw_p);
             self.edge_accum = (self.edge_accum + accum_gain).clamp(0.0, 1.0);
-            if pool_k > 0.25 && self.edge_accum > 0.92 {
-                let clinker = (pool_k * 0.45).clamp(0.0, 0.65);
-                turn_pool = turn_pool.max(clinker);
-                self.edge_accum = 0.25;
+            if next_bucket > prev_bucket && pool_k > 0.35 && self.edge_accum > 0.90 && raw_p > 0.35 {
+                let gate = Self::hash_signed(
+                    self.current_stroke_id as u64,
+                    next_bucket,
+                    0x517C_C1B7_2722_0A95,
+                ) * 0.5 + 0.5;
+                if gate > 0.80 {
+                    let clinker = (pool_k * 0.28).clamp(0.0, 0.35);
+                    turn_pool = turn_pool.max(clinker);
+                    self.edge_accum = 0.45;
+                }
             }
         }
 
@@ -665,16 +675,20 @@ impl BrushEngine {
         self.corner_pool = self.corner_pool.max(turn_pool);
         let pool_decay_dist = (self.properties.size.max(4.0) * 0.95).max(3.5);
 
-        // Ball-wetness reservoir: high velocity & light pressure starve the ball; slow/firm refills
+        // Ball-wetness reservoir: rapid spin over paper distance starves the ink film;
+        // slow/firm rolling refills it. Driven primarily by distance traveled while fast
+        // so quick 500-800 px flicks (~50-70 ms) actually railroad like a real ballpoint.
         if skip_k > 0.001 {
             let dry_start_len = (self.properties.size * (1.2 + 2.4 * skip_k)).clamp(10.0, 42.0);
-            let speed_starve = ((current_v_norm - 0.12).max(0.0) / 0.88).clamp(0.0, 1.0);
-            let low_p_factor = (1.10 - 0.80 * raw_p).clamp(0.20, 1.10);
-            let drain = speed_starve * low_p_factor * skip_k * (dt_seconds as f32 * 5.8);
+            let speed_starve = ((current_v_norm - 0.14).max(0.0) / 0.86).clamp(0.0, 1.0);
+            let low_p_factor = (1.15 - 0.72 * raw_p).clamp(0.28, 1.15);
+            let dist_drain = (screen_dist as f32 / 340.0) * speed_starve * low_p_factor * skip_k * 1.65;
+            let time_drain = speed_starve * low_p_factor * skip_k * (dt_seconds as f32 * 2.4);
+            let drain = dist_drain + time_drain;
             let refill = if self.total_arc_length < dry_start_len {
                 (seg_dist / dry_start_len.max(1.0)) * (0.55 + 0.85 * raw_p)
             } else {
-                (1.0 - speed_starve * 0.70) * (0.45 + 0.90 * raw_p) * (dt_seconds as f32 * 4.5)
+                (1.0 - speed_starve * 0.78) * (0.45 + 0.90 * raw_p) * (dt_seconds as f32 * 4.5)
             };
             self.ball_wetness = (self.ball_wetness - drain + refill).clamp(0.10, 1.0);
         } else {
