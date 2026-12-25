@@ -49,8 +49,9 @@ object BrushDefaults {
     const val DEFAULT_MIN_DENSITY = 0.24f
     const val DEFAULT_MAX_DENSITY = 0.80f
 
+    // Default viewport zoom is 0.5x (50%), so world-space sizes are scaled 2x for 1:1 screen-px parity.
     val PEN = ToolPreset(
-        size = 30.0f,
+        size = 60.0f,
         opacity = 1.0f,
         stabilizer = 0.0f,
         hardness = 0.94f,
@@ -68,7 +69,7 @@ object BrushDefaults {
     )
 
     val PENCIL = ToolPreset(
-        size = 14.0f,
+        size = 28.0f,
         opacity = 0.48f,
         stabilizer = 0.0f,
         hardness = 0.64f,
@@ -93,7 +94,7 @@ object BrushDefaults {
     )
 
     val PAINTBRUSH = ToolPreset(
-        size = 250.0f,
+        size = 500.0f,
         opacity = 0.60f,
         stabilizer = 0.0f,
         hardness = 0.70f,
@@ -111,7 +112,7 @@ object BrushDefaults {
     )
 
     val ERASER = ToolPreset(
-        size = 120.0f,
+        size = 240.0f,
         opacity = 1.0f,
         stabilizer = 0.0f,
         hardness = 0.85f,
@@ -127,7 +128,7 @@ object BrushDefaults {
 
 
     val LASSO = ToolPreset(
-        size = 24.0f,
+        size = 48.0f,
         opacity = 1.0f,
         stabilizer = 0.0f,
         hardness = 1.0f,
@@ -138,7 +139,7 @@ object BrushDefaults {
     )
 
     val LIQUIFY = ToolPreset(
-        size = 150.0f,
+        size = 300.0f,
         opacity = 1.0f,
         stabilizer = 0.0f,
         hardness = 0.70f,
@@ -258,7 +259,7 @@ object BrushDefaults {
         GraphitePreset(
             name = "Hard Pencil",
             tip = BrushTip.GRAPHITE,
-            size = 8f,
+            size = 16f,
             opacity = 0.33f,
             hardness = 0.82f,
             particleNoise = 0.18f,
@@ -279,7 +280,7 @@ object BrushDefaults {
             name = "Soft Graphite",
             tip = BrushTip.FLAT_LEAD,
             tipRotation = TipRotation(followStylus = true),
-            size = 26f,
+            size = 52f,
             opacity = 0.56f,
             hardness = 0.49f,
             particleNoise = 0.54f,
@@ -300,7 +301,7 @@ object BrushDefaults {
         // Drawing / Line Art: razor-clean technical inker with smooth taper
         GraphitePreset(
             name = "Fine Ink",
-            size = 10.0f,
+            size = 20.0f,
             opacity = 1.0f,
             hardness = 0.96f,
             particleNoise = 0.0f,
@@ -327,39 +328,39 @@ object BrushDefaults {
             name = "Ball Pen",
             tip = BrushTip.BALLPOINT,
             tipRotation = TipRotation.DEFAULT,
-            size = 6.5f,
-            opacity = 0.92f,
+            size = 13.0f,
+            opacity = 0.98f,
             hardness = 0.90f,
             particleNoise = 0.20f,
-            grainDepth = 0.64f,
+            grainDepth = 0.52f,
             grainType = GRAIN_SMOOTH,
             grainScale = 1.25f,
-            minDensity = 0.20f,
-            maxDensity = 0.96f,
+            minDensity = 0.80f,
+            maxDensity = 1.0f,
             tilt = 0.0f,
             flow = 1.0f,
             stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.56f, maxPercent = 1.0f),
             sizeVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.88f),
-            opacityBezier = PressureCurveDefaults.linearRange(0.24f, 1.0f),
-            opacityVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.82f),
+            opacityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.38f, maxPercent = 1.0f),
+            opacityVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.88f),
             hardnessBezier = PressureCurveDefaults.linearRange(0.80f, 1.0f),
-            flowBezier = PressureCurveDefaults.linearRange(0.68f, 1.0f),
-            flowVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.76f),
+            flowBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.80f, maxPercent = 1.0f),
+            flowVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.82f),
             tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f),
             wetness = 0.0f,
             multiply = 0.88f,
             pooling = 0.52f,
             skip = 0.52f,
             jitter = 0.11f,
-            paperBite = 0.58f
+            paperBite = 0.45f
         ),
         // Expressive Drawing: comic/calligraphy ink brush with dramatic pressure swell & fast-flick point
         GraphitePreset(
             name = "Brush Pen",
             tip = BrushTip.POINTED,
             tipRotation = TipRotation(followStylus = true),
-            size = 28.0f,
+            size = 56.0f,
             opacity = 0.98f,
             hardness = 0.88f,
             particleNoise = 0.04f,
@@ -386,7 +387,7 @@ object BrushDefaults {
             name = "Charcoal",
             tip = BrushTip.CHARCOAL,
             tipRotation = TipRotation(followStylus = true),
-            size = 40.0f,
+            size = 80.0f,
             opacity = 0.58f,
             hardness = 0.28f,
             particleNoise = 0.82f,
@@ -413,7 +414,7 @@ object BrushDefaults {
             name = "Marker",
             tip = BrushTip.CHISEL,
             tipRotation = TipRotation(followStylus = true),
-            size = 38.0f,
+            size = 76.0f,
             opacity = 0.45f,
             hardness = 0.78f,
             particleNoise = 0.0f,
@@ -438,7 +439,7 @@ object BrushDefaults {
         // Smooth Painting & Gradients: feathery soft airbrush for seamless atmospheric shading
         GraphitePreset(
             name = "Soft Airbrush",
-            size = 110.0f,
+            size = 220.0f,
             opacity = 0.22f,
             hardness = 0.05f,
             particleNoise = 0.0f,
@@ -464,7 +465,7 @@ object BrushDefaults {
             name = "Watercolor",
             tip = BrushTip.FILBERT,
             tipRotation = TipRotation(followStylus = true),
-            size = 64.0f,
+            size = 128.0f,
             opacity = 0.34f,
             hardness = 0.55f,
             particleNoise = 0.10f,
@@ -492,7 +493,7 @@ object BrushDefaults {
             name = "Painterly Oil",
             tip = BrushTip.BRISTLE,
             tipRotation = TipRotation(followStylus = true),
-            size = 56.0f,
+            size = 112.0f,
             opacity = 0.88f,
             hardness = 0.68f,
             particleNoise = 0.14f,

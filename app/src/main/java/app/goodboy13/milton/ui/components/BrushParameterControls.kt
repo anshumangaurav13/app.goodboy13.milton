@@ -718,7 +718,8 @@ private fun renderStrokePreviewIntoScratch(
 
         val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(rawP * 0.28f) else 0f
         val tiltFactor = 1f + tiltResponse * brushTilt * 3.5f
-        val baseRadius = (sqrt(brushSize) * 1.65f * mappedSizeP * tiltFactor).coerceIn(1f, height * 0.42f)
+        // Scale down by sqrt(2) to keep preview thickness steady after 2x world sizing for 50% zoom.
+        val baseRadius = (sqrt(brushSize) * 1.17f * mappedSizeP * tiltFactor).coerceIn(1f, height * 0.42f)
         val radius = (baseRadius * (1f + 0.16f * hRad) * (1f + 0.34f * poolF)).coerceIn(1f, height * 0.45f)
         val cx = baseCx + perpX * (hLat * baseRadius * 0.26f)
         val cy = baseCy + perpY * (hLat * baseRadius * 0.26f)
