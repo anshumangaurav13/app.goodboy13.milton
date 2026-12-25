@@ -190,6 +190,10 @@ class GlSceneRenderer {
         dabShader.setMultiply(multiply)
     }
 
+    fun setPaperBite(paperBite: Float) {
+        dabShader.setPaperBite(paperBite)
+    }
+
     fun computeFinalMvpMatrix(viewport: Viewport, bufferInfo: BufferInfo, transform: FloatArray): FloatArray {
         if (viewport.nativePtr != 0L) {
             MiltonNative.viewportComputeFinalMvp(
@@ -305,7 +309,12 @@ class GlSceneRenderer {
                     brushMode = brushMode,
                     pressure = pressure,
                     isEraser = false,
-                    flow = ringBuffer.getFlowBySlot(slot)
+                    flow = ringBuffer.getFlowBySlot(slot),
+                    arcLength = ringBuffer.getArcLengthBySlot(slot),
+                    skipFactor = ringBuffer.getSkipFactorBySlot(slot),
+                    poolFactor = ringBuffer.getPoolFactorBySlot(slot),
+                    dirX = ringBuffer.getDirXBySlot(slot),
+                    dirY = ringBuffer.getDirYBySlot(slot)
                 )
             }
         }
@@ -713,7 +722,11 @@ class GlSceneRenderer {
                         pressure = pressure,
                         isEraser = false,
                         flow = ringBuffer.getFlowBySlot(slot),
-                        arcLength = ringBuffer.getArcLengthBySlot(slot)
+                        arcLength = ringBuffer.getArcLengthBySlot(slot),
+                        skipFactor = ringBuffer.getSkipFactorBySlot(slot),
+                        poolFactor = ringBuffer.getPoolFactorBySlot(slot),
+                        dirX = ringBuffer.getDirXBySlot(slot),
+                        dirY = ringBuffer.getDirYBySlot(slot)
                     )
                 }
             }
@@ -1215,7 +1228,11 @@ class GlSceneRenderer {
                                 worldOffsetY = ty * tileSize,
                                 isEraser = false,
                                 flow = ringBuffer.getFlowBySlot(slot),
-                                arcLength = ringBuffer.getArcLengthBySlot(slot)
+                                arcLength = ringBuffer.getArcLengthBySlot(slot),
+                                skipFactor = ringBuffer.getSkipFactorBySlot(slot),
+                                poolFactor = ringBuffer.getPoolFactorBySlot(slot),
+                                dirX = ringBuffer.getDirXBySlot(slot),
+                                dirY = ringBuffer.getDirYBySlot(slot)
                             )
                         }
                         dabShader.endBatch()

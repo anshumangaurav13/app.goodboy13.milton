@@ -85,6 +85,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         )
         renderer.setWetness(brushEngine.properties.wetness)
         renderer.setMultiply(brushEngine.properties.multiply)
+        renderer.setPaperBite(brushEngine.properties.paperBite)
     }
 
     private val gestureDetector = CanvasGestureDetector(
@@ -373,6 +374,32 @@ class MiltonCanvasView @JvmOverloads constructor(
             renderer.setMultiply(clamped)
         }
 
+    var brushPooling: Float
+        get() = brushEngine.properties.pooling
+        set(value) {
+            brushEngine.properties.pooling = value.coerceIn(0f, 1f)
+        }
+
+    var brushSkip: Float
+        get() = brushEngine.properties.skip
+        set(value) {
+            brushEngine.properties.skip = value.coerceIn(0f, 1f)
+        }
+
+    var brushJitter: Float
+        get() = brushEngine.properties.jitter
+        set(value) {
+            brushEngine.properties.jitter = value.coerceIn(0f, 1f)
+        }
+
+    var paperBite: Float
+        get() = brushEngine.properties.paperBite
+        set(value) {
+            val clamped = value.coerceIn(0f, 1f)
+            brushEngine.properties.paperBite = clamped
+            renderer.setPaperBite(clamped)
+        }
+
     private fun dispatchFrontBufferUpdate(startHead: Long, isEraser: Boolean, pressure: Float) {
         val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
         val canPredict = isStrokePredictionEnabled && !isEraser
@@ -432,6 +459,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         )
         renderer.setWetness(brushEngine.properties.wetness)
         renderer.setMultiply(brushEngine.properties.multiply)
+        renderer.setPaperBite(brushEngine.properties.paperBite)
     }
 
     var backgroundColorRgb: Int
@@ -698,6 +726,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         )
         renderer.setWetness(brushEngine.properties.wetness)
         renderer.setMultiply(brushEngine.properties.multiply)
+        renderer.setPaperBite(brushEngine.properties.paperBite)
     }
 
     fun saveToolPreferences(context: Context) {

@@ -66,7 +66,10 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
             properties.hardnessVelocityBezierConfig.fillInto(bufHardnessVelCurve),
             properties.flowBezierConfig.fillInto(bufFlowCurve),
             properties.flowVelocityBezierConfig.fillInto(bufFlowVelCurve),
-            properties.tiltBezierConfig.fillInto(bufTiltCurve)
+            properties.tiltBezierConfig.fillInto(bufTiltCurve),
+            properties.pooling,
+            properties.skip,
+            properties.jitter
         )
         check(nativeEnginePtr != 0L) { "Failed to create native BrushEngine instance" }
     }
@@ -105,7 +108,10 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
                 properties.hardnessVelocityBezierConfig.fillInto(bufHardnessVelCurve),
                 properties.flowBezierConfig.fillInto(bufFlowCurve),
                 properties.flowVelocityBezierConfig.fillInto(bufFlowVelCurve),
-                properties.tiltBezierConfig.fillInto(bufTiltCurve)
+                properties.tiltBezierConfig.fillInto(bufTiltCurve),
+                properties.pooling,
+                properties.skip,
+                properties.jitter
             )
         }
     }

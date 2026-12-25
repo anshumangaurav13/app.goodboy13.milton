@@ -28,7 +28,11 @@ class NativeDabRingBufferTest {
             tilt = 0.2f,
             isEraser = false,
             flow = 0.65f,
-            arcLength = 42.5f
+            arcLength = 42.5f,
+            skipFactor = 0.35f,
+            poolFactor = 0.55f,
+            dirX = 0.6f,
+            dirY = 0.8f
         )
 
         assertTrue(pushed)
@@ -48,6 +52,10 @@ class NativeDabRingBufferTest {
         assertFalse(ring.isEraser(0))
         assertEquals(0.65f, ring.getFlow(0), 0.001f)
         assertEquals(42.5f, ring.getArcLength(0), 0.001f)
+        assertEquals(0.35f, ring.getSkipFactor(0), 0.001f)
+        assertEquals(0.55f, ring.getPoolFactor(0), 0.001f)
+        assertEquals(0.6f, ring.getDirX(0), 0.001f)
+        assertEquals(0.8f, ring.getDirY(0), 0.001f)
     }
 
     @Test

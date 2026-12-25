@@ -61,7 +61,7 @@ internal fun BrushTipPicker(
             color = MiltonUiTokens.TextSecondary,
             fontSize = MiltonUiTokens.TypeCaption
         )
-        BrushTip.entries.chunked(4).forEach { tips ->
+        BrushTip.entries.chunked(3).forEach { tips ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (tip in tips) {
                     val active = current == tip
@@ -82,7 +82,7 @@ internal fun BrushTipPicker(
                 }
             }
         }
-        if (current != BrushTip.ROUND) {
+        if (current != BrushTip.ROUND && current != BrushTip.BALLPOINT) {
             ValueDragControl(
                 label = if (rotation.followStylus) "Tip offset" else "Tip angle",
                 value = rotation.degrees,

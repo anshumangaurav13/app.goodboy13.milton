@@ -14,7 +14,7 @@ import org.junit.Test
 class BrushTipTest {
     @Test
     fun nativeDabsRetainTipThroughInterpolationWithoutLosingFlowOrTilt() {
-        val props = BrushProperties()
+        val props = BrushProperties(pooling = 0f, skip = 0f, jitter = 0f)
         val engine = BrushEngine(props)
         try {
             for (tip in BrushTip.entries) {

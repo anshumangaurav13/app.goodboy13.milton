@@ -43,7 +43,11 @@ class DabShader {
         val uArcLengthLoc: Int,
         val uMaxEnvelopeLoc: Int,
         val uAaScaleLoc: Int,
-        val uQuadPadLoc: Int
+        val uQuadPadLoc: Int,
+        val uPaperBiteLoc: Int,
+        val uSkipFactorLoc: Int,
+        val uPoolFactorLoc: Int,
+        val uTravelAxisLoc: Int
     ) {
         companion object {
             fun fromProgram(programId: Int): ProgramHandles = ProgramHandles(
@@ -73,7 +77,11 @@ class DabShader {
                 uArcLengthLoc = GLES30.glGetUniformLocation(programId, "uArcLength"),
                 uMaxEnvelopeLoc = GLES30.glGetUniformLocation(programId, "uMaxEnvelope"),
                 uAaScaleLoc = GLES30.glGetUniformLocation(programId, "uAaScale"),
-                uQuadPadLoc = GLES30.glGetUniformLocation(programId, "uQuadPad")
+                uQuadPadLoc = GLES30.glGetUniformLocation(programId, "uQuadPad"),
+                uPaperBiteLoc = GLES30.glGetUniformLocation(programId, "uPaperBite"),
+                uSkipFactorLoc = GLES30.glGetUniformLocation(programId, "uSkipFactor"),
+                uPoolFactorLoc = GLES30.glGetUniformLocation(programId, "uPoolFactor"),
+                uTravelAxisLoc = GLES30.glGetUniformLocation(programId, "uTravelAxis")
             )
         }
     }
@@ -99,6 +107,10 @@ class DabShader {
     private var cachedFlow: Float = Float.NaN
     private var cachedArcLength: Float = Float.NaN
     private var cachedIsEraser: Int = Int.MIN_VALUE
+    private var cachedSkipFactor: Float = Float.NaN
+    private var cachedPoolFactor: Float = Float.NaN
+    private var cachedDirX: Float = Float.NaN
+    private var cachedDirY: Float = Float.NaN
 
     var grainType: Int = 1
     var grainScale: Float = 1.0f
@@ -110,6 +122,8 @@ class DabShader {
     var wetness: Float = 0.0f
         private set
     var multiply: Float = 0.0f
+        private set
+    var paperBite: Float = 0.0f
         private set
 
     var usesFramebufferFetch: Boolean = false
@@ -136,6 +150,10 @@ class DabShader {
 
     fun setMultiply(multiply: Float) {
         this.multiply = multiply.coerceIn(0.0f, 1.0f)
+    }
+
+    fun setPaperBite(paperBite: Float) {
+        this.paperBite = paperBite.coerceIn(0.0f, 1.0f)
     }
 
     fun initGl() {
@@ -191,6 +209,10 @@ class DabShader {
             uniform float uArcLength;
             uniform int uMaxEnvelope;
             uniform float uAaScale;
+            uniform float uPaperBite;
+            uniform float uSkipFactor;
+            uniform float uPoolFactor;
+            uniform vec2 uTravelAxis;
         """.trimIndent()
 
         val commonDabAlphaEval = """
@@ -494,6 +516,7 @@ $commonDabAlphaEval
         if (handles.uMaxDensityLoc != -1) GLES30.glUniform1f(handles.uMaxDensityLoc, maxDensity)
         if (handles.uWetnessLoc != -1) GLES30.glUniform1f(handles.uWetnessLoc, wetness)
         if (handles.uMultiplyLoc != -1) GLES30.glUniform1f(handles.uMultiplyLoc, multiply)
+        if (handles.uPaperBiteLoc != -1) GLES30.glUniform1f(handles.uPaperBiteLoc, paperBite)
         if (handles.uMaxEnvelopeLoc != -1) GLES30.glUniform1i(handles.uMaxEnvelopeLoc, if (useMaxEnvelope) 1 else 0)
         if (handles.uAaScaleLoc != -1) GLES30.glUniform1f(handles.uAaScaleLoc, aaScale)
         if (handles.uQuadPadLoc != -1) GLES30.glUniform1f(handles.uQuadPadLoc, quadPadWorld)
@@ -514,7 +537,11 @@ $commonDabAlphaEval
         worldOffsetY: Float = 0f,
         isEraser: Boolean = false,
         flow: Float = 1.0f,
-        arcLength: Float = 0.0f
+        arcLength: Float = 0.0f,
+        skipFactor: Float = 0.0f,
+        poolFactor: Float = 0.0f,
+        dirX: Float = 1.0f,
+        dirY: Float = 0.0f
     ) {
         val handles = activeHandles ?: return
         if (handles.programId == 0) return
@@ -577,6 +604,25 @@ $commonDabAlphaEval
         if (handles.uIsEraserLoc != -1 && (!hasCachedUniforms || eraserInt != cachedIsEraser)) {
             cachedIsEraser = eraserInt
             GLES30.glUniform1i(handles.uIsEraserLoc, eraserInt)
+        }
+        if (handles.uSkipFactorLoc != -1) {
+            val clampedSkip = skipFactor.coerceIn(0.0f, 1.0f)
+            if (!hasCachedUniforms || clampedSkip != cachedSkipFactor) {
+                cachedSkipFactor = clampedSkip
+                GLES30.glUniform1f(handles.uSkipFactorLoc, clampedSkip)
+            }
+        }
+        if (handles.uPoolFactorLoc != -1) {
+            val clampedPool = poolFactor.coerceIn(0.0f, 1.0f)
+            if (!hasCachedUniforms || clampedPool != cachedPoolFactor) {
+                cachedPoolFactor = clampedPool
+                GLES30.glUniform1f(handles.uPoolFactorLoc, clampedPool)
+            }
+        }
+        if (handles.uTravelAxisLoc != -1 && (!hasCachedUniforms || dirX != cachedDirX || dirY != cachedDirY)) {
+            cachedDirX = dirX
+            cachedDirY = dirY
+            GLES30.glUniform2f(handles.uTravelAxisLoc, dirX, dirY)
         }
         hasCachedUniforms = true
 
@@ -784,7 +830,7 @@ $commonDabAlphaEval
             }
         """
 
-        private const val GRAPHITE_PHYSICS_GLSL = """
+        private val GRAPHITE_PHYSICS_GLSL = """
                     // 1. Multi-octave procedural paper tooth (fixed to world coordinates)
                     float rawTooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale, uGrainRotation);
                     float pRand = particleHash(pixelCoord, vDabCenter);
@@ -795,7 +841,8 @@ $commonDabAlphaEval
                     float wetHardness = mix(uHardness, min(uHardness, 0.70), uWetness * 0.50);
                     float leadEdge = 1.0 - smoothstep(min(wetHardness, 1.0 - aa), 1.0 + aa, effectiveDist);
 
-                    // 3. Dry graphite catches paper peaks; wet ink pools into paper valleys
+                    // 3. Dry graphite & ballpoint ink catch paper peaks; wet ink pools into paper valleys.
+                    // uPaperBite sharpens the peak threshold at light pressure and crushes valleys shut when firm.
                     float pressureNorm = clamp(uPressure, 0.0, 1.0);
                     float effectiveTooth = mix(rawTooth, 1.0 - rawTooth * 0.85, uWetness);
                     float toothMod = (effectiveTooth - 0.5) * 2.0;
@@ -805,18 +852,48 @@ $commonDabAlphaEval
                     float toothCenter = mix(1.0, mix(0.70, 0.86, uWetness), uGrainDepth);
                     float toothCoverage = clamp(toothCenter + toothMod * contrast, 0.0, 1.0);
 
+                    float biteK = clamp(uPaperBite, 0.0, 1.0);
+                    float biteThreshold = mix(0.62, 0.04, pressureNorm * pressureNorm);
+                    float biteSoft = mix(0.28, 0.08, biteK);
+                    float biteMask = smoothstep(biteThreshold - biteSoft, biteThreshold + biteSoft, effectiveTooth);
+                    toothCoverage *= mix(1.0, biteMask, uGrainDepth * biteK);
+
+                    // Pooling fills paper valleys with viscous ink/pigment and suppresses skipping
+                    float poolF = clamp(uPoolFactor, 0.0, 1.0);
+                    toothCoverage = mix(toothCoverage, 1.0, poolF * 0.85);
+
                     // 4. Dry particle stipple dissolves smoothly into liquid wash as wetness rises
                     float effectiveNoise = uParticleNoise * (1.0 - uWetness * 0.80);
                     // Paper pores stay fixed between overlapping dabs. Light strokes skip
                     // more valleys, while a firm stroke presses pigment into them.
                     float pore = particleHash(pixelCoord, vec2(0.0));
                     float skip = (1.0 - smoothstep(0.15, 0.6, pore + toothMod * 0.35))
-                               * uGrainDepth * effectiveNoise * (1.0 - 0.75 * pressureNorm);
+                               * uGrainDepth * effectiveNoise * (1.0 - 0.75 * pressureNorm) * (1.0 - poolF * 0.90);
                     float microGrain = mix(1.0, 0.76 + 0.48 * pRand, effectiveNoise) * (1.0 - skip);
 
-                    // 5. Continuous deposition (driven per-dab by Flow pressure & velocity curves)
+                    // 5. Kinematic starvation: railroading on ball/round tips, dry-brush streaks on fibrous nibs
+                    float skipF = clamp(uSkipFactor, 0.0, 1.0) * (1.0 - poolF * 0.92);
+                    float starveMask = 1.0;
+                    if (skipF > 0.01) {
+                        float axisLen = max(length(uTravelAxis), 0.001);
+                        vec2 fwd = uTravelAxis / axisLen;
+                        vec2 perpAxis = vec2(-fwd.y, fwd.x);
+                        float perpDist = abs(dot(local, perpAxis));
+                        if (uTip == 0 || uTip == ${BrushTip.BALLPOINT.ordinal}) {
+                            float centerGap = 1.0 - smoothstep(0.18, 0.56, perpDist);
+                            float trackBreak = smoothstep(0.20, 0.78, (1.0 - rawTooth) * 0.65 + (1.0 - pore) * 0.35);
+                            starveMask = 1.0 - clamp(skipF * centerGap * (0.48 + 0.52 * trackBreak), 0.0, 0.88);
+                        } else {
+                            float streak = sin(dot(local, perpAxis) * 18.0 + dot(vWorldPos, perpAxis) * 0.45) * 0.5 + 0.5;
+                            float dryBreak = smoothstep(0.15, 0.82, streak * 0.55 + (1.0 - rawTooth) * 0.45);
+                            starveMask = 1.0 - clamp(skipF * dryBreak * 0.82, 0.0, 0.85);
+                        }
+                    }
+
+                    // 6. Continuous deposition + subtle pooled meniscus ring
+                    float meniscus = 1.0 + 0.24 * poolF * smoothstep(0.45, 0.88, dist) * (1.0 - smoothstep(0.88, 1.02, dist));
                     float density = uFlow;
-                    dabAlpha = clamp(leadEdge * toothCoverage * microGrain * density * uColor.a, 0.0, 1.0);
+                    dabAlpha = clamp(leadEdge * toothCoverage * microGrain * starveMask * meniscus * density * uColor.a, 0.0, 1.0);
         """
     }
 }

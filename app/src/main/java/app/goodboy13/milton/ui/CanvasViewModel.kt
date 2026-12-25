@@ -250,6 +250,10 @@ class CanvasViewModel : ViewModel() {
                     maxDensity = canvasView.maxDensity,
                     brushWetness = canvasView.brushWetness,
                     brushMultiply = canvasView.brushMultiply,
+                    brushPooling = canvasView.brushPooling,
+                    brushSkip = canvasView.brushSkip,
+                    brushJitter = canvasView.brushJitter,
+                    paperBite = canvasView.paperBite,
                     isStrokePredictionEnabled = canvasView.isStrokePredictionEnabled,
                     activePreset = canvasView.activePreset,
                     customPresets = customPresets,
@@ -289,6 +293,10 @@ class CanvasViewModel : ViewModel() {
                     maxDensity = canvasView.maxDensity,
                     brushWetness = canvasView.brushWetness,
                     brushMultiply = canvasView.brushMultiply,
+                    brushPooling = canvasView.brushPooling,
+                    brushSkip = canvasView.brushSkip,
+                    brushJitter = canvasView.brushJitter,
+                    paperBite = canvasView.paperBite,
                     activePreset = canvasView.activePreset
                 ),
                 viewport = state.viewport.copy(
@@ -411,6 +419,10 @@ class CanvasViewModel : ViewModel() {
                     maxDensity = canvasView.maxDensity,
                     brushWetness = canvasView.brushWetness,
                     brushMultiply = canvasView.brushMultiply,
+                    brushPooling = canvasView.brushPooling,
+                    brushSkip = canvasView.brushSkip,
+                    brushJitter = canvasView.brushJitter,
+                    paperBite = canvasView.paperBite,
                     activePreset = canvasView.activePreset
                 )
             )
@@ -810,6 +822,42 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(brushMultiply = clamped)) }
     }
 
+    fun setBrushPooling(pooling: Float, canvasView: MiltonCanvasView) {
+        val clamped = pooling.coerceIn(0f, 1f)
+        canvasView.brushPooling = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPooling(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushPooling = clamped)) }
+    }
+
+    fun setBrushSkip(skip: Float, canvasView: MiltonCanvasView) {
+        val clamped = skip.coerceIn(0f, 1f)
+        canvasView.brushSkip = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSkip(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushSkip = clamped)) }
+    }
+
+    fun setBrushJitter(jitter: Float, canvasView: MiltonCanvasView) {
+        val clamped = jitter.coerceIn(0f, 1f)
+        canvasView.brushJitter = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolJitter(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushJitter = clamped)) }
+    }
+
+    fun setPaperBite(paperBite: Float, canvasView: MiltonCanvasView) {
+        val clamped = paperBite.coerceIn(0f, 1f)
+        canvasView.paperBite = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPaperBite(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(paperBite = clamped)) }
+    }
+
     fun selectGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset, canvasView: MiltonCanvasView) {
         canvasView.brushEngine.properties.applyGraphitePreset(preset)
         canvasView.brushSize = preset.size
@@ -824,6 +872,10 @@ class CanvasViewModel : ViewModel() {
         canvasView.maxDensity = preset.maxDensity
         canvasView.brushWetness = preset.wetness
         canvasView.brushMultiply = preset.multiply
+        canvasView.brushPooling = preset.pooling
+        canvasView.brushSkip = preset.skip
+        canvasView.brushJitter = preset.jitter
+        canvasView.paperBite = preset.paperBite
         canvasView.brushTilt = preset.tilt
         canvasView.brushFlow = preset.flow
         canvasView.brushStabilizer = preset.stabilizer
@@ -860,6 +912,10 @@ class CanvasViewModel : ViewModel() {
                     maxDensity = preset.maxDensity,
                     brushWetness = preset.wetness,
                     brushMultiply = preset.multiply,
+                    brushPooling = preset.pooling,
+                    brushSkip = preset.skip,
+                    brushJitter = preset.jitter,
+                    paperBite = preset.paperBite,
                     brushTilt = preset.tilt,
                     brushFlow = preset.flow,
                     brushStabilizer = preset.stabilizer,
@@ -896,6 +952,10 @@ class CanvasViewModel : ViewModel() {
             maxDensity = canvasView.maxDensity,
             wetness = canvasView.brushWetness,
             multiply = canvasView.brushMultiply,
+            pooling = canvasView.brushPooling,
+            skip = canvasView.brushSkip,
+            jitter = canvasView.brushJitter,
+            paperBite = canvasView.paperBite,
             tilt = canvasView.brushTilt,
             flow = canvasView.brushFlow,
             stabilizer = canvasView.brushStabilizer,

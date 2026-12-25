@@ -357,7 +357,10 @@ object MiltonNative {
         hardnessVelocityCurve: FloatArray,
         flowCurve: FloatArray,
         flowVelocityCurve: FloatArray,
-        tiltCurve: FloatArray
+        tiltCurve: FloatArray,
+        pooling: Float,
+        skip: Float,
+        jitter: Float
     ): Long
 
     @JvmStatic
@@ -386,7 +389,10 @@ object MiltonNative {
         hardnessVelocityCurve: FloatArray,
         flowCurve: FloatArray,
         flowVelocityCurve: FloatArray,
-        tiltCurve: FloatArray
+        tiltCurve: FloatArray,
+        pooling: Float,
+        skip: Float,
+        jitter: Float
     )
 
     @JvmStatic

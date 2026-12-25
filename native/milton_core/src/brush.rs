@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-pub const STRIDE_FLOATS: usize = 12;
+pub const STRIDE_FLOATS: usize = 16;
 pub const STRIDE_BYTES: usize = STRIDE_FLOATS * 4;
 
 /// Cubic Bezier response curve for pressure, velocity, and tilt dynamics.
@@ -124,6 +124,9 @@ pub struct BrushProperties {
     pub flow_curve: BezierCurve,
     pub flow_velocity_curve: BezierCurve,
     pub tilt_curve: BezierCurve,
+    pub pooling: f32,
+    pub skip: f32,
+    pub jitter: f32,
 }
 
 impl Default for BrushProperties {
@@ -149,6 +152,9 @@ impl Default for BrushProperties {
             flow_curve: BezierCurve::neutral(),
             flow_velocity_curve: BezierCurve::neutral(),
             tilt_curve: BezierCurve::default(),
+            pooling: 0.0,
+            skip: 0.0,
+            jitter: 0.0,
         }
     }
 }
@@ -179,6 +185,13 @@ pub struct BrushEngine {
     tan_x: f32,
     tan_y: f32,
     has_prev_tangent: bool,
+    prev_dir_x: f32,
+    prev_dir_y: f32,
+    has_prev_dir: bool,
+    ball_wetness: f32,
+    edge_accum: f32,
+    corner_pool: f32,
+    dab_seq: u64,
 }
 
 impl BrushEngine {
@@ -209,7 +222,27 @@ impl BrushEngine {
             tan_x: 0.0,
             tan_y: 0.0,
             has_prev_tangent: false,
+            prev_dir_x: 1.0,
+            prev_dir_y: 0.0,
+            has_prev_dir: false,
+            ball_wetness: 1.0,
+            edge_accum: 0.0,
+            corner_pool: 0.0,
+            dab_seq: 0,
         }
+    }
+
+    #[inline]
+    fn hash_signed(stroke_id: u64, seq: u64, salt: u64) -> f32 {
+        let mut z = stroke_id
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            .wrapping_add(seq.wrapping_mul(0xBF58_476D_1CE4_E5B9))
+            ^ salt;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z = z ^ (z >> 31);
+        let u01 = ((z >> 40) as u32) as f32 / ((1u32 << 24) as f32);
+        u01 * 2.0 - 1.0
     }
 
     #[inline]
@@ -255,6 +288,7 @@ impl BrushEngine {
     }
 
     #[inline]
+    #[allow(clippy::too_many_arguments)]
     fn push_dab_to_slice(
         out_slice: &mut [f32],
         offset: usize,
@@ -270,6 +304,10 @@ impl BrushEngine {
         is_eraser: bool,
         flow: f32,
         arc_length: f32,
+        skip_factor: f32,
+        pool_factor: f32,
+        dir_x: f32,
+        dir_y: f32,
     ) {
         out_slice[offset] = x;
         out_slice[offset + 1] = y;
@@ -283,6 +321,10 @@ impl BrushEngine {
         out_slice[offset + 9] = f32::from_bits(if is_eraser { 1u32 } else { 0u32 });
         out_slice[offset + 10] = flow;
         out_slice[offset + 11] = arc_length;
+        out_slice[offset + 12] = skip_factor;
+        out_slice[offset + 13] = pool_factor;
+        out_slice[offset + 14] = dir_x;
+        out_slice[offset + 15] = dir_y;
     }
 
     /// Begins a new stroke and outputs the initial anchor dab into the circular ring buffer.
@@ -309,7 +351,13 @@ impl BrushEngine {
         self.tan_x = 0.0;
         self.tan_y = 0.0;
         self.has_prev_tangent = false;
+        self.prev_dir_x = 1.0;
+        self.prev_dir_y = 0.0;
+        self.has_prev_dir = false;
         self.last_velocity_norm = 0.0;
+        self.edge_accum = 0.0;
+        self.corner_pool = 0.0;
+        self.dab_seq = 1;
 
         let clamped_p = if pressure <= 0.001 { 0.05 } else { pressure.clamp(0.01, 1.0) };
         let (eff_size, eff_alpha, eff_hardness, eff_flow) = self.evaluate_dynamics(clamped_p, 0.0);
@@ -323,11 +371,25 @@ impl BrushEngine {
         self.raw_vel_x = 0.0;
         self.raw_vel_y = 0.0;
 
+        let skip_k = if self.properties.is_eraser { 0.0 } else { self.properties.skip.clamp(0.0, 1.0) };
+        let pool_k = if self.properties.is_eraser { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
+        // Cold/dry start: static friction prevents full ink film on the first roll
+        self.ball_wetness = if skip_k > 0.001 {
+            (1.0 - skip_k * (0.58 * (1.0 - 0.65 * clamped_p))).clamp(0.15, 1.0)
+        } else {
+            1.0
+        };
+        let start_skip = ((1.0 - self.ball_wetness) * 1.15).clamp(0.0, 1.0);
+        let start_pool = (pool_k * (0.28 + 0.34 * clamped_p)).clamp(0.0, 1.0);
+
         let clamped_tilt = tilt.clamp(0.0, 1.0);
         self.last_tilt = clamped_tilt;
         self.last_tilt_scale = self.compute_tilt_scale(clamped_tilt);
 
-        let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
+        let base_radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
+        let radius = (self.properties.min_radius).max(base_radius * (1.0 + 0.30 * start_pool));
+        let alpha = (self.last_alpha + (1.0 - self.last_alpha) * 0.45 * start_pool).clamp(0.001, 1.0);
+        let flow = (self.last_flow * (1.0 + 0.45 * start_pool) * (1.0 - 0.48 * start_skip)).clamp(0.0, 1.0);
 
         if capacity == 0 {
             return 0;
@@ -342,14 +404,18 @@ impl BrushEngine {
                 world_x,
                 world_y,
                 radius,
-                self.last_alpha,
+                alpha,
                 self.properties.color_rgb,
                 self.last_hardness,
                 self.properties.brush_mode | (tip_angle << 16),
                 self.last_raw_p,
                 clamped_tilt,
                 self.properties.is_eraser,
-                self.last_flow,
+                flow,
+                0.0,
+                start_skip,
+                start_pool,
+                1.0,
                 0.0,
             );
             1
@@ -556,6 +622,65 @@ impl BrushEngine {
         let radius = (self.properties.min_radius).max((self.properties.size * 0.5) * avg_size_p * avg_tilt_scale);
         let step_size = 0.8_f32.max(radius * self.properties.spacing * 2.0);
 
+        let dir_x = dx / chord_dist;
+        let dir_y = dy / chord_dist;
+        let pool_k = if self.properties.is_eraser { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
+        let skip_k = if self.properties.is_eraser { 0.0 } else { self.properties.skip.clamp(0.0, 1.0) };
+        let jitter_k = if self.properties.is_eraser { 0.0 } else { self.properties.jitter.clamp(0.0, 1.0) };
+
+        // Sharp direction changes & reversals discharge accumulated ink around the ball socket
+        let mut turn_pool = 0.0_f32;
+        if self.has_prev_dir && pool_k > 0.001 {
+            let dot = (self.prev_dir_x * dir_x + self.prev_dir_y * dir_y).clamp(-1.0, 1.0);
+            if dot < 0.35 {
+                let sharpness = ((0.35 - dot) / 1.35).clamp(0.0, 1.0);
+                let sharpness_sq = sharpness * sharpness;
+                let load = 0.35 + 0.65 * self.edge_accum;
+                turn_pool = (pool_k * sharpness_sq * load * 1.15).clamp(0.0, 1.0);
+                self.edge_accum *= 1.0 - 0.72 * sharpness_sq;
+            }
+        }
+        self.prev_dir_x = dir_x;
+        self.prev_dir_y = dir_y;
+        self.has_prev_dir = true;
+
+        // Socket collar buildup along rolling distance; occasional release on long continuous sweeps
+        if pool_k > 0.001 {
+            let accum_gain = (seg_dist / (self.properties.size.max(4.0) * 28.0)) * (0.4 + 0.6 * raw_p);
+            self.edge_accum = (self.edge_accum + accum_gain).clamp(0.0, 1.0);
+            if pool_k > 0.25 && self.edge_accum > 0.92 {
+                let clinker = (pool_k * 0.45).clamp(0.0, 0.65);
+                turn_pool = turn_pool.max(clinker);
+                self.edge_accum = 0.25;
+            }
+        }
+
+        // Low-speed dwell pooling (hesitation / resting before moving)
+        let dwell_pool = if current_v_norm < 0.14 && pool_k > 0.001 {
+            let dwell = ((0.14 - current_v_norm) / 0.14).clamp(0.0, 1.0);
+            (pool_k * dwell * dwell * 0.52 * (0.4 + 0.6 * raw_p)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.corner_pool = self.corner_pool.max(turn_pool);
+        let pool_decay_dist = (self.properties.size.max(4.0) * 0.95).max(3.5);
+
+        // Ball-wetness reservoir: high velocity & light pressure starve the ball; slow/firm refills
+        if skip_k > 0.001 {
+            let dry_start_len = (self.properties.size * (1.2 + 2.4 * skip_k)).clamp(10.0, 42.0);
+            let speed_starve = ((current_v_norm - 0.12).max(0.0) / 0.88).clamp(0.0, 1.0);
+            let low_p_factor = (1.10 - 0.80 * raw_p).clamp(0.20, 1.10);
+            let drain = speed_starve * low_p_factor * skip_k * (dt_seconds as f32 * 5.8);
+            let refill = if self.total_arc_length < dry_start_len {
+                (seg_dist / dry_start_len.max(1.0)) * (0.55 + 0.85 * raw_p)
+            } else {
+                (1.0 - speed_starve * 0.70) * (0.45 + 0.90 * raw_p) * (dt_seconds as f32 * 4.5)
+            };
+            self.ball_wetness = (self.ball_wetness - drain + refill).clamp(0.10, 1.0);
+        } else {
+            self.ball_wetness = 1.0;
+        }
+
         let mut d = step_size - self.distance_from_last_dab;
         let mut last_placed_d = -1.0_f32;
         let mut dabs_written = 0;
@@ -580,19 +705,58 @@ impl BrushEngine {
             let ip_tilt_scale = prev_tilt_scale + (current_tilt_scale - prev_tilt_scale) * u;
             let ir = (self.properties.min_radius).max((self.properties.size * 0.5) * ip_size * ip_tilt_scale);
 
-            if self.properties.engine_mode() == 2 && ir >= 3.0 && seg_dist > 0.001 {
-                let tan_eval_x = (3.0 * a_x * u + 2.0 * b_x) * u + c_x;
-                let tan_eval_y = (3.0 * a_y * u + 2.0 * b_y) * u + c_y;
-                let tan_len = tan_eval_x.hypot(tan_eval_y);
-                let (norm_x, norm_y) = if tan_len > 0.001 {
-                    (-tan_eval_y / tan_len, tan_eval_x / tan_len)
-                } else {
-                    (0.0, 1.0)
-                };
+            let tan_eval_x = (3.0 * a_x * u + 2.0 * b_x) * u + c_x;
+            let tan_eval_y = (3.0 * a_y * u + 2.0 * b_y) * u + c_y;
+            let tan_len = tan_eval_x.hypot(tan_eval_y);
+            let (udx, udy) = if tan_len > 0.001 {
+                (tan_eval_x / tan_len, tan_eval_y / tan_len)
+            } else {
+                (dir_x, dir_y)
+            };
+            let norm_x = -udy;
+            let norm_y = udx;
 
-                let bristle_spread = ir * 0.45;
-                let filament_r = ir * 0.65;
-                let fil_alpha = dab_alpha * 0.75;
+            let pool_factor = if pool_k > 0.001 {
+                let corner_u = self.corner_pool * (-(d / pool_decay_dist)).exp();
+                corner_u.max(dwell_pool).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+
+            let skip_factor = if skip_k > 0.001 {
+                let base_starve = (1.0 - self.ball_wetness).clamp(0.0, 1.0);
+                let phase_seed = (self.current_stroke_id as f32) * 17.31;
+                let wave_a = (dab_arc * 0.085 + phase_seed).sin() * 0.5 + 0.5;
+                let wave_b = (dab_arc * 0.23 - phase_seed * 0.63).sin() * 0.5 + 0.5;
+                let burst = wave_a * 0.65 + wave_b * 0.35;
+                let raw_skip = (base_starve * (0.45 + 0.95 * burst)).clamp(0.0, 1.0);
+                (raw_skip * (1.0 - pool_factor * 0.92)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+
+            let (jx, jy, j_rad, j_flow) = if jitter_k > 0.001 {
+                let sid = self.current_stroke_id as u64;
+                let h_lat = Self::hash_signed(sid, self.dab_seq, 0x9E37_79B9_7F4A_7C15);
+                let h_rad = Self::hash_signed(sid, self.dab_seq, 0xBF58_476D_1CE4_E5B9);
+                let h_flw = Self::hash_signed(sid, self.dab_seq, 0x94D0_49BB_1331_11EB);
+                let lat = h_lat * (ir * 0.28 * jitter_k);
+                (norm_x * lat, norm_y * lat, 1.0 + h_rad * 0.16 * jitter_k, 1.0 + h_flw * 0.14 * jitter_k)
+            } else {
+                (0.0, 0.0, 1.0, 1.0)
+            };
+            self.dab_seq = self.dab_seq.wrapping_add(1);
+
+            let final_x = ix + jx;
+            let final_y = iy + jy;
+            let final_r = (self.properties.min_radius).max(ir * j_rad * (1.0 + 0.38 * pool_factor));
+            let final_alpha = (dab_alpha + (1.0 - dab_alpha) * 0.52 * pool_factor).clamp(0.001, 1.0);
+            let final_flow = (ip_flow * j_flow * (1.0 + 0.55 * pool_factor) * (1.0 - 0.52 * skip_factor)).clamp(0.0, 1.0);
+
+            if self.properties.engine_mode() == 2 && ir >= 3.0 && seg_dist > 0.001 {
+                let bristle_spread = final_r * 0.45;
+                let filament_r = final_r * 0.65;
+                let fil_alpha = final_alpha * 0.75;
 
                 // Center core dab
                 let slot0 = (head_index as usize + dabs_written) % capacity;
@@ -601,18 +765,22 @@ impl BrushEngine {
                     Self::push_dab_to_slice(
                         base_slice,
                         off0,
-                        ix,
-                        iy,
-                        ir * 0.85,
-                        dab_alpha * 0.85,
+                        final_x,
+                        final_y,
+                        final_r * 0.85,
+                        final_alpha * 0.85,
                         self.properties.color_rgb,
                         ip_hardness,
                         dab_mode,
                         ip_raw_p,
                         clamped_tilt,
                         self.properties.is_eraser,
-                        ip_flow,
+                        final_flow,
                         dab_arc,
+                        skip_factor,
+                        pool_factor,
+                        udx,
+                        udy,
                     );
                     dabs_written += 1;
                 }
@@ -622,8 +790,8 @@ impl BrushEngine {
                     let slot1 = (head_index as usize + dabs_written) % capacity;
                     let off1 = slot1 * STRIDE_FLOATS;
                     if off1 + STRIDE_FLOATS <= base_slice.len() {
-                        let lx = ix + norm_x * bristle_spread;
-                        let ly = iy + norm_y * bristle_spread;
+                        let lx = final_x + norm_x * bristle_spread;
+                        let ly = final_y + norm_y * bristle_spread;
                         Self::push_dab_to_slice(
                             base_slice,
                             off1,
@@ -637,8 +805,12 @@ impl BrushEngine {
                             ip_raw_p,
                             clamped_tilt,
                             self.properties.is_eraser,
-                            ip_flow,
+                            final_flow,
                             dab_arc,
+                            skip_factor,
+                            pool_factor,
+                            udx,
+                            udy,
                         );
                         dabs_written += 1;
                     }
@@ -649,8 +821,8 @@ impl BrushEngine {
                     let slot2 = (head_index as usize + dabs_written) % capacity;
                     let off2 = slot2 * STRIDE_FLOATS;
                     if off2 + STRIDE_FLOATS <= base_slice.len() {
-                        let rx = ix - norm_x * bristle_spread;
-                        let ry = iy - norm_y * bristle_spread;
+                        let rx = final_x - norm_x * bristle_spread;
+                        let ry = final_y - norm_y * bristle_spread;
                         Self::push_dab_to_slice(
                             base_slice,
                             off2,
@@ -664,8 +836,12 @@ impl BrushEngine {
                             ip_raw_p,
                             clamped_tilt,
                             self.properties.is_eraser,
-                            ip_flow,
+                            final_flow,
                             dab_arc,
+                            skip_factor,
+                            pool_factor,
+                            udx,
+                            udy,
                         );
                         dabs_written += 1;
                     }
@@ -679,18 +855,22 @@ impl BrushEngine {
                     Self::push_dab_to_slice(
                         base_slice,
                         offset,
-                        ix,
-                        iy,
-                        ir,
-                        dab_alpha,
+                        final_x,
+                        final_y,
+                        final_r,
+                        final_alpha,
                         self.properties.color_rgb,
                         ip_hardness,
                         dab_mode,
                         ip_raw_p,
                         clamped_tilt,
                         self.properties.is_eraser,
-                        ip_flow,
+                        final_flow,
                         dab_arc,
+                        skip_factor,
+                        pool_factor,
+                        udx,
+                        udy,
                     );
                     dabs_written += 1;
                     last_placed_d = d;
@@ -699,6 +879,12 @@ impl BrushEngine {
                 }
             }
             d += step_size;
+        }
+
+        if pool_k > 0.001 {
+            self.corner_pool *= (-(seg_dist / pool_decay_dist)).exp();
+        } else {
+            self.corner_pool = 0.0;
         }
 
         if last_placed_d >= 0.0 {
@@ -731,15 +917,54 @@ impl BrushEngine {
 
     /// Ends the stroke cleanly at the current stabilized tip position without appending
     /// an artificial catch-up tail segment to the raw pointer lift location.
+    /// When `pooling > 0` and the stylus paused/slowed rather than flicking off, emits a
+    /// single pooling bead at the resting contact point.
     pub fn end_stroke_ring(
         &mut self,
-        _base_slice: &mut [f32],
-        _head_index: u64,
-        _capacity: usize,
+        base_slice: &mut [f32],
+        head_index: u64,
+        capacity: usize,
     ) -> usize {
         if !self.is_stroke_active {
             return 0;
         }
+
+        let mut written = 0;
+        let pool_k = if self.properties.is_eraser { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
+        if pool_k > 0.01 && self.last_velocity_norm < 0.25 && self.total_arc_length > 0.5 && capacity > 0 {
+            let slowness = ((0.25 - self.last_velocity_norm) / 0.25).clamp(0.0, 1.0);
+            let lift_pool = (pool_k * (0.40 + 0.60 * self.edge_accum) * (0.35 + 0.65 * slowness) * 1.15).clamp(0.0, 1.0);
+            let base_r = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
+            let bead_r = (self.properties.min_radius).max(base_r * (1.0 + 0.42 * lift_pool));
+            let bead_alpha = (self.last_alpha + (1.0 - self.last_alpha) * 0.58 * lift_pool).clamp(0.001, 1.0);
+            let bead_flow = (self.last_flow * (1.0 + 0.65 * lift_pool)).clamp(0.0, 1.0);
+            let slot = (head_index as usize) % capacity;
+            let offset = slot * STRIDE_FLOATS;
+            if offset + STRIDE_FLOATS <= base_slice.len() {
+                Self::push_dab_to_slice(
+                    base_slice,
+                    offset,
+                    self.last_x,
+                    self.last_y,
+                    bead_r,
+                    bead_alpha,
+                    self.properties.color_rgb,
+                    self.last_hardness,
+                    self.properties.brush_mode | (self.last_tip_angle << 16),
+                    self.last_raw_p,
+                    self.last_tilt,
+                    self.properties.is_eraser,
+                    bead_flow,
+                    self.total_arc_length,
+                    0.0,
+                    lift_pool,
+                    self.prev_dir_x,
+                    self.prev_dir_y,
+                );
+                written = 1;
+            }
+        }
+
         self.is_stroke_active = false;
         self.distance_from_last_dab = 0.0;
         self.total_arc_length = 0.0;
@@ -747,8 +972,12 @@ impl BrushEngine {
         self.raw_vel_y = 0.0;
         self.last_event_time_millis = 0;
         self.has_prev_tangent = false;
+        self.has_prev_dir = false;
         self.last_velocity_norm = 0.0;
-        0
+        self.ball_wetness = 1.0;
+        self.edge_accum = 0.0;
+        self.corner_pool = 0.0;
+        written
     }
 
     /// Snapshots current smoothed tail, raw nib position, tangent, velocity, and tip properties
@@ -1125,5 +1354,134 @@ mod tests {
         assert_eq!(c_high, 1);
         assert!((out[5] - 0.80).abs() < 0.03, "Expected high pressure hardness ~0.80, got {}", out[5]);
         assert!((out[10] - 0.40).abs() < 0.03, "Expected high pressure flow ~0.40 (0.5 * 0.80), got {}", out[10]);
+    }
+
+    #[test]
+    fn test_ballpoint_dry_start_and_fast_starvation() {
+        let mut props = BrushProperties::default();
+        props.brush_mode = 1;
+        props.size = 6.0;
+        props.spacing = 0.12;
+        props.skip = 0.60;
+        let mut engine = BrushEngine::new(props);
+        let mut out = [0.0f32; STRIDE_FLOATS * 256];
+
+        // Light touchdown produces cold/dry start skip factor > 0
+        let c0 = engine.start_stroke(0.0, 0.0, 0.15, 0, 0.0, &mut out);
+        assert_eq!(c0, 1);
+        let start_skip = out[12];
+        assert!(start_skip > 0.2, "Expected dry start skip > 0.2, got {}", start_skip);
+
+        // Slow firm stroke refills ball wetness and drops skip
+        let mut last_skip_firm = 1.0;
+        for i in 1..=10 {
+            let c = engine.add_point(i as f32 * 5.0, 0.0, 0.95, i * 25, 0.0, &mut out);
+            if c > 0 {
+                last_skip_firm = out[(c - 1) * STRIDE_FLOATS + 12];
+            }
+        }
+        assert!(last_skip_firm < start_skip, "Expected slow firm stroke to recover from dry start: start={}, end={}", start_skip, last_skip_firm);
+
+        // Rapid light cross-hatching stroke starves the ball again
+        let mut max_skip_fast = 0.0_f32;
+        for i in 1..=12 {
+            let c = engine.add_point(50.0 + i as f32 * 60.0, 0.0, 0.15, 250 + i * 10, 0.0, &mut out);
+            for j in 0..c {
+                max_skip_fast = max_skip_fast.max(out[j * STRIDE_FLOATS + 12]);
+            }
+        }
+        assert!(max_skip_fast > 0.2, "Expected rapid light stroke to induce starvation skip, got {}", max_skip_fast);
+    }
+
+    #[test]
+    fn test_ballpoint_reversal_pooling_and_flick_vs_slow_lift() {
+        let mut props = BrushProperties::default();
+        props.brush_mode = 1;
+        props.size = 8.0;
+        props.opacity = 0.6;
+        props.spacing = 0.12;
+        props.pooling = 0.70;
+        let mut engine = BrushEngine::new(props);
+        let mut out = [0.0f32; STRIDE_FLOATS * 256];
+
+        engine.start_stroke(0.0, 0.0, 0.7, 0, 0.0, &mut out);
+        let mut straight_pool = 0.0_f32;
+        let mut straight_r = 0.0_f32;
+        for i in 1..=8 {
+            let c = engine.add_point(i as f32 * 10.0, 0.0, 0.7, i * 16, 0.0, &mut out);
+            if c > 0 {
+                straight_pool = out[(c - 1) * STRIDE_FLOATS + 13];
+                straight_r = out[(c - 1) * STRIDE_FLOATS + 2];
+            }
+        }
+
+        // Sharp 180-degree reversal triggers pooling bead
+        let c_rev = engine.add_point(70.0, 0.0, 0.7, 150, 0.0, &mut out);
+        assert!(c_rev > 0);
+        let rev_pool = out[13];
+        let rev_r = out[2];
+        let dir_x = out[14];
+        let dir_y = out[15];
+        assert!(rev_pool > straight_pool + 0.15, "Expected reversal pool spike: straight={}, rev={}", straight_pool, rev_pool);
+        assert!(rev_r > straight_r, "Expected reversal bead radius expansion: straight={}, rev={}", straight_r, rev_r);
+        assert!(dir_x < -0.9 && dir_y.abs() < 0.1, "Expected unit travel dir (-1, 0), got ({}, {})", dir_x, dir_y);
+
+        // Slow stop emits exactly 1 lift pooling bead
+        engine.add_point(69.5, 0.0, 0.7, 250, 0.0, &mut out);
+        engine.add_point(69.0, 0.0, 0.7, 350, 0.0, &mut out);
+        let c_slow_end = engine.end_stroke(&mut out);
+        assert_eq!(c_slow_end, 1, "Expected slow lift to emit 1 pooling bead");
+        assert!(out[13] > 0.1);
+
+        // Fast flick emits zero lift bead
+        engine.start_stroke(0.0, 0.0, 0.7, 0, 0.0, &mut out);
+        for i in 1..=8 {
+            engine.add_point(i as f32 * 50.0, 0.0, 0.7, i * 10, 0.0, &mut out);
+        }
+        let c_fast_end = engine.end_stroke(&mut out);
+        assert_eq!(c_fast_end, 0, "Expected fast flick lift to emit no pooling bead");
+    }
+
+    #[test]
+    fn test_jitter_is_deterministic_and_eraser_ignores_ballpoint_effects() {
+        let mut props = BrushProperties::default();
+        props.brush_mode = 1;
+        props.size = 12.0;
+        props.spacing = 0.2;
+        props.jitter = 0.50;
+        let mut engine = BrushEngine::new(props.clone());
+        let mut out1 = [0.0f32; STRIDE_FLOATS * 100];
+        engine.start_stroke(0.0, 0.0, 0.8, 0, 0.0, &mut out1);
+        let c1 = engine.add_point(60.0, 0.0, 0.8, 16, 0.0, &mut out1);
+        assert!(c1 > 2);
+        let has_lateral_jitter = (0..c1).any(|i| out1[i * STRIDE_FLOATS + 1].abs() > 0.01);
+        assert!(has_lateral_jitter, "Expected jitter to displace dab Y perpendicular to X travel");
+        engine.end_stroke(&mut out1);
+
+        // Fresh engine with same stroke id yields identical displaced coordinates
+        let mut engine2 = BrushEngine::new(props.clone());
+        let mut out2 = [0.0f32; STRIDE_FLOATS * 100];
+        engine2.start_stroke(0.0, 0.0, 0.8, 0, 0.0, &mut out2);
+        let c2 = engine2.add_point(60.0, 0.0, 0.8, 16, 0.0, &mut out2);
+        assert_eq!(c1, c2);
+        assert!((out1[1] - out2[1]).abs() < 1e-6);
+
+        // Eraser suppresses pooling, skip, and jitter cleanly
+        props.is_eraser = true;
+        props.pooling = 1.0;
+        props.skip = 1.0;
+        props.jitter = 1.0;
+        let mut eraser = BrushEngine::new(props);
+        let mut eout = [0.0f32; STRIDE_FLOATS * 100];
+        eraser.start_stroke(0.0, 0.0, 0.5, 0, 0.0, &mut eout);
+        assert_eq!(eout[12], 0.0);
+        assert_eq!(eout[13], 0.0);
+        let ce = eraser.add_point(40.0, 0.0, 0.5, 16, 0.0, &mut eout);
+        assert!(ce > 0);
+        for i in 0..ce {
+            assert_eq!(eout[i * STRIDE_FLOATS + 1], 0.0);
+            assert_eq!(eout[i * STRIDE_FLOATS + 12], 0.0);
+            assert_eq!(eout[i * STRIDE_FLOATS + 13], 0.0);
+        }
     }
 }

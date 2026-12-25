@@ -1353,6 +1353,9 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_create
     flow_curve: JFloatArray<'local>,
     flow_velocity_curve: JFloatArray<'local>,
     tilt_curve: JFloatArray<'local>,
+    pooling: jfloat,
+    skip: jfloat,
+    jitter: jfloat,
 ) -> jlong {
     let sc = parse_bezier_curve(&mut env, &size_curve);
     let svc = parse_bezier_curve(&mut env, &size_velocity_curve);
@@ -1385,6 +1388,9 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_create
         flow_curve: fc,
         flow_velocity_curve: fvc,
         tilt_curve: tc,
+        pooling,
+        skip,
+        jitter,
     };
 
     let mut engine = Box::new(brush::BrushEngine::new(props));
@@ -1429,6 +1435,9 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushS
     flow_curve: JFloatArray<'local>,
     flow_velocity_curve: JFloatArray<'local>,
     tilt_curve: JFloatArray<'local>,
+    pooling: jfloat,
+    skip: jfloat,
+    jitter: jfloat,
 ) {
     if engine_ptr == 0 { return; }
     let sc = parse_bezier_curve(&mut env, &size_curve);
@@ -1462,6 +1471,9 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_brushS
         flow_curve: fc,
         flow_velocity_curve: fvc,
         tilt_curve: tc,
+        pooling,
+        skip,
+        jitter,
     };
 
     let engine = unsafe { &mut *(engine_ptr as *mut brush::BrushEngine) };

@@ -183,6 +183,10 @@ class MiltonCanvasRenderer(
         engine.setMultiply(multiply)
     }
 
+    fun setPaperBite(paperBite: Float) {
+        engine.setPaperBite(paperBite)
+    }
+
     fun deleteLayer(canvasView: MiltonCanvasView, layerId: Long) {
         if (!layerManager.canDeleteLayer()) return
         engine.enqueueCommand(

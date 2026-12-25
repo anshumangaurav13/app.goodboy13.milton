@@ -15,12 +15,13 @@ enum class BrushTip(val label: String, val axisDegrees: Float = -30f) {
     POINTED("Pointed"),
     CHISEL("Chisel"),
     FILBERT("Filbert"),
-    BRISTLE("Bristle", 90f);
+    BRISTLE("Bristle", 90f),
+    BALLPOINT("Ballpoint", 0f);
 
     // Narrow tips need more overlap when travelling across the short axis.
     fun spacing(requested: Float): Float = when (this) {
         CHISEL -> requested.coerceAtMost(0.055f)
-        BRISTLE -> requested.coerceAtMost(0.08f)
+        BRISTLE, BALLPOINT -> requested.coerceAtMost(0.08f)
         else -> requested
     }
 
@@ -124,6 +125,15 @@ object TipMasks {
                 val hairs = noise(0.4f * x, 56f * strand)
                 load = 0.83f + 0.30f * tufts + 0.23f * hairs
                 wornBlock(x / 0.45f, y / 0.89f, 0.26f) + 0.13f * tufts + 0.11f * hairs
+            }
+            BrushTip.BALLPOINT -> {
+                val r = length(x, y)
+                val micro = noise(14f * x, 14f * y) * 0.018f
+                // Socket-collar meniscus: slightly denser oil-paste ring near perimeter
+                val rimBand = ((r - 0.58f) / 0.30f).coerceIn(0f, 1f)
+                val rimBell = rimBand * (1f - ((r - 0.86f) / 0.22f).coerceIn(0f, 1f))
+                load = (0.90f + 0.12f * rimBell + 0.04f * noise(24f * x, 24f * y)).coerceIn(0f, 1f)
+                r + micro
             }
         }
         val bounded = max(distance, length(x, y) / 0.98f)

@@ -29,7 +29,7 @@ class TipOrientation {
 
     fun begin(tip: BrushTip, rotation: TipRotation, hasOrientation: Boolean) {
         settings = when {
-            tip == BrushTip.ROUND -> TipRotation.DEFAULT
+            tip == BrushTip.ROUND || tip == BrushTip.BALLPOINT -> TipRotation.DEFAULT
             hasOrientation -> rotation
             else -> rotation.copy(followStylus = false)
         }

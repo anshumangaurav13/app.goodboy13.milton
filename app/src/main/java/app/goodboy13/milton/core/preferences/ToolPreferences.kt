@@ -271,6 +271,38 @@ object ToolPreferences {
         return getPrefs(context).getFloat("multiply_${type.name}", defaultMultiply)
     }
 
+    fun saveToolPooling(context: Context, type: BrushType, pooling: Float) {
+        getPrefs(context).edit().putFloat("pooling_${type.name}", pooling).apply()
+    }
+
+    fun loadToolPooling(context: Context, type: BrushType, defaultPooling: Float = BrushDefaults.getDefaultPooling(type)): Float {
+        return getPrefs(context).getFloat("pooling_${type.name}", defaultPooling)
+    }
+
+    fun saveToolSkip(context: Context, type: BrushType, skip: Float) {
+        getPrefs(context).edit().putFloat("skip_${type.name}", skip).apply()
+    }
+
+    fun loadToolSkip(context: Context, type: BrushType, defaultSkip: Float = BrushDefaults.getDefaultSkip(type)): Float {
+        return getPrefs(context).getFloat("skip_${type.name}", defaultSkip)
+    }
+
+    fun saveToolJitter(context: Context, type: BrushType, jitter: Float) {
+        getPrefs(context).edit().putFloat("jitter_${type.name}", jitter).apply()
+    }
+
+    fun loadToolJitter(context: Context, type: BrushType, defaultJitter: Float = BrushDefaults.getDefaultJitter(type)): Float {
+        return getPrefs(context).getFloat("jitter_${type.name}", defaultJitter)
+    }
+
+    fun saveToolPaperBite(context: Context, type: BrushType, paperBite: Float) {
+        getPrefs(context).edit().putFloat("paper_bite_${type.name}", paperBite).apply()
+    }
+
+    fun loadToolPaperBite(context: Context, type: BrushType, defaultPaperBite: Float = BrushDefaults.getDefaultPaperBite(type)): Float {
+        return getPrefs(context).getFloat("paper_bite_${type.name}", defaultPaperBite)
+    }
+
     fun saveToolActivePreset(context: Context, preset: String) {
         getPrefs(context).edit().putString("active_graphite_preset", preset).apply()
     }
@@ -327,6 +359,10 @@ object ToolPreferences {
                 put("stabilizer", p.stabilizer.toDouble())
                 put("wetness", p.wetness.toDouble())
                 put("multiply", p.multiply.toDouble())
+                put("pooling", p.pooling.toDouble())
+                put("skip", p.skip.toDouble())
+                put("jitter", p.jitter.toDouble())
+                put("paperBite", p.paperBite.toDouble())
                 put("isCustom", true)
 
                 put("sizeBezier", bezierToJson(p.sizeBezier))
@@ -387,6 +423,10 @@ object ToolPreferences {
                         tiltBezier = jsonToBezier(obj.optJSONObject("tiltBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)),
                         wetness = obj.optDouble("wetness", 0.0).toFloat(),
                         multiply = obj.optDouble("multiply", 0.0).toFloat(),
+                        pooling = obj.optDouble("pooling", 0.0).toFloat(),
+                        skip = obj.optDouble("skip", 0.0).toFloat(),
+                        jitter = obj.optDouble("jitter", 0.0).toFloat(),
+                        paperBite = obj.optDouble("paperBite", 0.0).toFloat(),
                         isCustom = true
                     )
                 )

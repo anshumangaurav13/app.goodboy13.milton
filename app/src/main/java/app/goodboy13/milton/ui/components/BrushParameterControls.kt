@@ -607,6 +607,10 @@ private fun renderStrokePreviewIntoScratch(
     particleNoise: Float,
     wetness: Float,
     multiply: Float,
+    pooling: Float = 0f,
+    skip: Float = 0f,
+    jitter: Float = 0f,
+    paperBite: Float = 0f,
     scratch: StrokePreviewScratch
 ): Bitmap {
     val width = scratch.width
@@ -678,11 +682,26 @@ private fun renderStrokePreviewIntoScratch(
     var i = 0
     while (t <= 1f) {
         val omt = 1f - t
-        val cx = omt * omt * omt * startX + 3f * omt * omt * t * cp1X + 3f * omt * t * t * cp2X + t * t * t * endX
-        val cy = omt * omt * omt * startY + 3f * omt * omt * t * cp1Y + 3f * omt * t * t * cp2Y + t * t * t * endY
+        val baseCx = omt * omt * omt * startX + 3f * omt * omt * t * cp1X + 3f * omt * t * t * cp2X + t * t * t * endX
+        val baseCy = omt * omt * omt * startY + 3f * omt * omt * t * cp1Y + 3f * omt * t * t * cp2Y + t * t * t * endY
+        val dtx = 3f * omt * omt * (cp1X - startX) + 6f * omt * t * (cp2X - cp1X) + 3f * t * t * (endX - cp2X)
+        val dty = 3f * omt * omt * (cp1Y - startY) + 6f * omt * t * (cp2Y - cp1Y) + 3f * t * t * (endY - cp2Y)
+        val dtLen = hypot(dtx, dty).coerceAtLeast(1e-4f)
+        val fwdX = dtx / dtLen
+        val fwdY = dty / dtLen
+        val perpX = -fwdY
+        val perpY = fwdX
 
         val rawP = sin(t * PI.toFloat()).coerceIn(0.05f, 1.0f)
         val rawV = (0.10f + 0.85f * t).coerceIn(0.0f, 1.0f)
+
+        // Approximate stroke kinematics in preview: dry start + fast light end skip; slow start/bend pooling
+        val previewStartPool = (1f - previewSmoothstep(0f, 0.14f, t)) * pooling * 0.55f
+        val previewBendPool = previewSmoothstep(0.42f, 0.50f, t) * (1f - previewSmoothstep(0.50f, 0.58f, t)) * pooling * 0.45f
+        val poolF = if (brushType == BrushType.ERASER) 0f else previewClamp01(maxOf(previewStartPool, previewBendPool))
+        val previewDryStart = (1f - previewSmoothstep(0f, 0.12f, t)) * skip * 0.65f
+        val previewFastSkip = previewSmoothstep(0.68f, 0.96f, rawV) * (1f - rawP * 0.55f) * skip * (0.55f + 0.45f * (sin(t * 36f) * 0.5f + 0.5f))
+        val skipF = if (brushType == BrushType.ERASER) 0f else previewClamp01(maxOf(previewDryStart, previewFastSkip) * (1f - poolF * 0.9f))
 
         val mappedSizeP = (sizeBezierConfig.solveY(rawP) * sizeVelocityBezierConfig.solveY(rawV)).coerceIn(0f, 1f)
         val maxAlpha = (brushOpacity * opacityBezierConfig.maxPercent.coerceIn(0f, 1f)).coerceIn(0.001f, 1.0f)
@@ -692,12 +711,18 @@ private fun renderStrokePreviewIntoScratch(
         val flowFactor = if (brushType == BrushType.PENCIL) {
             (brushFlow * flowBezierConfig.solveY(rawP) * flowVelocityBezierConfig.solveY(rawV)).coerceIn(0f, 1f)
         } else 1f
-        val dabAlpha = (baseAlphaVal * flowFactor).coerceIn(0f, 1.0f)
+        val jAlpha = if (brushType == BrushType.ERASER) 0f else jitter
+        val hLat = (previewHash12(i * 3.17f, 11.7f) * 2f - 1f) * jAlpha
+        val hRad = (previewHash12(i * 7.41f, 23.3f) * 2f - 1f) * jAlpha
+        val dabAlpha = previewClamp01((baseAlphaVal + (1f - baseAlphaVal) * 0.48f * poolF) * flowFactor * (1f + 0.45f * poolF) * (1f - 0.45f * skipF))
 
         val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(rawP * 0.28f) else 0f
         val tiltFactor = 1f + tiltResponse * brushTilt * 3.5f
-        val radius = (sqrt(brushSize) * 1.65f * mappedSizeP * tiltFactor).coerceIn(1f, height * 0.42f)
-        t += (radius * 2f * spacing).coerceAtLeast(0.8f) / (endX - startX)
+        val baseRadius = (sqrt(brushSize) * 1.65f * mappedSizeP * tiltFactor).coerceIn(1f, height * 0.42f)
+        val radius = (baseRadius * (1f + 0.16f * hRad) * (1f + 0.34f * poolF)).coerceIn(1f, height * 0.45f)
+        val cx = baseCx + perpX * (hLat * baseRadius * 0.26f)
+        val cy = baseCy + perpY * (hLat * baseRadius * 0.26f)
+        t += (baseRadius * 2f * spacing).coerceAtLeast(0.8f) / (endX - startX)
         i++
         val effHardness = (brushHardness * hardnessBezierConfig.solveY(rawP) * hardnessVelocityBezierConfig.solveY(rawV)).coerceIn(0.05f, 0.99f)
 
@@ -735,13 +760,33 @@ private fun renderStrokePreviewIntoScratch(
                     val effectiveTooth = tooth * (1f - wetness) + (1f - tooth * 0.85f) * wetness
                     val toothMod = effectiveTooth * 2f - 1f
                     val contrast = (0.65f - 0.45f * rawP) * (1f - wetness) + (0.32f - 0.18f * rawP) * wetness
-                    val toothMask = previewClamp01(1f + grainDepth * (0.16f * wetness - 0.30f + toothMod * contrast))
+                    var toothMask = previewClamp01(1f + grainDepth * (0.16f * wetness - 0.30f + toothMod * contrast))
+                    val biteK = previewClamp01(paperBite)
+                    val biteThresh = 0.62f + (0.04f - 0.62f) * rawP * rawP
+                    val biteSoft = 0.28f + (0.08f - 0.28f) * biteK
+                    val biteMask = previewSmoothstep(biteThresh - biteSoft, biteThresh + biteSoft, effectiveTooth)
+                    toothMask *= 1f + (biteMask - 1f) * grainDepth * biteK
+                    toothMask = toothMask + (1f - toothMask) * (poolF * 0.85f)
                     val pRand = previewHash12(px + i * 7.13f, py - i * 3.71f)
                     val effNoise = particleNoise * (1f - wetness * 0.80f)
                     val pore = previewHash12(px.toFloat(), py.toFloat())
-                    val skip = (1f - previewSmoothstep(0.15f, 0.6f, pore + toothMod * 0.35f)) *
-                        grainDepth * effNoise * (1f - 0.75f * rawP)
-                    coverage *= toothMask * (1f + effNoise * (0.48f * pRand - 0.24f)) * (1f - skip)
+                    val poreSkip = (1f - previewSmoothstep(0.15f, 0.6f, pore + toothMod * 0.35f)) *
+                        grainDepth * effNoise * (1f - 0.75f * rawP) * (1f - poolF * 0.90f)
+                    var starveMask = 1f
+                    if (skipF > 0.01f) {
+                        val perpDist = abs((dx * perpX + dy * perpY) / radius)
+                        starveMask = if (tip == BrushTip.ROUND || tip == BrushTip.BALLPOINT) {
+                            val centerGap = 1f - previewSmoothstep(0.18f, 0.56f, perpDist)
+                            val trackBreak = previewSmoothstep(0.20f, 0.78f, (1f - tooth) * 0.65f + (1f - pore) * 0.35f)
+                            1f - (skipF * centerGap * (0.48f + 0.52f * trackBreak)).coerceIn(0f, 0.88f)
+                        } else {
+                            val streak = sin((dx * perpX + dy * perpY) / radius * 18f + (px * perpX + py * perpY) * 0.45f) * 0.5f + 0.5f
+                            val dryBreak = previewSmoothstep(0.15f, 0.82f, streak * 0.55f + (1f - tooth) * 0.45f)
+                            1f - (skipF * dryBreak * 0.82f).coerceIn(0f, 0.85f)
+                        }
+                    }
+                    val meniscus = 1f + 0.24f * poolF * previewSmoothstep(0.45f, 0.88f, dist) * (1f - previewSmoothstep(0.88f, 1.02f, dist))
+                    coverage *= toothMask * (1f + effNoise * (0.48f * pRand - 0.24f)) * (1f - poreSkip) * starveMask * meniscus
                 }
 
                 if (coverage > 0.002f) {
@@ -865,6 +910,10 @@ fun StrokePreviewBox(
     particleNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE,
     wetness: Float = 0.0f,
     multiply: Float = 0.0f,
+    pooling: Float = 0.0f,
+    skip: Float = 0.0f,
+    jitter: Float = 0.0f,
+    paperBite: Float = 0.0f,
     modifier: Modifier = Modifier
 ) {
     val effectiveStrokeRgb = when (brushType) {
@@ -912,7 +961,11 @@ fun StrokePreviewBox(
         grainRotation,
         particleNoise,
         wetness,
-        multiply
+        multiply,
+        pooling,
+        skip,
+        jitter,
+        paperBite
     ) {
         val bmp = withContext(Dispatchers.Default) {
             renderStrokePreviewIntoScratch(
@@ -942,6 +995,10 @@ fun StrokePreviewBox(
                 particleNoise = particleNoise,
                 wetness = wetness,
                 multiply = multiply,
+                pooling = pooling,
+                skip = skip,
+                jitter = jitter,
+                paperBite = paperBite,
                 scratch = previewScratch
             )
         }
@@ -1097,6 +1154,14 @@ fun BrushStudioPopover(
     onBrushWetnessChange: (Float) -> Unit = {},
     brushMultiply: Float = BrushDefaults.getDefaultMultiply(BrushType.PENCIL),
     onBrushMultiplyChange: (Float) -> Unit = {},
+    brushPooling: Float = BrushDefaults.getDefaultPooling(BrushType.PENCIL),
+    onBrushPoolingChange: (Float) -> Unit = {},
+    brushSkip: Float = BrushDefaults.getDefaultSkip(BrushType.PENCIL),
+    onBrushSkipChange: (Float) -> Unit = {},
+    brushJitter: Float = BrushDefaults.getDefaultJitter(BrushType.PENCIL),
+    onBrushJitterChange: (Float) -> Unit = {},
+    paperBite: Float = BrushDefaults.getDefaultPaperBite(BrushType.PENCIL),
+    onPaperBiteChange: (Float) -> Unit = {},
     activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     onSelectGraphitePreset: (GraphitePreset) -> Unit = {},
     customPresets: List<GraphitePreset> = emptyList(),
@@ -1379,7 +1444,11 @@ fun BrushStudioPopover(
                     grainRotation = grainRotation,
                     particleNoise = particleNoise,
                     wetness = brushWetness,
-                    multiply = brushMultiply
+                    multiply = brushMultiply,
+                    pooling = brushPooling,
+                    skip = brushSkip,
+                    jitter = brushJitter,
+                    paperBite = paperBite
                 )
 
                 if (brushType == BrushType.PENCIL) {
@@ -1585,6 +1654,16 @@ fun BrushStudioPopover(
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
                             ValueDragControl(
+                                label = "Paper Bite",
+                                value = paperBite * 100f,
+                                onValueChange = { onPaperBiteChange(it / 100f) },
+                                valueRange = 0f..100f,
+                                unit = "%",
+                                displayDecimals = 0,
+                                height = 30.dp,
+                                onTextInputActiveChanged = onTextInputActiveChanged
+                            )
+                            ValueDragControl(
                                 label = "Rotation",
                                 value = grainRotation,
                                 onValueChange = onGrainRotationChange,
@@ -1630,6 +1709,33 @@ fun BrushStudioPopover(
                         label = "Multiply",
                         value = brushMultiply * 100f,
                         onValueChange = { onBrushMultiplyChange(it / 100f) },
+                        valueRange = 0f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
+                    ValueDragControl(
+                        label = "Pooling",
+                        value = brushPooling * 100f,
+                        onValueChange = { onBrushPoolingChange(it / 100f) },
+                        valueRange = 0f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
+                    ValueDragControl(
+                        label = "Skip",
+                        value = brushSkip * 100f,
+                        onValueChange = { onBrushSkipChange(it / 100f) },
+                        valueRange = 0f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
+                    ValueDragControl(
+                        label = "Jitter",
+                        value = brushJitter * 100f,
+                        onValueChange = { onBrushJitterChange(it / 100f) },
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,

@@ -21,7 +21,11 @@ data class BrushDab(
     val tilt: Float = 0.0f,
     val strokeId: Long = 0L,
     val flow: Float = 1.0f,
-    val arcLength: Float = 0.0f
+    val arcLength: Float = 0.0f,
+    val skipFactor: Float = 0.0f,
+    val poolFactor: Float = 0.0f,
+    val dirX: Float = 1.0f,
+    val dirY: Float = 0.0f
 )
 
 enum class BrushType(val displayName: String) {
@@ -63,6 +67,10 @@ data class BrushProperties(
     var maxDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY,
     var wetness: Float = BrushDefaults.getDefaultWetness(BrushType.PENCIL),
     var multiply: Float = BrushDefaults.getDefaultMultiply(BrushType.PENCIL),
+    var pooling: Float = BrushDefaults.getDefaultPooling(BrushType.PENCIL),
+    var skip: Float = BrushDefaults.getDefaultSkip(BrushType.PENCIL),
+    var jitter: Float = BrushDefaults.getDefaultJitter(BrushType.PENCIL),
+    var paperBite: Float = BrushDefaults.getDefaultPaperBite(BrushType.PENCIL),
     var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     var pencilTip: BrushTip = BrushTip.GRAPHITE,
     var pencilRotation: TipRotation = BrushDefaults.SKETCH_ROTATION
@@ -75,7 +83,7 @@ data class BrushProperties(
         }
 
     val tipRotation: TipRotation
-        get() = if (brushType == BrushType.PENCIL && tip != BrushTip.ROUND) pencilRotation else TipRotation.DEFAULT
+        get() = if (brushType == BrushType.PENCIL && tip != BrushTip.ROUND && tip != BrushTip.BALLPOINT) pencilRotation else TipRotation.DEFAULT
 
     val dabMode: Int get() = tip.pack(brushMode)
 
@@ -112,6 +120,10 @@ data class BrushProperties(
     private val savedMaxDensities = BrushType.values().associateWith { BrushDefaults.DEFAULT_MAX_DENSITY }.toMutableMap()
     private val savedWetnesses = BrushType.values().associateWith { BrushDefaults.getDefaultWetness(it) }.toMutableMap()
     private val savedMultiplies = BrushType.values().associateWith { BrushDefaults.getDefaultMultiply(it) }.toMutableMap()
+    private val savedPoolings = BrushType.values().associateWith { BrushDefaults.getDefaultPooling(it) }.toMutableMap()
+    private val savedSkips = BrushType.values().associateWith { BrushDefaults.getDefaultSkip(it) }.toMutableMap()
+    private val savedJitters = BrushType.values().associateWith { BrushDefaults.getDefaultJitter(it) }.toMutableMap()
+    private val savedPaperBites = BrushType.values().associateWith { BrushDefaults.getDefaultPaperBite(it) }.toMutableMap()
 
     fun applyGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset) {
         activePreset = preset.name
@@ -129,6 +141,10 @@ data class BrushProperties(
         maxDensity = preset.maxDensity
         wetness = preset.wetness
         multiply = preset.multiply
+        pooling = preset.pooling
+        skip = preset.skip
+        jitter = preset.jitter
+        paperBite = preset.paperBite
         tilt = preset.tilt
         flow = preset.flow
         stabilizer = preset.stabilizer
@@ -169,6 +185,10 @@ data class BrushProperties(
             savedMaxDensities[brushType] = maxDensity
             savedWetnesses[brushType] = wetness
             savedMultiplies[brushType] = multiply
+            savedPoolings[brushType] = pooling
+            savedSkips[brushType] = skip
+            savedJitters[brushType] = jitter
+            savedPaperBites[brushType] = paperBite
         }
 
         brushType = type
@@ -196,6 +216,10 @@ data class BrushProperties(
         maxDensity = savedMaxDensities[type] ?: BrushDefaults.DEFAULT_MAX_DENSITY
         wetness = savedWetnesses[type] ?: BrushDefaults.getDefaultWetness(type)
         multiply = savedMultiplies[type] ?: BrushDefaults.getDefaultMultiply(type)
+        pooling = savedPoolings[type] ?: BrushDefaults.getDefaultPooling(type)
+        skip = savedSkips[type] ?: BrushDefaults.getDefaultSkip(type)
+        jitter = savedJitters[type] ?: BrushDefaults.getDefaultJitter(type)
+        paperBite = savedPaperBites[type] ?: BrushDefaults.getDefaultPaperBite(type)
 
         val preset = BrushDefaults.getPreset(type)
         spacing = preset.spacing
@@ -236,6 +260,10 @@ data class BrushProperties(
             savedParticleNoises[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolParticleNoise(context, t, savedParticleNoises[t] ?: BrushDefaults.DEFAULT_PARTICLE_NOISE)
             savedWetnesses[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolWetness(context, t, savedWetnesses[t] ?: BrushDefaults.getDefaultWetness(t))
             savedMultiplies[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolMultiply(context, t, savedMultiplies[t] ?: BrushDefaults.getDefaultMultiply(t))
+            savedPoolings[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolPooling(context, t, savedPoolings[t] ?: BrushDefaults.getDefaultPooling(t))
+            savedSkips[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSkip(context, t, savedSkips[t] ?: BrushDefaults.getDefaultSkip(t))
+            savedJitters[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolJitter(context, t, savedJitters[t] ?: BrushDefaults.getDefaultJitter(t))
+            savedPaperBites[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolPaperBite(context, t, savedPaperBites[t] ?: BrushDefaults.getDefaultPaperBite(t))
         }
         val loadedPreset = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolActivePreset(
             context,
@@ -282,6 +310,10 @@ data class BrushProperties(
         savedMaxDensities[brushType] = maxDensity
         savedWetnesses[brushType] = wetness
         savedMultiplies[brushType] = multiply
+        savedPoolings[brushType] = pooling
+        savedSkips[brushType] = skip
+        savedJitters[brushType] = jitter
+        savedPaperBites[brushType] = paperBite
         app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
         app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(context, pencilTip)
         app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(context, pencilRotation)
@@ -311,6 +343,10 @@ data class BrushProperties(
             savedMaxDensities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMaxDensity(context, t, it) }
             savedWetnesses[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolWetness(context, t, it) }
             savedMultiplies[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMultiply(context, t, it) }
+            savedPoolings[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPooling(context, t, it) }
+            savedSkips[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSkip(context, t, it) }
+            savedJitters[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolJitter(context, t, it) }
+            savedPaperBites[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPaperBite(context, t, it) }
         }
     }
 }

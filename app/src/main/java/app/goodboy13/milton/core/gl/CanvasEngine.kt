@@ -115,6 +115,10 @@ class CanvasEngine(
         sceneRenderer.setMultiply(multiply)
     }
 
+    fun setPaperBite(paperBite: Float) {
+        sceneRenderer.setPaperBite(paperBite)
+    }
+
     fun clear() {
         commandQueue.clear()
         dabsToCommit.clear()

@@ -33,7 +33,11 @@ data class ToolPreset(
     val grainDepth: Float = 0.60f,
     val grainRotation: Float = 0.0f,
     val wetness: Float = 0.0f,
-    val multiply: Float = 0.0f
+    val multiply: Float = 0.0f,
+    val pooling: Float = 0.0f,
+    val skip: Float = 0.0f,
+    val jitter: Float = 0.0f,
+    val paperBite: Float = 0.0f
 )
 
 /**
@@ -56,7 +60,11 @@ object BrushDefaults {
         isEraser = false,
         sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.15f),
         opacityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 1.0f),
-        tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)
+        tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
+        pooling = 0.12f,
+        skip = 0.0f,
+        jitter = 0.02f,
+        paperBite = 0.0f
     )
 
     val PENCIL = ToolPreset(
@@ -77,7 +85,11 @@ object BrushDefaults {
         tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
         grainType = GRAIN_MEDIUM,
         grainScale = 0.82f,
-        grainDepth = 0.70f
+        grainDepth = 0.70f,
+        pooling = 0.16f,
+        skip = 0.28f,
+        jitter = 0.14f,
+        paperBite = 0.55f
     )
 
     val PAINTBRUSH = ToolPreset(
@@ -91,7 +103,11 @@ object BrushDefaults {
         isEraser = false,
         sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.45f),
         opacityBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.25f),
-        tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)
+        tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
+        pooling = 0.26f,
+        skip = 0.32f,
+        jitter = 0.08f,
+        paperBite = 0.28f
     )
 
     val ERASER = ToolPreset(
@@ -167,6 +183,10 @@ object BrushDefaults {
     fun getDefaultGrainRotation(type: BrushType): Float = getPreset(type).grainRotation
     fun getDefaultWetness(type: BrushType): Float = getPreset(type).wetness
     fun getDefaultMultiply(type: BrushType): Float = getPreset(type).multiply
+    fun getDefaultPooling(type: BrushType): Float = getPreset(type).pooling
+    fun getDefaultSkip(type: BrushType): Float = getPreset(type).skip
+    fun getDefaultJitter(type: BrushType): Float = getPreset(type).jitter
+    fun getDefaultPaperBite(type: BrushType): Float = getPreset(type).paperBite
 
     const val GRAIN_SMOOTH = 0
     const val GRAIN_MEDIUM = 1
@@ -200,6 +220,10 @@ object BrushDefaults {
 
     const val DEFAULT_WETNESS = 0.0f
     const val DEFAULT_MULTIPLY = 0.0f
+    const val DEFAULT_POOLING = 0.0f
+    const val DEFAULT_SKIP = 0.0f
+    const val DEFAULT_JITTER = 0.0f
+    const val DEFAULT_PAPER_BITE = 0.0f
     const val DEFAULT_GRAPHITE_PRESET = "Sketch Pencil"
 
     val SKETCH_ROTATION = TipRotation(followStylus = true)
@@ -225,7 +249,11 @@ object BrushDefaults {
             opacityBezier = PENCIL.opacityBezier,
             hardnessBezier = PENCIL.hardnessBezier,
             flowBezier = PENCIL.flowBezier,
-            tiltBezier = PENCIL.tiltBezier
+            tiltBezier = PENCIL.tiltBezier,
+            pooling = PENCIL.pooling,
+            skip = PENCIL.skip,
+            jitter = PENCIL.jitter,
+            paperBite = PENCIL.paperBite
         ),
         GraphitePreset(
             name = "Hard Pencil",
@@ -241,7 +269,11 @@ object BrushDefaults {
             maxDensity = 0.63f,
             tilt = 0.25f,
             sizeBezier = PressureCurveDefaults.linearRange(0.32f, 1f),
-            opacityBezier = PressureCurveDefaults.linearRange(0.085f, 1f)
+            opacityBezier = PressureCurveDefaults.linearRange(0.085f, 1f),
+            pooling = 0.06f,
+            skip = 0.18f,
+            jitter = 0.06f,
+            paperBite = 0.45f
         ),
         GraphitePreset(
             name = "Soft Graphite",
@@ -259,7 +291,11 @@ object BrushDefaults {
             tilt = 0.92f,
             sizeBezier = PressureCurveDefaults.linearRange(0.21f, 1f),
             opacityBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.12f),
-            hardnessBezier = PressureCurveDefaults.linearRange(0.55f, 1f)
+            hardnessBezier = PressureCurveDefaults.linearRange(0.55f, 1f),
+            pooling = 0.24f,
+            skip = 0.36f,
+            jitter = 0.18f,
+            paperBite = 0.62f
         ),
         // Drawing / Line Art: razor-clean technical inker with smooth taper
         GraphitePreset(
@@ -279,7 +315,44 @@ object BrushDefaults {
             sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.16f),
             opacityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.92f, maxPercent = 1.0f),
             flowBezier = PressureCurveDefaults.linearRange(1.0f, 1.0f),
-            tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f)
+            tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f),
+            pooling = 0.04f,
+            skip = 0.0f,
+            jitter = 0.0f,
+            paperBite = 0.0f
+        ),
+        // Oil-based ballpoint pen: translucent pressure-driven buildup, crisp peak bite,
+        // cold dry start, high-speed railroading, and corner/slow-stop socket ink pooling
+        GraphitePreset(
+            name = "Ball Pen",
+            tip = BrushTip.BALLPOINT,
+            tipRotation = TipRotation.DEFAULT,
+            size = 6.0f,
+            opacity = 0.78f,
+            hardness = 0.89f,
+            particleNoise = 0.24f,
+            grainDepth = 0.72f,
+            grainType = GRAIN_SMOOTH,
+            grainScale = 1.25f,
+            minDensity = 0.16f,
+            maxDensity = 0.94f,
+            tilt = 0.0f,
+            flow = 0.90f,
+            stabilizer = 0.0f,
+            sizeBezier = PressureCurveDefaults.FIRM.copy(minPercent = 0.52f, maxPercent = 1.0f),
+            sizeVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.86f),
+            opacityBezier = PressureCurveDefaults.FIRM.copy(minPercent = 0.14f, maxPercent = 1.0f),
+            opacityVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.82f),
+            hardnessBezier = PressureCurveDefaults.linearRange(0.76f, 1.0f),
+            flowBezier = PressureCurveDefaults.FIRM.copy(minPercent = 0.16f, maxPercent = 0.94f),
+            flowVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.80f),
+            tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f),
+            wetness = 0.0f,
+            multiply = 0.88f,
+            pooling = 0.58f,
+            skip = 0.48f,
+            jitter = 0.12f,
+            paperBite = 0.68f
         ),
         // Expressive Drawing: comic/calligraphy ink brush with dramatic pressure swell & fast-flick point
         GraphitePreset(
@@ -302,7 +375,11 @@ object BrushDefaults {
             sizeVelocityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 1.0f, maxPercent = 0.45f),
             opacityBezier = PressureCurveDefaults.FIRM.copy(minPercent = 0.65f, maxPercent = 1.0f),
             flowBezier = PressureCurveDefaults.linearRange(0.75f, 1.0f),
-            tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 0.50f)
+            tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 0.50f),
+            pooling = 0.34f,
+            skip = 0.38f,
+            jitter = 0.08f,
+            paperBite = 0.18f
         ),
         // Tonal Drawing & Shading: textured rough-paper charcoal with wide tilt shading
         GraphitePreset(
@@ -325,7 +402,11 @@ object BrushDefaults {
             opacityBezier = PressureCurveDefaults.linearRange(0.11f, 1f),
             hardnessBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.45f, maxPercent = 1.0f),
             flowBezier = PressureCurveDefaults.linearRange(0.28f, 0.92f),
-            tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f)
+            tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
+            pooling = 0.22f,
+            skip = 0.56f,
+            jitter = 0.30f,
+            paperBite = 0.85f
         ),
         // Illustration & Rendering: Copic-style translucent design marker with rich Multiply layering
         GraphitePreset(
@@ -348,7 +429,11 @@ object BrushDefaults {
             opacityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.33f, maxPercent = 1.0f),
             flowBezier = PressureCurveDefaults.linearRange(0.85f, 1.0f),
             tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.50f),
-            multiply = 0.90f
+            multiply = 0.90f,
+            pooling = 0.42f,
+            skip = 0.18f,
+            jitter = 0.04f,
+            paperBite = 0.10f
         ),
         // Smooth Painting & Gradients: feathery soft airbrush for seamless atmospheric shading
         GraphitePreset(
@@ -368,7 +453,11 @@ object BrushDefaults {
             sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.55f),
             opacityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.025f, maxPercent = 0.85f),
             flowBezier = PressureCurveDefaults.linearRange(0.15f, 0.65f),
-            tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f)
+            tiltBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 0.0f),
+            pooling = 0.08f,
+            skip = 0.0f,
+            jitter = 0.0f,
+            paperBite = 0.0f
         ),
         // Wet Painting: translucent watercolor glaze with capillary valley pooling, drying rim, and Multiply build-up
         GraphitePreset(
@@ -392,7 +481,11 @@ object BrushDefaults {
             flowBezier = PressureCurveDefaults.linearRange(0.28f, 0.82f),
             tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
             wetness = 0.80f,
-            multiply = 0.55f
+            multiply = 0.55f,
+            pooling = 0.66f,
+            skip = 0.22f,
+            jitter = 0.10f,
+            paperBite = 0.30f
         ),
         // Heavy Studio Painting: rich canvas-textured oil brush for bold opaque brushwork
         GraphitePreset(
@@ -416,7 +509,11 @@ object BrushDefaults {
             hardnessBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.65f, maxPercent = 1.0f),
             flowBezier = PressureCurveDefaults.linearRange(0.55f, 1.0f),
             tiltBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
-            wetness = 0.20f
+            wetness = 0.20f,
+            pooling = 0.32f,
+            skip = 0.44f,
+            jitter = 0.14f,
+            paperBite = 0.44f
         )
     )
 }
@@ -451,6 +548,10 @@ data class GraphitePreset(
     val tiltBezier: BezierControlPoints = PressureCurveDefaults.STANDARD.copy(minPercent = 0.0f, maxPercent = 1.0f),
     val wetness: Float = 0.0f,
     val multiply: Float = 0.0f,
+    val pooling: Float = 0.0f,
+    val skip: Float = 0.0f,
+    val jitter: Float = 0.0f,
+    val paperBite: Float = 0.0f,
     val tip: BrushTip = BrushTip.ROUND,
     val tipRotation: TipRotation = TipRotation.DEFAULT,
     val isCustom: Boolean = false

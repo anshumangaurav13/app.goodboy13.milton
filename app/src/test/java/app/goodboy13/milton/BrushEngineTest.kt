@@ -97,7 +97,10 @@ class BrushEngineTest {
     fun testLinearOpacityCalculation() {
         val pencilProps = BrushProperties(
             opacity = 0.40f,
-            opacityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 0.20f)
+            opacityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 0.20f),
+            pooling = 0f,
+            skip = 0f,
+            jitter = 0f
         )
         val engine = BrushEngine(pencilProps)
         val dabsLow = engine.startStroke(0f, 0f, 0.01f)
@@ -188,7 +191,10 @@ class BrushEngineTest {
             size = 20f,
             tilt = 0.50f,
             sizeBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f),
-            tiltBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 1.0f)
+            tiltBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 0.0f, maxPercent = 1.0f),
+            pooling = 0f,
+            skip = 0f,
+            jitter = 0f
         )
         val engine = BrushEngine(pencilProps)
         // Upright stylus: tilt = 0f
@@ -239,7 +245,7 @@ class BrushEngineTest {
     fun testUnifiedGraphitePresets() {
         val presets = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS
         assertEquals(
-            listOf("Sketch Pencil", "Hard Pencil", "Soft Graphite", "Fine Ink", "Brush Pen", "Charcoal", "Marker", "Soft Airbrush", "Watercolor", "Painterly Oil"),
+            listOf("Sketch Pencil", "Hard Pencil", "Soft Graphite", "Fine Ink", "Ball Pen", "Brush Pen", "Charcoal", "Marker", "Soft Airbrush", "Watercolor", "Painterly Oil"),
             presets.map { it.name }
         )
 
@@ -257,6 +263,10 @@ class BrushEngineTest {
         assertEquals(0.80f, props.maxDensity, 0.001f)
         assertEquals(0.70f, props.tilt, 0.001f)
         assertEquals(0.0f, props.stabilizer, 0.001f)
+        assertEquals(0.16f, props.pooling, 0.001f)
+        assertEquals(0.28f, props.skip, 0.001f)
+        assertEquals(0.14f, props.jitter, 0.001f)
+        assertEquals(0.55f, props.paperBite, 0.001f)
 
         // 2. Fine Ink
         val fineInk = presets.first { it.name == "Fine Ink" }
@@ -267,14 +277,34 @@ class BrushEngineTest {
         assertEquals(0.0f, props.grainDepth, 0.001f)
         assertEquals(1.0f, props.minDensity, 0.001f)
         assertEquals(1.0f, props.maxDensity, 0.001f)
+        assertEquals(0.0f, props.skip, 0.001f)
+        assertEquals(0.0f, props.jitter, 0.001f)
 
-        // 3. Brush Pen (pressure swell + velocity flick taper)
+        // 2b. Ball Pen (oil-based ballpoint: rigid ball, peak bite, pooling, skipping, jitter, multiply)
+        val ballPen = presets.first { it.name == "Ball Pen" }
+        props.applyGraphitePreset(ballPen)
+        assertEquals("Ball Pen", props.activePreset)
+        assertEquals(BrushTip.BALLPOINT, props.tip)
+        assertEquals(6.0f, props.size, 0.001f)
+        assertEquals(0.78f, props.opacity, 0.001f)
+        assertEquals(0.89f, props.hardness, 0.001f)
+        assertEquals(0.88f, props.multiply, 0.001f)
+        assertEquals(0.58f, props.pooling, 0.001f)
+        assertEquals(0.48f, props.skip, 0.001f)
+        assertEquals(0.12f, props.jitter, 0.001f)
+        assertEquals(0.68f, props.paperBite, 0.001f)
+        assertEquals(0.0f, props.tilt, 0.001f)
+        assertEquals(0.52f, props.sizeBezierConfig.minPercent, 0.001f)
+        assertEquals(0.14f, props.opacityBezierConfig.minPercent, 0.001f)
+
+        // 3. Brush Pen (pressure swell + velocity flick taper + dry-brush skip + ink pooling)
         val brushPen = presets.first { it.name == "Brush Pen" }
         props.applyGraphitePreset(brushPen)
         assertEquals("Brush Pen", props.activePreset)
         assertEquals(28.0f, props.size, 0.001f)
         assertEquals(0.08f, props.sizeBezierConfig.minPercent, 0.001f)
         assertEquals(0.45f, props.sizeVelocityBezierConfig.maxPercent, 0.001f)
+        assertTrue(props.pooling > 0f && props.skip > 0f && props.jitter > 0f && props.paperBite > 0f)
 
         // 4. Charcoal
         val charcoal = presets.first { it.name == "Charcoal" }
@@ -284,13 +314,16 @@ class BrushEngineTest {
         assertEquals(0.82f, props.particleNoise, 0.001f)
         assertEquals(0.88f, props.grainDepth, 0.001f)
         assertEquals(1.25f, props.grainScale, 0.001f)
+        assertEquals(0.85f, props.paperBite, 0.001f)
+        assertTrue(props.skip > 0.4f && props.jitter > 0.2f)
 
-        // 5. Marker (Multiply layering)
+        // 5. Marker (Multiply layering + hesitation bleed pooling)
         val marker = presets.first { it.name == "Marker" }
         props.applyGraphitePreset(marker)
         assertEquals("Marker", props.activePreset)
         assertEquals(0.90f, props.multiply, 0.001f)
         assertEquals(0.0f, props.wetness, 0.001f)
+        assertTrue(props.pooling > 0.3f && props.skip > 0f)
 
         // 6. Soft Airbrush
         val airbrush = presets.first { it.name == "Soft Airbrush" }
@@ -298,20 +331,25 @@ class BrushEngineTest {
         assertEquals("Soft Airbrush", props.activePreset)
         assertEquals(0.05f, props.hardness, 0.001f)
         assertEquals(110.0f, props.size, 0.001f)
+        assertEquals(0.0f, props.skip, 0.001f)
+        assertEquals(0.0f, props.jitter, 0.001f)
+        assertEquals(0.0f, props.paperBite, 0.001f)
 
-        // 7. Watercolor (Wetness + Multiply)
+        // 7. Watercolor (Wetness + Multiply + pigment pooling + granulation bite)
         val watercolor = presets.first { it.name == "Watercolor" }
         props.applyGraphitePreset(watercolor)
         assertEquals("Watercolor", props.activePreset)
         assertEquals(0.80f, props.wetness, 0.001f)
         assertEquals(0.55f, props.multiply, 0.001f)
+        assertTrue(props.pooling > 0.5f && props.paperBite > 0f)
 
-        // 8. Painterly Oil (Canvas tooth)
+        // 8. Painterly Oil (Canvas tooth + scumble skip + weave bite)
         val oil = presets.first { it.name == "Painterly Oil" }
         props.applyGraphitePreset(oil)
         assertEquals("Painterly Oil", props.activePreset)
         assertEquals(app.goodboy13.milton.core.constants.BrushDefaults.GRAIN_CANVAS, props.grainType)
         assertEquals(0.20f, props.wetness, 0.001f)
+        assertTrue(props.pooling > 0f && props.skip > 0.3f && props.paperBite > 0.3f)
     }
 
     @Test
@@ -333,6 +371,10 @@ class BrushEngineTest {
             stabilizer = 0.08f,
             wetness = 0.62f,
             multiply = 0.84f,
+            pooling = 0.52f,
+            skip = 0.34f,
+            jitter = 0.18f,
+            paperBite = 0.71f,
             sizeBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.FIRM,
             sizeVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.SOFT.copy(minPercent = 1.0f, maxPercent = 0.30f),
             opacityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR,
@@ -366,7 +408,17 @@ class BrushEngineTest {
         assertEquals(0.08f, loaded.stabilizer, 0.001f)
         assertEquals(0.62f, loaded.wetness, 0.001f)
         assertEquals(0.84f, loaded.multiply, 0.001f)
+        assertEquals(0.52f, loaded.pooling, 0.001f)
+        assertEquals(0.34f, loaded.skip, 0.001f)
+        assertEquals(0.18f, loaded.jitter, 0.001f)
+        assertEquals(0.71f, loaded.paperBite, 0.001f)
         assertTrue(loaded.isCustom)
+
+        val legacy = app.goodboy13.milton.core.preferences.ToolPreferences.deserializePresets("""[{"name":"Legacy"}]""").single()
+        assertEquals(0.0f, legacy.pooling, 0.001f)
+        assertEquals(0.0f, legacy.skip, 0.001f)
+        assertEquals(0.0f, legacy.jitter, 0.001f)
+        assertEquals(0.0f, legacy.paperBite, 0.001f)
         assertEquals(custom.sizeBezier.cp1x, loaded.sizeBezier.cp1x, 0.001f)
         assertEquals(custom.sizeBezier.cp2y, loaded.sizeBezier.cp2y, 0.001f)
         assertEquals(0.30f, loaded.sizeVelocityBezier.maxPercent, 0.001f)
@@ -395,7 +447,10 @@ class BrushEngineTest {
             hardnessBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 0.25f, maxPercent = 1.0f),
             hardnessVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,
             flowBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.linearRange(0.20f, 0.80f),
-            flowVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL
+            flowVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,
+            pooling = 0f,
+            skip = 0f,
+            jitter = 0f
         )
         val engine = BrushEngine(props)
         val startDabs = engine.startStroke(0f, 0f, 0.01f, 0L)
@@ -435,6 +490,34 @@ class BrushEngineTest {
         assertEquals(0.0f, shader.multiply, 0.001f)
         shader.setMultiply(0.88f)
         assertEquals(0.88f, shader.multiply, 0.001f)
+
+        assertEquals(0.0f, shader.paperBite, 0.001f)
+        shader.setPaperBite(0.68f)
+        assertEquals(0.68f, shader.paperBite, 0.001f)
+    }
+
+    @Test
+    fun testBallPenKinematicsViaJni() {
+        val props = BrushProperties()
+        props.applyGraphitePreset(app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Ball Pen" })
+        val engine = BrushEngine(props)
+        try {
+            val start = engine.startStroke(0f, 0f, 0.15f, 0L).single()
+            assertEquals(BrushTip.BALLPOINT, BrushTip.fromMode(start.brushMode))
+            assertTrue("Expected cold start skip > 0, got ${start.skipFactor}", start.skipFactor > 0.15f)
+            assertTrue("Expected subtle initial pooling >= 0", start.poolFactor >= 0f)
+
+            var prevPool = 0f
+            for (i in 1..8) {
+                val dabs = engine.addPoint(i * 10f, 0f, 0.75f, i * 20L)
+                if (dabs.isNotEmpty()) prevPool = dabs.last().poolFactor
+            }
+            val rev = engine.addPoint(70f, 0f, 0.75f, 180L)
+            assertTrue(rev.isNotEmpty())
+            assertTrue("Expected reversal pooling spike: prev=$prevPool, rev=${rev.first().poolFactor}", rev.first().poolFactor > prevPool + 0.1f)
+        } finally {
+            engine.release()
+        }
     }
 
     @Test
