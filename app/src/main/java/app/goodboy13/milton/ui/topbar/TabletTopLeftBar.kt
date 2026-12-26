@@ -212,7 +212,7 @@ fun TabletTopLeftBar(
 
                                     CompactMenuItem(
                                         icon = Icons.Default.Add,
-                                        iconTint = MiltonUiTokens.TextSecondary,
+                                        iconTint = MiltonUiTokens.AccentPrimary,
                                         text = "New Project",
                                         onClick = {
                                             isMenuExpanded = false
@@ -222,7 +222,7 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Save,
-                                        iconTint = MiltonUiTokens.TextSecondary,
+                                        iconTint = MiltonUiTokens.AccentSuccess,
                                         text = "Save to Library",
                                         onClick = {
                                             isMenuExpanded = false
@@ -232,7 +232,7 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Folder,
-                                        iconTint = if (activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+                                        iconTint = if (activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
                                         text = "Saved Projects",
                                         hasSubmenu = true,
                                         isSubmenuOpen = activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS,
@@ -247,7 +247,7 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Share,
-                                        iconTint = if (activeSubmenu == LeftBarSubmenu.EXPORT) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+                                        iconTint = if (activeSubmenu == LeftBarSubmenu.EXPORT) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
                                         text = "Export Artwork",
                                         hasSubmenu = true,
                                         isSubmenuOpen = activeSubmenu == LeftBarSubmenu.EXPORT,
@@ -338,9 +338,10 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Timeline,
-                                        iconTint = if (isStrokePredictionEnabled) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+                                        iconTint = if (isStrokePredictionEnabled) MiltonUiTokens.AccentSurface else MiltonUiTokens.TextSecondary,
                                         text = "Stroke Prediction",
                                         toggleValue = isStrokePredictionEnabled,
+                                        toggleColor = MiltonUiTokens.AccentSurface,
                                         onClick = onToggleStrokePrediction
                                     )
                                     CompactMenuItem(
@@ -641,6 +642,7 @@ private fun CompactMenuItem(
     hasSubmenu: Boolean = false,
     isSubmenuOpen: Boolean = false,
     toggleValue: Boolean? = null,
+    toggleColor: Color = MiltonUiTokens.AccentPrimary,
     onClick: () -> Unit
 ) {
     Row(
@@ -671,12 +673,12 @@ private fun CompactMenuItem(
             modifier = Modifier.weight(1f)
         )
         if (toggleValue != null) {
-            InstrumentToggleSwitch(checked = toggleValue)
+            InstrumentToggleSwitch(checked = toggleValue, activeColor = toggleColor)
         } else if (hasSubmenu) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = if (isSubmenuOpen) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextMuted,
+                tint = if (isSubmenuOpen) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
                 modifier = Modifier.size(15.dp)
             )
         }

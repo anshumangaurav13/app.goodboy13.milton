@@ -147,11 +147,11 @@ fun BezierCurveGraph(
     inputSource: CurveInputSource? = null,
     onInputSourceChange: ((CurveInputSource) -> Unit)? = null,
     presets: List<Pair<String, BezierControlPoints>> = DEFAULT_PRESSURE_PRESETS,
-    curveColor: Color = MiltonUiTokens.TextPrimary,
-    handle1Color: Color = Color(0xFF3E6E9E),
-    handle2Color: Color = MiltonUiTokens.AccentCaution,
-    handleStartColor: Color = Color(0xFF2E7D73),
-    handleEndColor: Color = Color(0xFF7C5A8A)
+    curveColor: Color = MiltonUiTokens.AccentPrimary,
+    handle1Color: Color = MiltonUiTokens.AccentPrimary,
+    handle2Color: Color = MiltonUiTokens.AccentCoverage,
+    handleStartColor: Color = MiltonUiTokens.AccentSurface,
+    handleEndColor: Color = MiltonUiTokens.AccentDynamics
 ) {
     var activeHandle by remember { mutableIntStateOf(0) } // 0=none, 1=cp1, 2=cp2, 3=start, 4=end
     val currentConfig by rememberUpdatedState(config)

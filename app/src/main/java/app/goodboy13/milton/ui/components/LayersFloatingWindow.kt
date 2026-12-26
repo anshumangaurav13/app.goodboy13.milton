@@ -425,7 +425,7 @@ private fun GlowingInsertionLine(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(2.dp)
-                .background(MiltonUiTokens.TextPrimary)
+                .background(MiltonUiTokens.AccentPrimary)
         )
     }
 }
@@ -644,19 +644,19 @@ private fun LayerCard(
             .background(rowBg)
             .border(
                 width = if (isActive) 1.dp else 0.5.dp,
-                color = if (isActive) MiltonUiTokens.BorderStrong else MiltonUiTokens.BorderSubtle,
+                color = if (isActive) MiltonUiTokens.AccentPrimary.copy(alpha = 0.55f) else MiltonUiTokens.BorderSubtle,
                 shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
             .clickable { onSelect() }
             .padding(top = 6.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Active layer ink indicator strip
+        // Active layer geometry accent strip
         Box(
             modifier = Modifier
-                .width(2.dp)
+                .width(2.5.dp)
                 .height(28.dp)
-                .background(if (isActive) MiltonUiTokens.TextPrimary else Color.Transparent)
+                .background(if (isActive) MiltonUiTokens.AccentPrimary else Color.Transparent)
         )
 
         Column(
@@ -747,7 +747,7 @@ private fun LayerCard(
                         fontSize = MiltonUiTokens.TypeCaption,
                         style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                         fontWeight = if (isOpacityDragging) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isOpacityDragging) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextMuted
+                        color = if (isOpacityDragging) MiltonUiTokens.AccentCoverage else MiltonUiTokens.TextMuted
                     )
                 } else {
                     Row(
@@ -1041,6 +1041,7 @@ private fun LayerOpacityBar(
         contentAlignment = Alignment.CenterStart
     ) {
         val frac = opacity.coerceIn(0f, 1f)
+        val opacityAccent = MiltonUiTokens.AccentCoverage
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1052,8 +1053,8 @@ private fun LayerOpacityBar(
                     .fillMaxHeight()
                     .fillMaxWidth(frac)
                     .background(
-                        if (isDragging) MiltonUiTokens.TextPrimary
-                        else MiltonUiTokens.TextPrimary.copy(alpha = 0.78f)
+                        if (isDragging) opacityAccent
+                        else opacityAccent.copy(alpha = 0.80f)
                     )
             )
         }
@@ -1065,7 +1066,7 @@ private fun LayerOpacityBar(
                 .offset(x = thumbOffset)
                 .size(thumbSize)
                 .clip(CircleShape)
-                .background(MiltonUiTokens.TextPrimary)
+                .background(opacityAccent)
                 .border(1.5.dp, MiltonUiTokens.SurfaceDock, CircleShape)
         )
     }

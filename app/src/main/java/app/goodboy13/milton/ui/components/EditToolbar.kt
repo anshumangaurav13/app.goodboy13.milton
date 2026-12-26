@@ -116,13 +116,18 @@ internal fun EditButton(
     icon: @Composable (Color) -> Unit
 ) {
     val filled = active == true || primary
+    val targetBg = when {
+        primary -> Style.AccentSuccess
+        active == true -> Style.AccentPrimary
+        else -> Color.Transparent
+    }
     val background by animateColorAsState(
-        if (filled) Style.SelectionFill else Color.Transparent,
+        targetBg,
         tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
         label = "Edit button"
     )
     val tint by animateColorAsState(
-        if (filled) Style.OnSelectionFill else Style.TextPrimary,
+        if (filled) Style.OnAccent else Style.TextPrimary,
         tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
         label = "Edit icon"
     )

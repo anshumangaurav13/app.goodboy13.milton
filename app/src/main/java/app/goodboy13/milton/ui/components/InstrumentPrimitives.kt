@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,44 +25,46 @@ import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 
 /**
- * Small uppercase muted semibold micro-label with wide tracking for captions and section headers.
+ * Small uppercase semibold micro-label with wide tracking for captions and section headers.
  */
 @Composable
 fun SectionMicroLabel(
     text: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    color: Color = MiltonUiTokens.TextMuted
 ) {
     Text(
         text = text.uppercase(),
         fontSize = MiltonUiTokens.TypeMicro,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.8.sp,
-        color = MiltonUiTokens.TextMuted,
+        color = color,
         maxLines = 1,
         modifier = modifier
     )
 }
 
 /**
- * Compact monochrome-inversion pill toggle switch (sharp containers vs. pill toggles/thumbs).
+ * Compact pill toggle switch using the control's functional accent color when enabled.
  */
 @Composable
 fun InstrumentToggleSwitch(
     checked: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    activeColor: Color = MiltonUiTokens.AccentPrimary
 ) {
     val trackColor by animateColorAsState(
-        targetValue = if (checked) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceInset,
+        targetValue = if (checked) activeColor else MiltonUiTokens.SurfaceInset,
         animationSpec = tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
         label = "ToggleTrack"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderDefault,
+        targetValue = if (checked) activeColor else MiltonUiTokens.BorderDefault,
         animationSpec = tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
         label = "ToggleBorder"
     )
     val thumbColor by animateColorAsState(
-        targetValue = if (checked) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextMuted,
+        targetValue = if (checked) MiltonUiTokens.OnAccent else MiltonUiTokens.TextMuted,
         animationSpec = tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
         label = "ToggleThumb"
     )

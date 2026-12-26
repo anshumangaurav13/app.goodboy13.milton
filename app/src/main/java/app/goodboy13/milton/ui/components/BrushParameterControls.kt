@@ -255,7 +255,7 @@ fun ValueDragControl(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction)
-                .background(fillColor.copy(alpha = if (isDragging) 0.14f else 0.07f))
+                .background(fillColor.copy(alpha = if (isDragging) 0.22f else 0.13f))
         )
 
         Box(
@@ -263,16 +263,16 @@ fun ValueDragControl(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(fraction)
                 .height(2.dp)
-                .background(fillColor.copy(alpha = if (isDragging) 1f else 0.72f))
+                .background(fillColor.copy(alpha = if (isDragging) 1f else 0.85f))
         )
 
-        val tickX = ((maxWidth * fraction) - 1.5.dp).coerceIn(0.dp, (maxWidth - 1.5.dp).coerceAtLeast(0.dp))
+        val tickX = ((maxWidth * fraction) - 2.dp).coerceIn(0.dp, (maxWidth - 2.dp).coerceAtLeast(0.dp))
         Box(
             modifier = Modifier
                 .offset(x = tickX)
                 .fillMaxHeight()
-                .width(1.5.dp)
-                .background(fillColor.copy(alpha = if (isDragging) 0.9f else 0.45f))
+                .width(2.dp)
+                .background(fillColor.copy(alpha = if (isDragging) 1f else 0.72f))
         )
 
         Row(
@@ -1471,6 +1471,7 @@ fun BrushStudioPopover(
                     valueRange = 1f..1000f,
                     unit = "px",
                     displayDecimals = 1,
+                    fillColor = MiltonUiTokens.AccentPrimary,
                     isCurveExpanded = expandedSection == BrushStudioAccordion.SIZE_CURVE,
                     onToggleCurve = { toggleSection(BrushStudioAccordion.SIZE_CURVE) },
                     curveConfig = if (sizeInputSource == CurveInputSource.PRESSURE) sizeBezierConfig else sizeVelocityBezierConfig,
@@ -1488,6 +1489,7 @@ fun BrushStudioPopover(
                     valueRange = 1f..100f,
                     unit = "%",
                     displayDecimals = 0,
+                    fillColor = MiltonUiTokens.AccentCoverage,
                     isCurveExpanded = expandedSection == BrushStudioAccordion.OPACITY_CURVE,
                     onToggleCurve = { toggleSection(BrushStudioAccordion.OPACITY_CURVE) },
                     curveConfig = if (opacityInputSource == CurveInputSource.PRESSURE) opacityBezierConfig else opacityVelocityBezierConfig,
@@ -1505,6 +1507,7 @@ fun BrushStudioPopover(
                     valueRange = 5f..98f,
                     unit = "%",
                     displayDecimals = 0,
+                    fillColor = MiltonUiTokens.AccentSurface,
                     displaySuffix = if (brushType == BrushType.PENCIL) " (${LEAD_GRADES[hardnessToGradeIndex(brushHardness)]})" else null,
                     isCurveExpanded = expandedSection == BrushStudioAccordion.HARDNESS_CURVE,
                     onToggleCurve = { toggleSection(BrushStudioAccordion.HARDNESS_CURVE) },
@@ -1524,6 +1527,7 @@ fun BrushStudioPopover(
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentDynamics,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
 
@@ -1534,6 +1538,7 @@ fun BrushStudioPopover(
                         valueRange = 0f..200f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentDynamics,
                         isCurveExpanded = expandedSection == BrushStudioAccordion.TILT_CURVE,
                         onToggleCurve = { toggleSection(BrushStudioAccordion.TILT_CURVE) },
                         curveConfig = tiltBezierConfig,
@@ -1546,15 +1551,16 @@ fun BrushStudioPopover(
                     val isTextureExpanded = expandedSection == BrushStudioAccordion.PAPER_TEXTURE
                     val grainNames = BrushDefaults.GRAIN_NAMES
                     val currentGrainName = grainNames.getOrElse(grainType) { "Medium" }
+                    val surfaceAccent = MiltonUiTokens.AccentSurface
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(32.dp)
                             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                            .background(if (isTextureExpanded) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl)
+                            .background(if (isTextureExpanded) surfaceAccent else MiltonUiTokens.SurfaceControl)
                             .border(
                                 1.dp,
-                                if (isTextureExpanded) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle,
+                                if (isTextureExpanded) surfaceAccent else surfaceAccent.copy(alpha = 0.35f),
                                 RoundedCornerShape(MiltonUiTokens.RadiusControl)
                             )
                             .clickable { toggleSection(BrushStudioAccordion.PAPER_TEXTURE) }
@@ -1580,12 +1586,12 @@ fun BrushStudioPopover(
                                     text = currentGrainName,
                                     fontSize = MiltonUiTokens.TypeLabel,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isTextureExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary
+                                    color = if (isTextureExpanded) MiltonUiTokens.OnSelectionFill else surfaceAccent
                                 )
                                 Icon(
                                     imageVector = if (isTextureExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = null,
-                                    tint = if (isTextureExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary,
+                                    tint = if (isTextureExpanded) MiltonUiTokens.OnSelectionFill else surfaceAccent,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1645,6 +1651,7 @@ fun BrushStudioPopover(
                                 valueRange = 25f..400f,
                                 unit = "%",
                                 displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentSurface,
                                 height = 30.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
@@ -1655,6 +1662,7 @@ fun BrushStudioPopover(
                                 valueRange = 0f..100f,
                                 unit = "%",
                                 displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentSurface,
                                 height = 30.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
@@ -1665,6 +1673,7 @@ fun BrushStudioPopover(
                                 valueRange = 0f..100f,
                                 unit = "%",
                                 displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentSurface,
                                 height = 30.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
@@ -1675,6 +1684,7 @@ fun BrushStudioPopover(
                                 valueRange = 0f..360f,
                                 unit = "°",
                                 displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentSurface,
                                 height = 30.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
@@ -1688,6 +1698,7 @@ fun BrushStudioPopover(
                         valueRange = 1f..100f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentCoverage,
                         isCurveExpanded = expandedSection == BrushStudioAccordion.FLOW_CURVE,
                         onToggleCurve = { toggleSection(BrushStudioAccordion.FLOW_CURVE) },
                         curveConfig = if (flowInputSource == CurveInputSource.PRESSURE) flowBezierConfig else flowVelocityBezierConfig,
@@ -1705,6 +1716,7 @@ fun BrushStudioPopover(
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentSurface,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
                 }
@@ -1717,6 +1729,7 @@ fun BrushStudioPopover(
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentCoverage,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
                     ValueDragControl(
@@ -1726,6 +1739,7 @@ fun BrushStudioPopover(
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentCoverage,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
                     ValueDragControl(
@@ -1735,6 +1749,7 @@ fun BrushStudioPopover(
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentDynamics,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
                     ValueDragControl(
@@ -1744,6 +1759,7 @@ fun BrushStudioPopover(
                         valueRange = 0f..100f,
                         unit = "%",
                         displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentDynamics,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
                 }
@@ -1755,6 +1771,7 @@ fun BrushStudioPopover(
                     valueRange = 0f..100f,
                     unit = "%",
                     displayDecimals = 0,
+                    fillColor = MiltonUiTokens.AccentDynamics,
                     onTextInputActiveChanged = onTextInputActiveChanged
                 )
             }
@@ -1826,17 +1843,14 @@ private fun CurveToggleButton(
 ) {
     val curveIconPath = remember { Path() }
     val bg = if (isExpanded) accentColor else MiltonUiTokens.SurfaceControl
-    val tint = if (isExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary
+    val border = if (isExpanded) accentColor else accentColor.copy(alpha = 0.35f)
+    val tint = if (isExpanded) MiltonUiTokens.OnSelectionFill else accentColor
     Box(
         modifier = Modifier
             .size(width = 32.dp, height = 32.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .background(bg)
-            .border(
-                width = 1.dp,
-                color = if (isExpanded) accentColor else MiltonUiTokens.BorderSubtle,
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
-            )
+            .border(width = 1.dp, color = border, shape = RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1880,10 +1894,10 @@ private fun PaperTextureTileCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceCard)
+            .background(if (isSelected) MiltonUiTokens.AccentSurface else MiltonUiTokens.SurfaceCard)
             .border(
                 width = 1.dp,
-                color = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle,
+                color = if (isSelected) MiltonUiTokens.AccentSurface else MiltonUiTokens.BorderSubtle,
                 shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
             .clickable(onClick = onClick)

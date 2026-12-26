@@ -398,6 +398,7 @@ private fun TransformSessionOverlay(
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(modifier = gestureModifier) {
+            val accent = MiltonUiTokens.AccentPrimary
             Canvas(modifier = Modifier.fillMaxSize()) {
                 boxPath.reset()
                 boxPath.moveTo(p0.x, p0.y)
@@ -408,7 +409,7 @@ private fun TransformSessionOverlay(
 
                 // Dual-tone bounding box casing
                 drawPath(path = boxPath, color = MiltonUiTokens.OverlayDarkCasing, style = Stroke(width = 2.8.dp.toPx()))
-                drawPath(path = boxPath, color = MiltonUiTokens.OverlayLightStroke, style = Stroke(width = 1.4.dp.toPx()))
+                drawPath(path = boxPath, color = accent, style = Stroke(width = 1.5.dp.toPx()))
 
                 // Rotation stem with dark casing
                 drawLine(
@@ -418,10 +419,10 @@ private fun TransformSessionOverlay(
                     strokeWidth = 2.8.dp.toPx()
                 )
                 drawLine(
-                    color = MiltonUiTokens.OverlayLightStroke,
+                    color = accent,
                     start = Offset(topCenter.x, topCenter.y),
                     end = Offset(rotHandleScreen.x, rotHandleScreen.y),
-                    strokeWidth = 1.4.dp.toPx()
+                    strokeWidth = 1.5.dp.toPx()
                 )
 
                 // Pivot crosshair indicator
@@ -454,12 +455,12 @@ private fun TransformSessionOverlay(
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )
                 drawCircle(
-                    color = if (isRotating) MiltonUiTokens.OverlayHandleStroke else MiltonUiTokens.OverlayHandleFill,
+                    color = accent,
                     radius = rotRadius,
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )
                 drawCircle(
-                    color = if (isRotating) MiltonUiTokens.OverlayHandleFill else MiltonUiTokens.OverlayHandleStroke,
+                    color = MiltonUiTokens.OverlayHandleFill,
                     radius = 3.dp.toPx(),
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )
@@ -504,7 +505,7 @@ private fun TransformSessionOverlay(
                     fontSize = MiltonUiTokens.TypeLabel,
                     fontWeight = FontWeight.SemiBold,
                     style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                    color = MiltonUiTokens.TextPrimary,
+                    color = MiltonUiTokens.AccentPrimary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }

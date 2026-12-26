@@ -160,11 +160,17 @@ fun BrushStampPreviewOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (preview.activeParameter.isNotEmpty()) {
+                            val paramColor = when (preview.activeParameter) {
+                                "Size" -> MiltonUiTokens.AccentPrimary
+                                "Opacity", "Flow" -> MiltonUiTokens.AccentCoverage
+                                "Hardness" -> MiltonUiTokens.AccentSurface
+                                else -> MiltonUiTokens.TextMuted
+                            }
                             Text(
                                 text = preview.activeParameter.uppercase(),
                                 fontSize = MiltonUiTokens.TypeMicro,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MiltonUiTokens.TextMuted
+                                color = paramColor
                             )
                         }
                         Text(
@@ -172,7 +178,7 @@ fun BrushStampPreviewOverlay(
                             fontSize = MiltonUiTokens.TypeLabel,
                             fontWeight = FontWeight.SemiBold,
                             style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                            color = MiltonUiTokens.TextPrimary
+                            color = MiltonUiTokens.AccentPrimary
                         )
                         Text(
                             text = "·",
@@ -184,7 +190,7 @@ fun BrushStampPreviewOverlay(
                             fontSize = MiltonUiTokens.TypeLabel,
                             fontWeight = FontWeight.SemiBold,
                             style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                            color = MiltonUiTokens.TextPrimary
+                            color = MiltonUiTokens.AccentCoverage
                         )
                         if (isScaleClamped) {
                             Text(

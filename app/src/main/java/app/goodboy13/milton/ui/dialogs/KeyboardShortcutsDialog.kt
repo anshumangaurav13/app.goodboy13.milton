@@ -43,6 +43,7 @@ data class ShortcutItem(
 
 data class ShortcutCategory(
     val title: String,
+    val color: androidx.compose.ui.graphics.Color,
     val items: List<ShortcutItem>
 )
 
@@ -54,6 +55,7 @@ fun KeyboardShortcutsDialog(
     val categories = listOf(
         ShortcutCategory(
             title = "Touch gestures",
+            color = MiltonUiTokens.TextMuted,
             items = listOf(
                 ShortcutItem(listOf("1-Finger Drag"), "Pan canvas"),
                 ShortcutItem(listOf("2-Finger Pinch / Twist"), "Zoom & rotate canvas"),
@@ -68,6 +70,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Spring-loaded modifiers",
+            color = MiltonUiTokens.AccentPrimary,
             items = listOf(
                 ShortcutItem(listOf("Space", "+", "Drag"), "Pan canvas"),
                 ShortcutItem(listOf("Ctrl", "+", "Space", "+", "Drag"), "Scrubby Zoom"),
@@ -78,6 +81,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Viewport & canvas",
+            color = MiltonUiTokens.AccentPrimary,
             items = listOf(
                 ShortcutItem(listOf("M"), "Flip canvas horizontally"),
                 ShortcutItem(listOf("Ctrl", "+", "0"), "Reset full canvas view"),
@@ -88,6 +92,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Tools & active modes",
+            color = MiltonUiTokens.AccentSurface,
             items = listOf(
                 ShortcutItem(listOf("B"), "Brush tool"),
                 ShortcutItem(listOf("E"), "Toggle Eraser"),
@@ -100,6 +105,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Brush parameters & color",
+            color = MiltonUiTokens.AccentCoverage,
             items = listOf(
                 ShortcutItem(listOf("[", "]"), "Decrease / Increase brush size"),
                 ShortcutItem(listOf("1", "–", "0"), "Set opacity in 10% steps"),
@@ -109,6 +115,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Document, history & layers",
+            color = MiltonUiTokens.AccentDynamics,
             items = listOf(
                 ShortcutItem(listOf("Ctrl", "+", "Z"), "Undo"),
                 ShortcutItem(listOf("Ctrl", "+", "Shift", "+", "Z"), "Redo (or Ctrl + Y)"),
@@ -176,6 +183,7 @@ fun KeyboardShortcutsDialog(
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             SectionMicroLabel(
                                 text = category.title,
+                                color = category.color,
                                 modifier = Modifier.padding(bottom = 2.dp)
                             )
 

@@ -151,9 +151,11 @@ private fun Scrubber(
     val preview by rememberUpdatedState(adjust)
     val tap by rememberUpdatedState(open)
     val isSize = label == "Size"
+    val accent = if (isSize) Style.AccentPrimary else Style.AccentCoverage
     var dragging by remember { mutableStateOf(false) }
-    val bg = if (dragging) Style.SelectionFill else Color.Transparent
-    val tint = if (dragging) Style.OnSelectionFill else Style.TextPrimary
+    val bg = if (dragging) accent else Color.Transparent
+    val iconTint = if (dragging) Style.OnSelectionFill else accent
+    val textTint = if (dragging) Style.OnSelectionFill else Style.TextPrimary
     val text = if (isSize) "${value.roundToInt()}px" else "${(value * 100).roundToInt()}%"
     Column(
         Modifier
@@ -201,12 +203,12 @@ private fun Scrubber(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        Icon(icon, null, Modifier.size(16.dp), tint)
+        Icon(icon, null, Modifier.size(16.dp), iconTint)
         Text(
             text,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = tint,
+            color = textTint,
             maxLines = 1,
             style = TextStyle(fontFeatureSettings = Style.TabularNums)
         )

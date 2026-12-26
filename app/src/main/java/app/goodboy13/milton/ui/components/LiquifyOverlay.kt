@@ -94,6 +94,7 @@ fun LiquifyOverlay(
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Deformation Mesh & Boundary Canvas
+        val accent = MiltonUiTokens.AccentPrimary
         Canvas(modifier = Modifier.fillMaxSize()) {
             @Suppress("UNUSED_VARIABLE")
             val currentRevision = revision
@@ -137,8 +138,8 @@ fun LiquifyOverlay(
                 )
                 drawPath(
                     path = gridPath,
-                    color = MiltonUiTokens.OverlayLightStroke.copy(alpha = 0.72f),
-                    style = Stroke(width = 0.85.dp.toPx())
+                    color = accent.copy(alpha = 0.72f),
+                    style = Stroke(width = 0.9.dp.toPx())
                 )
             }
 
@@ -162,7 +163,7 @@ fun LiquifyOverlay(
                 )
                 drawPath(
                     path = lassoPath,
-                    color = MiltonUiTokens.OverlayLightStroke,
+                    color = accent,
                     style = Stroke(
                         width = 1.4.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(dashArray, phasePx)
@@ -181,10 +182,10 @@ fun LiquifyOverlay(
                     style = Stroke(width = 2.6.dp.toPx())
                 )
                 drawCircle(
-                    color = MiltonUiTokens.OverlayLightStroke,
+                    color = accent,
                     radius = radiusPx,
                     center = center,
-                    style = Stroke(width = 1.3.dp.toPx())
+                    style = Stroke(width = 1.4.dp.toPx())
                 )
             }
         }
@@ -205,11 +206,13 @@ fun LiquifyOverlay(
         ) {
             LiquifyValueScrubber(
                 "Size", "${session.brushSize.roundToInt()} px", session.brushSize,
-                10f..800f, 1.2f, onDragStateChanged = { isAdjustingSize = it }, onValueChange = onSizeChange
+                10f..800f, 1.2f, MiltonUiTokens.AccentPrimary,
+                onDragStateChanged = { isAdjustingSize = it }, onValueChange = onSizeChange
             )
             LiquifyValueScrubber(
                 "Strength", "${(session.brushStrength * 100f).roundToInt()}%", session.brushStrength * 100f,
-                5f..100f, 0.35f, onValueChange = { onStrengthChange(it / 100f) }
+                5f..100f, 0.35f, MiltonUiTokens.AccentCoverage,
+                onValueChange = { onStrengthChange(it / 100f) }
             )
             EditDivider()
             EditButton("Mesh grid", session.showMeshGrid, onClick = { onToggleMeshGrid(!session.showMeshGrid) }) {
@@ -253,6 +256,7 @@ private fun LiquifyValueScrubber(
     currentValue: Float,
     range: ClosedFloatingPointRange<Float>,
     factor: Float,
+    accent: Color,
     onDragStateChanged: (Boolean) -> Unit = {},
     onValueChange: (Float) -> Unit
 ) {
@@ -261,11 +265,10 @@ private fun LiquifyValueScrubber(
     val update by rememberUpdatedState(onValueChange)
     val preview by rememberUpdatedState(onDragStateChanged)
     val fraction = ((currentValue - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-    val accent = MiltonUiTokens.AccentPrimary
     val offset = with(LocalDensity.current) { IntOffset(0, (-48).dp.roundToPx()) }
     Box(
         Modifier.size(76.dp, 44.dp).clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(if (dragging) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
+            .background(if (dragging) accent.copy(alpha = 0.16f) else Color.Transparent)
             .semantics {
                 contentDescription = label
                 stateDescription = valueText

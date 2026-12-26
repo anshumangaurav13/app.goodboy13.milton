@@ -33,9 +33,13 @@ import androidx.compose.animation.core.CubicBezierEasing
 
 /**
  * Single Source of Truth for Milton studio-instrument UI tokens:
- * - Warm off-white paper (light) / matte neutral charcoal (dark) monochrome ramp
- * - Monochrome inversion for active/selected/primary controls
- * - Chromatic hues reserved strictly for functional signals (caution, success, destructive)
+ * - Warm off-white paper (light) / matte neutral charcoal (dark) neutral canvas chrome
+ * - Purposeful functional color families (WCAG AA on both light & dark):
+ *   - Geometry / Primary (Cobalt): spatial tools, size, tips, viewport locks, selection
+ *   - Coverage (Amber): opacity, flow, multiply, pooling, liquify strength, caution
+ *   - Surface (Teal): hardness, paper texture, wetness, stroke prediction
+ *   - Dynamics (Plum): tilt, noise, skip, jitter, streamline
+ *   - Signal status (Green success / Crimson destructive)
  * - Crisp tight corners with flat tonal & hairline hierarchy (zero drop shadows)
  * - Inter Tight variable font with tabular numeric figures
  * - M3 Standard utilitarian non-overshooting motion curves
@@ -117,7 +121,7 @@ object MiltonUiTokens {
     val SurfaceDialog @Composable get() = if (LocalDarkStudio.current) Color(0xFF1A1917) else Color(0xFFF7F6F2)
     val SurfaceContainerLow @Composable get() = if (LocalDarkStudio.current) Color(0xFF201F1C) else Color(0xFFF1EFEA)
     val SurfaceCard @Composable get() = if (LocalDarkStudio.current) Color(0xFF242320) else Color(0xFFEBE8E2)
-    val SurfaceCardSelected @Composable get() = if (LocalDarkStudio.current) Color(0xFF302E2A) else Color(0xFFE0DDD6)
+    val SurfaceCardSelected @Composable get() = if (LocalDarkStudio.current) Color(0xFF212B3A) else Color(0xFFE1EAF6)
     val SurfaceControl @Composable get() = if (LocalDarkStudio.current) Color(0xFF262521) else Color(0xFFEFEDE8)
     val SurfaceInset @Composable get() = if (LocalDarkStudio.current) Color(0xFF11100F) else Color(0xFFE2DFD8)
     val SurfaceScrim @Composable get() = if (LocalDarkStudio.current) Color(0x8A0C0B0A) else Color(0x66141311)
@@ -126,7 +130,7 @@ object MiltonUiTokens {
     val BorderSubtle @Composable get() = if (LocalDarkStudio.current) Color(0x1FF0EEE9) else Color(0x1F171614)
     val BorderDefault @Composable get() = if (LocalDarkStudio.current) Color(0x38F0EEE9) else Color(0x33171614)
     val BorderStrong @Composable get() = if (LocalDarkStudio.current) Color(0x66F0EEE9) else Color(0x5C171614)
-    val BorderFocus @Composable get() = if (LocalDarkStudio.current) Color(0xFFF0EEE9) else Color(0xFF171614)
+    val BorderFocus @Composable get() = AccentPrimary
     val DividerSubtle @Composable get() = if (LocalDarkStudio.current) Color(0x1FF0EEE9) else Color(0x1C171614)
 
     // --- Text Hierarchy (WCAG AA >= 4.5:1) ---
@@ -135,30 +139,42 @@ object MiltonUiTokens {
     val TextMuted @Composable get() = if (LocalDarkStudio.current) Color(0xFF918D84) else Color(0xFF66625A)
     val TextDisabled @Composable get() = if (LocalDarkStudio.current) Color(0xFF5A5750) else Color(0xFFA8A39A)
 
-    // --- Monochrome Inversion Roles (Active toggles, selected pills, primary actions) ---
-    val SelectionFill @Composable get() = if (LocalDarkStudio.current) Color(0xFFF0EEE9) else Color(0xFF171614)
-    val OnSelectionFill @Composable get() = if (LocalDarkStudio.current) Color(0xFF171615) else Color(0xFFF7F6F2)
-    val AccentPrimary @Composable get() = SelectionFill
-    val AccentPrimarySoft @Composable get() = SelectionFill
-    val AccentPrimaryContainer @Composable get() = if (LocalDarkStudio.current) Color(0xFF33312C) else Color(0xFFE0DDD6)
+    // --- Purposeful Functional Color Families (WCAG AA >= 5.5:1 on surfaces & inverted OnAccent) ---
+    val OnAccent @Composable get() = if (LocalDarkStudio.current) Color(0xFF11100F) else Color(0xFFF7F6F2)
+
+    // Geometry, spatial controls, size, tips, viewport locks, active selection
+    val AccentPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFF6BA3F0) else Color(0xFF1D56A8)
+    val AccentPrimarySoft @Composable get() = AccentPrimary
+    val AccentPrimaryContainer @Composable get() = if (LocalDarkStudio.current) Color(0xFF1E2E45) else Color(0xFFDFEAF8)
+    val SelectionFill @Composable get() = AccentPrimary
+    val OnSelectionFill @Composable get() = OnAccent
+
+    // Coverage, opacity, flow, multiply, pooling, strength, unsaved/caution
+    val AccentCoverage @Composable get() = if (LocalDarkStudio.current) Color(0xFFE6A24C) else Color(0xFF995200)
+    val AccentCaution @Composable get() = AccentCoverage
+    val AccentCautionContainer @Composable get() = if (LocalDarkStudio.current) Color(0x2EE6A24C) else Color(0x1F995200)
+
+    // Surface, hardness, paper texture, wetness, stroke prediction
+    val AccentSurface @Composable get() = if (LocalDarkStudio.current) Color(0xFF57B8A9) else Color(0xFF17695E)
+
+    // Dynamics, tilt, noise, skip, jitter, streamline
+    val AccentDynamics @Composable get() = if (LocalDarkStudio.current) Color(0xFFB392D9) else Color(0xFF6A4B8A)
 
     // --- State Layers (on-surface translucent overlays) ---
     val StateLayerHover @Composable get() = TextPrimary.copy(alpha = 0.08f)
     val StateLayerPress @Composable get() = TextPrimary.copy(alpha = 0.12f)
 
-    // --- Functional Signal Colors ONLY (Status / Warnings / Destructive) ---
-    val AccentCaution @Composable get() = if (LocalDarkStudio.current) Color(0xFFE0A352) else Color(0xFF9E5A00)
-    val AccentCautionContainer @Composable get() = if (LocalDarkStudio.current) Color(0x2EE0A352) else Color(0x1F9E5A00)
+    // --- Semantic Status Signals ---
     val AccentSuccess @Composable get() = if (LocalDarkStudio.current) Color(0xFF6BB587) else Color(0xFF1E6B42)
     val AccentSuccessContainer @Composable get() = if (LocalDarkStudio.current) Color(0x2E6BB587) else Color(0x1F1E6B42)
     val AccentDestructive @Composable get() = if (LocalDarkStudio.current) Color(0xFFE06C6C) else Color(0xFFB33232)
     val AccentDestructiveContainer @Composable get() = if (LocalDarkStudio.current) Color(0x2EE06C6C) else Color(0x1CB33232)
 
-    // --- Dual-Tone Canvas Overlay Contrast Strokes (Monochrome Instrument Marks) ---
+    // --- Dual-Tone Canvas Overlay Contrast Strokes ---
     val OverlayDarkCasing = Color(0xCC121110)
     val OverlayLightStroke = Color(0xF5F7F6F2)
     val OverlayHandleFill = Color(0xFFF7F6F2)
-    val OverlayHandleStroke = Color(0xFF171614)
+    val OverlayHandleStroke = Color(0xFF1D56A8)
     val OverlayCutoutDark = Color(0xFF171615)
 
     // --- 4dp Spacing Scale ---
@@ -265,12 +281,14 @@ fun MiltonTheme(dark: Boolean = false, content: @Composable () -> Unit) {
         val baseScheme = if (dark) darkColorScheme() else lightColorScheme()
         val ink = MiltonUiTokens.TextPrimary
         val colorScheme = baseScheme.copy(
-            primary = MiltonUiTokens.SelectionFill,
-            onPrimary = MiltonUiTokens.OnSelectionFill,
+            primary = MiltonUiTokens.AccentPrimary,
+            onPrimary = MiltonUiTokens.OnAccent,
             primaryContainer = MiltonUiTokens.AccentPrimaryContainer,
             onPrimaryContainer = MiltonUiTokens.TextPrimary,
-            secondary = MiltonUiTokens.TextSecondary,
-            onSecondary = MiltonUiTokens.OnSelectionFill,
+            secondary = MiltonUiTokens.AccentSurface,
+            onSecondary = MiltonUiTokens.OnAccent,
+            tertiary = MiltonUiTokens.AccentCoverage,
+            onTertiary = MiltonUiTokens.OnAccent,
             background = MiltonUiTokens.SurfaceInset,
             onBackground = MiltonUiTokens.TextPrimary,
             surface = MiltonUiTokens.SurfaceDialog,

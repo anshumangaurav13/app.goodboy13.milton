@@ -107,7 +107,10 @@ internal fun BrushTipPicker(
                     fontSize = MiltonUiTokens.TypeLabel,
                     fontWeight = FontWeight.Medium
                 )
-                InstrumentToggleSwitch(checked = rotation.followStylus)
+                InstrumentToggleSwitch(
+                    checked = rotation.followStylus,
+                    activeColor = MiltonUiTokens.AccentSurface
+                )
             }
         }
     }
