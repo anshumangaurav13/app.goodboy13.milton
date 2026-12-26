@@ -204,9 +204,9 @@ fun FloatingReferenceImageBox(
                     }
                 },
             shape = barShape,
-            color = MiltonUiTokens.SurfaceWindow,
+            color = MiltonUiTokens.Surface1,
             tonalElevation = 0.dp,
-            border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault)
+            border = BorderStroke(1.dp, MiltonUiTokens.Hairline)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -272,8 +272,8 @@ fun FloatingReferenceImageBox(
                 .width(widthDp)
                 .height(heightDp + headerHeightDp)
                 .clip(windowShape)
-                .background(MiltonUiTokens.SurfaceWindow)
-                .border(1.dp, MiltonUiTokens.BorderDefault, windowShape)
+                .background(MiltonUiTokens.Surface1)
+                .border(1.dp, MiltonUiTokens.Hairline, windowShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -292,7 +292,7 @@ fun FloatingReferenceImageBox(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(headerHeightDp)
-                    .background(MiltonUiTokens.SurfaceDock)
+                    .background(MiltonUiTokens.Surface2)
                     .pointerInput(containerWidth, containerHeight) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
@@ -319,6 +319,7 @@ fun FloatingReferenceImageBox(
                 )
                 Text(
                     text = item.title,
+                    fontFamily = MiltonUiTokens.HeadingFontFamily,
                     color = MiltonUiTokens.TextPrimary,
                     fontSize = MiltonUiTokens.TypeLabel,
                     fontWeight = FontWeight.SemiBold,
@@ -345,9 +346,8 @@ fun FloatingReferenceImageBox(
                 if (item.isTransformed) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                            .background(MiltonUiTokens.SurfaceControl)
-                            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                            .background(MiltonUiTokens.Surface3)
                             .clickable { item.resetTransform() }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {

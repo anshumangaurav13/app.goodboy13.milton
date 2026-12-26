@@ -814,15 +814,10 @@ private fun GradientSliderRow(
                     }
                 }
         ) {
-            val radiusPx = 4.dp.toPx()
+            val radiusPx = 2.dp.toPx()
             drawRoundRect(
                 brush = brush,
                 cornerRadius = CornerRadius(radiusPx, radiusPx)
-            )
-            drawRoundRect(
-                color = trackBorder,
-                cornerRadius = CornerRadius(radiusPx, radiusPx),
-                style = Stroke(width = 0.8.dp.toPx())
             )
             val thumbR = (size.height * 0.44f).coerceIn(4.dp.toPx(), 6.5.dp.toPx())
             val tx = (fraction.coerceIn(0f, 1f) * (size.width - thumbR * 2f)) + thumbR
@@ -830,11 +825,12 @@ private fun GradientSliderRow(
         }
         Text(
             text = valueText,
-            fontSize = MiltonUiTokens.TypeCaption,
+            fontFamily = MiltonUiTokens.MonoFontFamily,
+            fontSize = MiltonUiTokens.TypeMicro,
             style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
             color = MiltonUiTokens.TextSecondary,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(38.dp)
+            modifier = Modifier.width(42.dp)
         )
     }
 }

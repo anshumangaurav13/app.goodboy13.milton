@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,15 +54,17 @@ import app.goodboy13.milton.ui.components.ColorSpacePicker
 import app.goodboy13.milton.ui.components.PanelHeader
 import app.goodboy13.milton.ui.components.PickerColorState
 import app.goodboy13.milton.ui.components.SectionMicroLabel
-import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
+import app.goodboy13.milton.ui.components.detentClickable
+import app.goodboy13.milton.ui.components.thinAutoHideScrollbar
+import app.goodboy13.milton.ui.components.tonalWellInput
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 
 /**
- * Floating Color Studio Popover:
+ * Docked Color Studio inspector content (hosted inside DockedSurface):
  * - 4 labeled color spaces: OKLab, OKLCH, HSV, HSL
  * - Unified square + 3 live-gradient sliders
  * - Studio Swatches & Recent Colors
- * - Direct editable #RRGGBB chip + Eyedropper toggle
+ * - Recessed tonal well #RRGGBB editor + Eyedropper toggle
  */
 @Composable
 fun ColorPalettePopover(
@@ -87,6 +88,7 @@ fun ColorPalettePopover(
     var isEditingHex by remember { mutableStateOf(false) }
     var hexDraft by remember { mutableStateOf("") }
     val hexFocusRequester = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -134,190 +136,189 @@ fun ColorPalettePopover(
         isEditingHex = false
     }
 
-    MiltonPopoverSurface(
-        shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-        modifier = modifier.width(272.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            PanelHeader("Color", onClose, detail = pickerMode.label, leading = {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(Color(activeColorInt))
-                    .border(1.dp, MiltonUiTokens.BorderStrong, CircleShape))
-            })
+    Column(modifier = modifier.width(276.dp)) {
+        PanelHeader("Color", onClose, detail = pickerMode.label, leading = {
+            Box(
+                Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Color(activeColorInt))
+                    .border(1.dp, MiltonUiTokens.BorderStrong, CircleShape)
+            )
+        })
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .thinAutoHideScrollbar(scrollState)
+                .verticalScroll(scrollState)
+                .padding(MiltonUiTokens.SpaceMd),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ColorSpaceModeSwitcher(
+                selectedMode = pickerMode,
+                onSelectMode = { next ->
+                    if (next != pickerMode) {
+                        pickerState = PickerColorState.fromRgb(activeColorInt, next, previous = pickerState)
+                        pickerMode = next
+                        ToolPreferences.saveColorWheelMode(context, next)
+                    }
+                }
+            )
+
+            ColorSpacePicker(
+                state = pickerState,
+                onStateChange = { pickerState = it },
+                onColorChanged = ::emitColor,
+                squareSize = 196.dp
+            )
 
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(MiltonUiTokens.SpaceMd),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                ColorSpaceModeSwitcher(
-                    selectedMode = pickerMode,
-                    onSelectMode = { next ->
-                        if (next != pickerMode) {
-                            pickerState = PickerColorState.fromRgb(activeColorInt, next, previous = pickerState)
-                            pickerMode = next
-                            ToolPreferences.saveColorWheelMode(context, next)
-                        }
-                    }
+                SectionMicroLabel("Studio Swatches")
+                SwatchRow(
+                    colors = PaletteDefaults.QUICK_PALETTE_COLORS,
+                    activeColorInt = activeColorInt,
+                    onSelect = ::selectColor
                 )
+            }
 
-                ColorSpacePicker(
-                    state = pickerState,
-                    onStateChange = { pickerState = it },
-                    onColorChanged = ::emitColor,
-                    squareSize = 188.dp
-                )
-
+            if (recentColors.isNotEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    SectionMicroLabel("Studio Swatches")
+                    SectionMicroLabel("Recent")
                     SwatchRow(
-                        colors = PaletteDefaults.QUICK_PALETTE_COLORS,
+                        colors = recentColors.take(8),
                         activeColorInt = activeColorInt,
                         onSelect = ::selectColor
                     )
                 }
+            }
 
-                if (recentColors.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        SectionMicroLabel("Recent")
-                        SwatchRow(
-                            colors = recentColors.take(8),
-                            activeColorInt = activeColorInt,
-                            onSelect = ::selectColor
-                        )
-                    }
-                }
+            HorizontalDivider(color = MiltonUiTokens.Hairline, thickness = 1.dp)
 
-                HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
-
-                // Active Preview + Editable Hex + Eyedropper Row
+            // Active Preview + Recessed Hex Well + Eyedropper Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color(activeColorInt))
-                                .border(1.5.dp, MiltonUiTokens.TextPrimary.copy(alpha = 0.85f), CircleShape)
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(activeColorInt))
+                            .border(1.dp, MiltonUiTokens.BorderStrong, CircleShape)
+                    )
 
-                        if (!isEditingHex) {
-                            val hexString = String.format("#%06X", 0xFFFFFF and activeColorInt)
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                                    .background(MiltonUiTokens.SurfaceControl)
-                                    .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                                    .clickable {
-                                        hexDraft = String.format("%06X", 0xFFFFFF and activeColorInt)
-                                        isEditingHex = true
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = hexString,
-                                    fontSize = MiltonUiTokens.TypeLabel,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                                    color = MiltonUiTokens.TextPrimary
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = "Edit Hex Color",
-                                    tint = MiltonUiTokens.TextMuted,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                                    .background(MiltonUiTokens.SurfaceInset)
-                                    .border(1.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "#",
-                                    fontSize = MiltonUiTokens.TypeLabel,
-                                    color = MiltonUiTokens.TextMuted
-                                )
-                                BasicTextField(
-                                    value = hexDraft,
-                                    onValueChange = { next ->
-                                        val filtered = next.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
-                                        hexDraft = filtered
-                                    },
-                                    singleLine = true,
-                                    textStyle = TextStyle(
-                                        color = MiltonUiTokens.TextPrimary,
-                                        fontSize = MiltonUiTokens.TypeLabel,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = MiltonUiTokens.FontFamily,
-                                        fontFeatureSettings = MiltonUiTokens.TabularNums
-                                    ),
-                                    cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = { commitHexInput() }),
-                                    modifier = Modifier
-                                        .width(56.dp)
-                                        .focusRequester(hexFocusRequester)
-                                )
-                                IconButton(
-                                    onClick = { commitHexInput() },
-                                    modifier = Modifier.size(22.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Apply Hex",
-                                        tint = MiltonUiTokens.AccentSuccess,
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                    if (!isEditingHex) {
+                        val hexString = String.format("#%06X", 0xFFFFFF and activeColorInt)
+                        Row(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .tonalWellInput(focused = false)
+                                .clickable {
+                                    hexDraft = String.format("%06X", 0xFFFFFF and activeColorInt)
+                                    isEditingHex = true
                                 }
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = hexString,
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
+                                fontSize = MiltonUiTokens.TypeMono,
+                                fontWeight = FontWeight.Medium,
+                                style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                                color = MiltonUiTokens.TextPrimary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit Hex Color",
+                                tint = MiltonUiTokens.TextMuted,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .tonalWellInput(focused = true)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "#",
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
+                                fontSize = MiltonUiTokens.TypeMono,
+                                color = MiltonUiTokens.TextMuted
+                            )
+                            BasicTextField(
+                                value = hexDraft,
+                                onValueChange = { next ->
+                                    hexDraft = next.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
+                                },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = MiltonUiTokens.TextPrimary,
+                                    fontSize = MiltonUiTokens.TypeMono,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = MiltonUiTokens.MonoFontFamily,
+                                    fontFeatureSettings = MiltonUiTokens.TabularNums
+                                ),
+                                cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { commitHexInput() }),
+                                modifier = Modifier
+                                    .width(62.dp)
+                                    .focusRequester(hexFocusRequester)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                    .detentClickable { commitHexInput() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Apply Hex",
+                                    tint = MiltonUiTokens.AccentSuccess,
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
                         }
                     }
+                }
 
-                    IconButton(
-                        onClick = onToggleEyedropper,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                            .background(
-                                if (isEyedropperActive) MiltonUiTokens.SelectionFill
-                                else MiltonUiTokens.SurfaceControl
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isEyedropperActive) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderDefault,
-                                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Colorize,
-                            contentDescription = "Eyedropper",
-                            tint = if (isEyedropperActive) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary,
-                            modifier = Modifier.size(16.dp)
+                Box(
+                    modifier = Modifier
+                        .size(MiltonUiTokens.TouchTargetMin)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                        .background(
+                            if (isEyedropperActive) MiltonUiTokens.SelectionFill
+                            else MiltonUiTokens.Surface3
                         )
-                    }
+                        .detentClickable(onClick = onToggleEyedropper),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Colorize,
+                        contentDescription = "Eyedropper",
+                        tint = if (isEyedropperActive) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary,
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
             }
         }
@@ -332,10 +333,9 @@ private fun ColorSpaceModeSwitcher(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(MiltonUiTokens.SurfaceInset)
-            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .padding(2.dp),
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+            .background(MiltonUiTokens.Surface3)
+            .padding(MiltonUiTokens.PadContainer),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -344,17 +344,18 @@ private fun ColorSpaceModeSwitcher(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(26.dp)
-                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
                     .background(if (isSelected) MiltonUiTokens.SelectionFill else Color.Transparent)
-                    .clickable { onSelectMode(mode) },
+                    .detentClickable { onSelectMode(mode) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = mode.label,
-                    fontSize = MiltonUiTokens.TypeCaption,
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
+                    fontSize = MiltonUiTokens.TypeMicro,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextMuted,
+                    color = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary,
                     maxLines = 1
                 )
             }
@@ -371,17 +372,17 @@ fun SwatchRow(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
         colors.forEach { col ->
             val isSelected = (col == activeColorInt)
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(23.dp)
                     .clip(CircleShape)
                     .border(
                         width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.BorderDefault,
+                        color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.BorderSubtle,
                         shape = CircleShape
                     )
                     .padding(if (isSelected) 2.dp else 0.dp)

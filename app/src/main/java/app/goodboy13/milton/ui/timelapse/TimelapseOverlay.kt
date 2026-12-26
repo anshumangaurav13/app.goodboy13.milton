@@ -165,17 +165,18 @@ fun TimelapseOverlay(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                        .background(MiltonUiTokens.SurfaceDock)
-                        .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                        .padding(start = 10.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+                        .background(MiltonUiTokens.Surface1)
+                        .border(1.dp, MiltonUiTokens.Hairline, RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+                        .padding(start = 10.dp, end = MiltonUiTokens.PadContainer, top = MiltonUiTokens.PadContainer, bottom = MiltonUiTokens.PadContainer),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (isMoving) "${rect.width} × ${rect.height} · Move" else "${rect.width} × ${rect.height} px",
+                        text = if (isMoving) "${rect.width} × ${rect.height} // MOVE" else "${rect.width} × ${rect.height} PX",
+                        fontFamily = MiltonUiTokens.MonoFontFamily,
                         color = MiltonUiTokens.TextPrimary,
-                        fontSize = MiltonUiTokens.TypeCaption,
+                        fontSize = MiltonUiTokens.TypeMicro,
                         fontWeight = FontWeight.SemiBold,
                         style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
                     )
@@ -183,10 +184,9 @@ fun TimelapseOverlay(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                                .background(MiltonUiTokens.SurfaceControl)
-                                .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                .background(MiltonUiTokens.Surface3)
                                 .clickable(onClick = onCancelMove)
                         ) {
                             Icon(

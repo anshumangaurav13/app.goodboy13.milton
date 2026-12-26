@@ -175,10 +175,11 @@ fun BrushStampPreviewOverlay(
                         }
                         Text(
                             text = "${preview.sizePx.roundToInt()} px",
-                            fontSize = MiltonUiTokens.TypeLabel,
+                            fontFamily = MiltonUiTokens.MonoFontFamily,
+                            fontSize = MiltonUiTokens.TypeMono,
                             fontWeight = FontWeight.SemiBold,
                             style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                            color = MiltonUiTokens.AccentPrimary
+                            color = MiltonUiTokens.AccentPrimaryText
                         )
                         Text(
                             text = "·",
@@ -187,10 +188,11 @@ fun BrushStampPreviewOverlay(
                         )
                         Text(
                             text = "${(preview.opacity.coerceIn(0f, 1f) * 100f).roundToInt()}%",
-                            fontSize = MiltonUiTokens.TypeLabel,
+                            fontFamily = MiltonUiTokens.MonoFontFamily,
+                            fontSize = MiltonUiTokens.TypeMono,
                             fontWeight = FontWeight.SemiBold,
                             style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                            color = MiltonUiTokens.AccentCoverage
+                            color = MiltonUiTokens.AccentCoverageText
                         )
                         if (isScaleClamped) {
                             Text(

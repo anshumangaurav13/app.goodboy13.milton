@@ -1,8 +1,6 @@
 package app.goodboy13.milton.ui.dialogs
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,19 +19,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.goodboy13.milton.ui.components.SectionMicroLabel
+import app.goodboy13.milton.ui.components.detentClickable
+import app.goodboy13.milton.ui.components.thinAutoHideScrollbar
+import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 
 data class ShortcutItem(
@@ -43,7 +44,7 @@ data class ShortcutItem(
 
 data class ShortcutCategory(
     val title: String,
-    val color: androidx.compose.ui.graphics.Color,
+    val color: Color,
     val items: List<ShortcutItem>
 )
 
@@ -59,8 +60,8 @@ fun KeyboardShortcutsDialog(
             items = listOf(
                 ShortcutItem(listOf("1-Finger Drag"), "Pan canvas"),
                 ShortcutItem(listOf("2-Finger Pinch / Twist"), "Zoom & rotate canvas"),
-                ShortcutItem(listOf("Tap active tool"), "Open full settings"),
-                ShortcutItem(listOf("Drag rail grip"), "Move toolbar or tap to switch sides"),
+                ShortcutItem(listOf("Tap active tool"), "Open brush settings"),
+                ShortcutItem(listOf("Tap / Drag rail grip"), "Swap docked rail side"),
                 ShortcutItem(listOf("Hold color"), "Eyedropper"),
                 ShortcutItem(listOf("2-Finger Tap"), "Undo"),
                 ShortcutItem(listOf("3-Finger Tap"), "Redo"),
@@ -70,7 +71,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Spring-loaded modifiers",
-            color = MiltonUiTokens.AccentPrimary,
+            color = MiltonUiTokens.AccentPrimaryText,
             items = listOf(
                 ShortcutItem(listOf("Space", "+", "Drag"), "Pan canvas"),
                 ShortcutItem(listOf("Ctrl", "+", "Space", "+", "Drag"), "Scrubby Zoom"),
@@ -81,7 +82,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Viewport & canvas",
-            color = MiltonUiTokens.AccentPrimary,
+            color = MiltonUiTokens.AccentPrimaryText,
             items = listOf(
                 ShortcutItem(listOf("M"), "Flip canvas horizontally"),
                 ShortcutItem(listOf("Ctrl", "+", "0"), "Reset full canvas view"),
@@ -94,7 +95,7 @@ fun KeyboardShortcutsDialog(
             title = "Tools & active modes",
             color = MiltonUiTokens.AccentSurface,
             items = listOf(
-                ShortcutItem(listOf("B"), "Brush tool"),
+                ShortcutItem(listOf("B"), "Paint tool"),
                 ShortcutItem(listOf("E"), "Toggle Eraser"),
                 ShortcutItem(listOf("I"), "Toggle Eyedropper"),
                 ShortcutItem(listOf("L"), "Lasso Selection & Transform"),
@@ -105,7 +106,7 @@ fun KeyboardShortcutsDialog(
         ),
         ShortcutCategory(
             title = "Brush parameters & color",
-            color = MiltonUiTokens.AccentCoverage,
+            color = MiltonUiTokens.AccentCoverageText,
             items = listOf(
                 ShortcutItem(listOf("[", "]"), "Decrease / Increase brush size"),
                 ShortcutItem(listOf("1", "–", "0"), "Set opacity in 10% steps"),
@@ -128,38 +129,42 @@ fun KeyboardShortcutsDialog(
         )
     )
 
+    val scrollState = rememberScrollState()
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        MiltonPopoverSurface(
             modifier = Modifier
-                .widthIn(min = 340.dp, max = 540.dp)
-                .heightIn(max = 560.dp)
+                .widthIn(min = 360.dp, max = 560.dp)
+                .heightIn(max = 580.dp)
                 .padding(MiltonUiTokens.SpaceMd),
-            shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog),
-            color = MiltonUiTokens.SurfaceDialog,
-            border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp
+            shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter),
+            color = MiltonUiTokens.Surface1,
+            borderColor = MiltonUiTokens.Hairline,
+            elevation = 8.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = MiltonUiTokens.SpaceLg, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = MiltonUiTokens.SpaceLg, end = MiltonUiTokens.PadContainer, top = MiltonUiTokens.PadContainer, bottom = MiltonUiTokens.PadContainer),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Shortcuts & Gestures",
+                        fontFamily = MiltonUiTokens.HeadingFontFamily,
                         color = MiltonUiTokens.TextPrimary,
                         fontSize = MiltonUiTokens.TypeHeadline,
                         fontWeight = FontWeight.SemiBold
                     )
-                    IconButton(
-                        onClick = onDismissRequest,
-                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                    Box(
+                        modifier = Modifier
+                            .size(MiltonUiTokens.TouchTargetMin)
+                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                            .detentClickable(onClick = onDismissRequest),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -170,28 +175,32 @@ fun KeyboardShortcutsDialog(
                     }
                 }
 
-                HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
+                HorizontalDivider(color = MiltonUiTokens.Hairline, thickness = 1.dp)
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(MiltonUiTokens.SpaceLg),
+                        .thinAutoHideScrollbar(scrollState)
+                        .verticalScroll(scrollState)
+                        .padding(MiltonUiTokens.SpaceMd),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     categories.forEach { category ->
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column {
                             SectionMicroLabel(
                                 text = category.title,
                                 color = category.color,
-                                modifier = Modifier.padding(bottom = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
 
-                            category.items.forEach { item ->
+                            category.items.forEachIndexed { idx, item ->
+                                val zebraBg = if (idx % 2 == 1) MiltonUiTokens.Surface2 else Color.Transparent
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
+                                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                        .background(zebraBg)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -212,8 +221,9 @@ fun KeyboardShortcutsDialog(
                                             if (k == "+" || k == "–" || k == "or" || k == "/") {
                                                 Text(
                                                     text = k,
+                                                    fontFamily = MiltonUiTokens.MonoFontFamily,
                                                     color = MiltonUiTokens.TextMuted,
-                                                    fontSize = MiltonUiTokens.TypeCaption,
+                                                    fontSize = 10.sp,
                                                     modifier = Modifier.padding(horizontal = 1.dp)
                                                 )
                                             } else {
@@ -235,16 +245,17 @@ fun KeyboardShortcutsDialog(
 private fun KeyBadge(keyText: String) {
     Box(
         modifier = Modifier
-            .background(MiltonUiTokens.SurfaceInset, RoundedCornerShape(MiltonUiTokens.RadiusChip))
-            .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(MiltonUiTokens.Surface3)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = keyText,
+            fontFamily = MiltonUiTokens.MonoFontFamily,
             color = MiltonUiTokens.TextPrimary,
             fontSize = MiltonUiTokens.TypeMicro,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
         )
     }

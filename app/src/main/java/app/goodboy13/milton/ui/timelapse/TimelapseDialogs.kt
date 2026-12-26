@@ -64,6 +64,7 @@ fun TimelapseStartDialog(
         title = {
             Text(
                 text = if (hasExistingFrames) "Start New Timelapse" else "Start Timelapse",
+                fontFamily = MiltonUiTokens.HeadingFontFamily,
                 color = MiltonUiTokens.TextPrimary,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = MiltonUiTokens.TypeHeadline
@@ -72,53 +73,55 @@ fun TimelapseStartDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Locked frame · ${captureRect.width} × ${captureRect.height} px",
+                    text = "LOCKED FRAME // ${captureRect.width} × ${captureRect.height} PX",
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
                     color = MiltonUiTokens.TextSecondary,
-                    fontSize = MiltonUiTokens.TypeLabel,
+                    fontSize = MiltonUiTokens.TypeMicro,
                     style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
                 )
                 if (hasExistingFrames) {
                     Text(
                         text = "Replaces $existingFrameCount existing frames for this project.",
-                        color = MiltonUiTokens.AccentCaution,
+                        color = MiltonUiTokens.AccentCoverageText,
                         fontSize = MiltonUiTokens.TypeCaption
                     )
                 }
 
                 SectionMicroLabel("Frame quality (JPEG)")
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+                        .background(MiltonUiTokens.Surface2)
+                        .padding(MiltonUiTokens.PadContainer),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     TimelapseFrameQuality.entries.forEach { q ->
                         val selected = selectedQuality == q
                         val est100 = formatBytesCompact(q.estimatedBytesPer100Frames(captureRect))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                                .background(if (selected) MiltonUiTokens.AccentPrimaryContainer else MiltonUiTokens.SurfaceControl)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
-                                    shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
-                                )
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                .background(if (selected) MiltonUiTokens.SelectionFill else MiltonUiTokens.Surface3)
                                 .clickable { selectedQuality = q }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
-                                Text(
-                                    text = "${q.displayName} (q${q.jpegQuality})",
-                                    color = if (selected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                                    fontSize = MiltonUiTokens.TypeLabel,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
-                                )
-                            }
+                            Text(
+                                text = "${q.displayName} (q${q.jpegQuality})",
+                                color = if (selected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary,
+                                fontSize = MiltonUiTokens.TypeLabel,
+                                fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
+                            )
                             Text(
                                 text = "~$est100 / 100 fr",
-                                color = MiltonUiTokens.TextMuted,
-                                fontSize = MiltonUiTokens.TypeCaption,
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
+                                color = if (selected) MiltonUiTokens.OnSelectionFill.copy(alpha = 0.85f) else MiltonUiTokens.TextMuted,
+                                fontSize = MiltonUiTokens.TypeMicro,
                                 style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
                             )
                         }
@@ -178,6 +181,7 @@ fun TimelapseExportDialog(
         title = {
             Text(
                 text = "Export Timelapse",
+                fontFamily = MiltonUiTokens.HeadingFontFamily,
                 color = MiltonUiTokens.TextPrimary,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = MiltonUiTokens.TypeHeadline
@@ -313,11 +317,12 @@ fun TimelapseExportDialog(
                     }
                 }
 
-                HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
+                HorizontalDivider(color = MiltonUiTokens.Hairline, thickness = 1.dp)
                 Text(
-                    text = "$outW × $outH · ${config.fps} fps · $estScheduleCount frames · ${TimelapseMath.formatDuration(estDuration)}",
+                    text = "$outW × $outH · ${config.fps} FPS · $estScheduleCount FR · ${TimelapseMath.formatDuration(estDuration)}",
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
                     color = MiltonUiTokens.TextSecondary,
-                    fontSize = MiltonUiTokens.TypeCaption,
+                    fontSize = MiltonUiTokens.TypeMicro,
                     fontWeight = FontWeight.Medium,
                     style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
                 )
@@ -326,54 +331,9 @@ fun TimelapseExportDialog(
         confirmButton = {
             TextButton(
                 onClick = { onExport(config) },
-                colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimary)
+                colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimaryText)
             ) {
                 Text("Export MP4", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.TextSecondary)
-            ) {
-                Text("Cancel")
-            }
-        },
-        containerColor = MiltonUiTokens.SurfaceDialog,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
-    )
-}
-
-@Composable
-fun TimelapseConfirmClearDialog(
-    frameCount: Int,
-    onConfirmClear: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Clear Timelapse Frames?",
-                color = MiltonUiTokens.TextPrimary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = MiltonUiTokens.TypeHeadline
-            )
-        },
-        text = {
-            Text(
-                text = "Delete all $frameCount recorded frames for this project? This cannot be undone.",
-                color = MiltonUiTokens.TextSecondary,
-                fontSize = MiltonUiTokens.TypeBody
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirmClear,
-                colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
-            ) {
-                Text("Clear", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -400,23 +360,19 @@ private fun OptionChip(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(if (selected) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl)
-            .border(
-                width = 1.dp,
-                color = if (selected) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle,
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
-            )
+            .height(36.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(if (selected) MiltonUiTokens.SelectionFill else MiltonUiTokens.Surface3)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp)
     ) {
         Text(
             text = label,
+            fontFamily = MiltonUiTokens.MonoFontFamily,
             color = if (selected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary,
-            fontSize = MiltonUiTokens.TypeCaption,
+            fontSize = MiltonUiTokens.TypeMicro,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            letterSpacing = (-0.1).sp,
+            letterSpacing = 0.sp,
             style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
             maxLines = 1
         )
@@ -432,16 +388,16 @@ private fun NumericField(
 ) {
     Row(
         modifier = modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(MiltonUiTokens.SurfaceInset)
-            .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .height(38.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(MiltonUiTokens.Surface3)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = label,
+            fontFamily = MiltonUiTokens.MonoFontFamily,
             color = MiltonUiTokens.TextMuted,
             fontSize = MiltonUiTokens.TypeMicro,
             fontWeight = FontWeight.SemiBold
@@ -453,8 +409,8 @@ private fun NumericField(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textStyle = TextStyle(
                 color = MiltonUiTokens.TextPrimary,
-                fontSize = MiltonUiTokens.TypeLabel,
-                fontFamily = MiltonUiTokens.FontFamily,
+                fontSize = MiltonUiTokens.TypeMono,
+                fontFamily = MiltonUiTokens.MonoFontFamily,
                 fontFeatureSettings = MiltonUiTokens.TabularNums
             ),
             cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),

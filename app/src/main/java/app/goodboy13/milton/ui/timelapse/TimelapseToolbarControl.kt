@@ -59,7 +59,10 @@ import app.goodboy13.milton.core.timelapse.recordedDiskBytes
 import app.goodboy13.milton.core.timelapse.recordedFrameCount
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
+import app.goodboy13.milton.ui.components.HoldToSweepButton
+import app.goodboy13.milton.ui.components.InstrumentToggleSwitch
 import app.goodboy13.milton.ui.components.SectionMicroLabel
+import app.goodboy13.milton.ui.components.detentClickable
 import java.util.Locale
 
 /**
@@ -98,12 +101,13 @@ fun TimelapseToolbarControl(
     }
 
     Box {
-        IconButton(
-            onClick = { expanded = !expanded },
+        Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                .size(MiltonUiTokens.TouchTargetMin)
+                .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
                 .background(if (expanded) MiltonUiTokens.SelectionFill else Color.Transparent)
+                .detentClickable { expanded = !expanded },
+            contentAlignment = Alignment.Center
         ) {
             when (state) {
                 is TimelapseState.Exporting -> {
@@ -149,10 +153,10 @@ fun TimelapseToolbarControl(
                 onDismissRequest = { expanded = false }
             ) {
                 MiltonPopoverSurface(
-                    shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-                    modifier = Modifier.width(228.dp)
+                    shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter),
+                    modifier = Modifier.width(236.dp)
                 ) {
-                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Column(modifier = Modifier.padding(MiltonUiTokens.PadContainer)) {
                         val statusLabel = when (state) {
                             is TimelapseState.Off -> "Off"
                             is TimelapseState.IdleEmpty -> if (state.isAdjustingArea) "Adjusting Area" else "Not Started"
@@ -179,7 +183,8 @@ fun TimelapseToolbarControl(
                         ) {
                             SectionMicroLabel("Timelapse")
                             Text(
-                                text = statusLabel,
+                                text = statusLabel.uppercase(),
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
                                 color = statusColor,
                                 fontSize = MiltonUiTokens.TypeMicro,
                                 fontWeight = FontWeight.SemiBold,
@@ -198,8 +203,9 @@ fun TimelapseToolbarControl(
                             }
                             Text(
                                 text = statsLine,
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
                                 color = MiltonUiTokens.TextSecondary,
-                                fontSize = MiltonUiTokens.TypeCaption,
+                                fontSize = MiltonUiTokens.TypeMicro,
                                 style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
                             )
@@ -365,15 +371,26 @@ fun TimelapseToolbarControl(
                                         onRequestStartDialog()
                                     }
                                 )
-                                TimelapseMenuRow(
-                                    icon = Icons.Outlined.DeleteOutline,
-                                    tint = MiltonUiTokens.AccentDestructive,
-                                    label = "Clear Frames",
-                                    onClick = {
-                                        expanded = false
-                                        onRequestClearDialog()
-                                    }
-                                )
+                                Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                                    HoldToSweepButton(
+                                        idleLabel = "Clear Frames",
+                                        holdingLabel = "Clearing…",
+                                        height = 38.dp,
+                                        horizontalPadding = 8.dp,
+                                        leadingIcon = { tint ->
+                                            Icon(
+                                                imageVector = Icons.Outlined.DeleteOutline,
+                                                contentDescription = null,
+                                                tint = tint,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        onConfirm = {
+                                            expanded = false
+                                            onRequestClearDialog()
+                                        }
+                                    )
+                                }
                                 BorderVisibilityRow(showBorder, onToggleShowBorder)
                             }
                             is TimelapseState.MovingArea -> {
@@ -474,23 +491,10 @@ private fun BorderVisibilityRow(
             fontWeight = FontWeight.Medium,
             color = MiltonUiTokens.TextSecondary
         )
-        Box(
-            modifier = Modifier
-                .width(28.dp)
-                .height(16.dp)
-                .clip(CircleShape)
-                .background(if (showBorder) MiltonUiTokens.AccentPrimary else MiltonUiTokens.SurfaceInset)
-                .border(1.dp, if (showBorder) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault, CircleShape)
-                .padding(2.dp),
-            contentAlignment = if (showBorder) Alignment.CenterEnd else Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(if (showBorder) MiltonUiTokens.OnAccent else MiltonUiTokens.TextMuted)
-            )
-        }
+        InstrumentToggleSwitch(
+            checked = showBorder,
+            activeColor = MiltonUiTokens.AccentPrimary
+        )
     }
 }
 

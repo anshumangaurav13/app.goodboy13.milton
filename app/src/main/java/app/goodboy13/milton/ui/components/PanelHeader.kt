@@ -29,7 +29,10 @@ internal fun PanelHeader(
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().height(Style.DockHeight).padding(start = 12.dp, end = 4.dp),
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(start = 12.dp, end = Style.PadContainer),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -40,19 +43,21 @@ internal fun PanelHeader(
                 leading?.invoke()
                 Text(
                     title,
+                    fontFamily = Style.HeadingFontFamily,
                     fontSize = Style.TypeTitle,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.14).sp,
+                    letterSpacing = (-0.15).sp,
                     color = Style.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (detail != null) {
                     Text(
-                        detail,
+                        detail.uppercase(),
+                        fontFamily = Style.MonoFontFamily,
                         fontSize = Style.TypeMicro,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.4.sp,
                         color = Style.TextMuted,
                         style = TextStyle(fontFeatureSettings = Style.TabularNums),
                         maxLines = 1,
@@ -63,11 +68,13 @@ internal fun PanelHeader(
             actions()
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(Style.RadiusControl))
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(Style.RadiusInner))
             ) {
                 Icon(Icons.Outlined.Close, "Close $title", Modifier.size(18.dp), tint = Style.TextSecondary)
             }
         }
-        HorizontalDivider(color = Style.DividerSubtle, thickness = 1.dp)
+        HorizontalDivider(color = Style.Hairline, thickness = 1.dp)
     }
 }

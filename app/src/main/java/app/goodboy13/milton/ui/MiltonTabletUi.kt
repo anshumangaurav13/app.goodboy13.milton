@@ -8,15 +8,22 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -31,9 +38,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.goodboy13.milton.core.brush.BrushType
@@ -44,30 +54,34 @@ import app.goodboy13.milton.ui.components.BrushStampPreviewOverlay
 import app.goodboy13.milton.ui.components.BrushStudioPopover
 import app.goodboy13.milton.ui.components.LayersPopover
 import app.goodboy13.milton.ui.components.LiquifyOverlay
+import app.goodboy13.milton.ui.components.StudioToastMessage
+import app.goodboy13.milton.ui.components.StudioToastPill
 import app.goodboy13.milton.ui.components.TransformGizmoOverlay
+import app.goodboy13.milton.ui.components.detentClickable
 import app.goodboy13.milton.ui.dialogs.KeyboardShortcutsDialog
 import app.goodboy13.milton.ui.palette.ColorPalettePopover
 import app.goodboy13.milton.ui.rail.MovableRail
-import app.goodboy13.milton.ui.topbar.ViewportControls
-import app.goodboy13.milton.ui.state.CanvasPanel
-import kotlinx.coroutines.flow.StateFlow
 import app.goodboy13.milton.ui.reference.ReferenceImageItem
 import app.goodboy13.milton.ui.reference.ReferenceImageLoader
 import app.goodboy13.milton.ui.reference.ReferenceImageOverlay
 import app.goodboy13.milton.ui.reticle.EyedropperReticleOverlay
 import app.goodboy13.milton.ui.state.CanvasModalDialog
+import app.goodboy13.milton.ui.state.CanvasPanel
 import app.goodboy13.milton.ui.state.CanvasUiActions
 import app.goodboy13.milton.ui.state.CanvasUiState
 import app.goodboy13.milton.ui.state.WorkspaceLayoutMode
 import app.goodboy13.milton.ui.state.WorkspaceWindowsState
+import app.goodboy13.milton.ui.theme.DockedSurface
 import app.goodboy13.milton.ui.theme.FloatingSurface
 import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import app.goodboy13.milton.ui.topbar.TabletTopBar
 import app.goodboy13.milton.ui.topbar.TabletTopLeftBar
+import app.goodboy13.milton.ui.topbar.ViewportControls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -80,6 +94,7 @@ fun MiltonTabletUi(
     state: CanvasUiState,
     actions: CanvasUiActions,
     viewport: Viewport? = null,
+    toast: StudioToastMessage? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -143,26 +158,26 @@ fun MiltonTabletUi(
         val containerW = constraints.maxWidth
         val containerH = constraints.maxHeight
         val compact = maxWidth < 760.dp
-        val edge = if (compact || maxHeight < 540.dp) 10.dp else 20.dp
-        val secondRow = if (maxWidth < 610.dp) MiltonUiTokens.DockHeight + 8.dp else 0.dp
-        val topGap = edge + secondRow + MiltonUiTokens.DockHeight + 10.dp
+        val narrowTop = maxWidth < 660.dp
+        val topBarHeight = if (narrowTop) MiltonUiTokens.DockHeight * 2 + 1.dp else MiltonUiTokens.DockHeight
         val liquifying = state.selectionState is SelectionState.ActiveLiquify
         val editing = liquifying || state.selectionState is SelectionState.ActiveTransform
         val stacked = liquifying && maxWidth < 780.dp
-        val bottomGap = when {
-            stacked -> 140.dp
-            editing -> 88.dp
-            else -> edge + 48.dp
-        }
-        val roomForViewport = !editing || maxWidth >= (if (liquifying) 1180.dp else 910.dp)
-        val inset = edge + MiltonUiTokens.RailWidth + 12.dp
-        val canvasPanel = Modifier
+        val showBottomStatus = visible && !editing
+        val bottomInset = if (showBottomStatus) MiltonUiTokens.StatusBarHeight else 0.dp
+        val railInset = MiltonUiTokens.RailWidth
+
+        val canvasPanelModifier = Modifier
             .align(if (right && !compact) Alignment.TopStart else Alignment.TopEnd)
             .safeDrawingPadding()
-            .padding(start = if (!right && compact) inset else edge, top = topGap,
-                end = if (right && compact) inset else edge, bottom = bottomGap)
+            .padding(
+                start = if (!right && compact) railInset else 0.dp,
+                top = topBarHeight,
+                end = if (right && compact) railInset else 0.dp,
+                bottom = bottomInset
+            )
             .zIndex(12f)
-            .studioMotion(chrome, y = -12)
+            .studioMotion(chrome, y = -8)
 
         LaunchedEffect(compact, editing) {
             val panelsOverlap = compact && currentWindows.canvas != CanvasPanel.Closed
@@ -176,7 +191,7 @@ fun MiltonTabletUi(
             actions.viewport.onSetWindowsState(transform(currentWindows))
         }
 
-        // 0. Floating Reference Images (hidden in Zen Mode for true distraction-free canvas)
+        // 0. Floating Reference Images (hidden in Zen Mode)
         if (!state.viewport.isZenMode && referenceImages.isNotEmpty()) {
             ReferenceImageOverlay(
                 referenceImages = referenceImages,
@@ -194,7 +209,7 @@ fun MiltonTabletUi(
             )
         }
 
-        // 0b. Timelapse screen-space capture box overlay (locked border is touch-transparent)
+        // 0b. Timelapse screen-space capture box overlay
         if (options.timelapseEnabled) {
             val interactiveFrame = (state.timelapse is app.goodboy13.milton.core.timelapse.TimelapseState.IdleEmpty && state.timelapse.isAdjustingArea) ||
                 state.timelapse is app.goodboy13.milton.core.timelapse.TimelapseState.MovingArea
@@ -212,7 +227,7 @@ fun MiltonTabletUi(
             )
         }
 
-        // 1. Live Transform / Lasso & Liquify Overlays (always tracked by viewportRevision)
+        // 1. Live Transform / Lasso & Liquify Overlays
         if (viewport != null) {
             when (val sel = state.selectionState) {
                 is SelectionState.ActiveLiquify -> {
@@ -256,20 +271,13 @@ fun MiltonTabletUi(
         val chromeEnter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing))
         val chromeExit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing))
 
-        AnimatedVisibility(
-            visible = !state.viewport.isZenMode,
-            enter = chromeEnter,
-            exit = chromeExit,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .safeDrawingPadding()
-                .padding(edge).zIndex(8f)
-                .studioMotion(chrome, y = -10)
-        ) {
+        // 2. Strictly Docked Full-Width Top Chrome Bar (1px bottom hairline)
+        val topLeftCluster: @Composable () -> Unit = {
             TabletTopLeftBar(
                 studio = studio,
                 documentTitle = state.document.documentTitle,
                 hasUnsavedChanges = state.document.hasUnsavedChanges,
+                isSaving = state.document.isSaving,
                 onTitleChange = actions.document.onTitleChange,
                 onNewProjectClick = actions.document.onNewProjectClick,
                 onManualSave = actions.document.onManualSave,
@@ -296,14 +304,7 @@ fun MiltonTabletUi(
                 onIsEditingTitleChange = { active -> actions.document.onTextInputActiveChanged("title", active) }
             )
         }
-
-        AnimatedVisibility(
-            visible = visible,
-            enter = chromeEnter,
-            exit = chromeExit,
-            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding()
-                .padding(top = edge + secondRow, end = edge).zIndex(8f).studioMotion(chrome, y = -10)
-        ) {
+        val topRightCluster: @Composable () -> Unit = {
             TabletTopBar(
                 view = state.viewport,
                 actions = actions.viewport,
@@ -342,21 +343,132 @@ fun MiltonTabletUi(
         }
 
         AnimatedVisibility(
-            visible = visible && roomForViewport,
+            visible = visible,
             enter = chromeEnter,
             exit = chromeExit,
-            modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
-                .padding(edge).zIndex(8f).studioMotion(chrome, y = 10)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .zIndex(9f)
+                .studioMotion(chrome, y = -8)
         ) {
-            ViewportControls(state.viewport, actions.viewport)
+            DockedSurface(
+                color = MiltonUiTokens.Surface2,
+                borderBottom = true,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().safeDrawingPadding()) {
+                    if (!narrowTop) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(MiltonUiTokens.DockHeight)
+                                .padding(horizontal = MiltonUiTokens.PadContainer),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            topLeftCluster()
+                            Spacer(Modifier.weight(1f))
+                            topRightCluster()
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(MiltonUiTokens.DockHeight)
+                                    .padding(horizontal = MiltonUiTokens.PadContainer),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                topLeftCluster()
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(MiltonUiTokens.Hairline)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(MiltonUiTokens.DockHeight)
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = MiltonUiTokens.PadContainer),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                topRightCluster()
+                            }
+                        }
+                    }
+                }
+            }
         }
 
+        // 3. Strictly Docked Full-Width Bottom Status Bar (1px top hairline)
+        AnimatedVisibility(
+            visible = showBottomStatus,
+            enter = chromeEnter,
+            exit = chromeExit,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .zIndex(9f)
+                .studioMotion(chrome, y = 8)
+        ) {
+            DockedSurface(
+                color = MiltonUiTokens.Surface2,
+                borderTop = true,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val activeLayer = state.layers.layers.find { it.id == state.layers.activeLayerId }
+                val layerIndex = state.layers.layers.indexOfFirst { it.id == state.layers.activeLayerId }
+                val telemetry = buildString {
+                    append(state.tool.brushType.displayName.uppercase())
+                    if (activeLayer != null) {
+                        append(" // L")
+                        append(layerIndex + 1)
+                        append(" ")
+                        append(activeLayer.name.uppercase())
+                    }
+                    if (state.viewport.isCanvasFlipped) {
+                        append(" // FLIPPED")
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .safeDrawingPadding()
+                        .height(MiltonUiTokens.StatusBarHeight)
+                        .padding(horizontal = MiltonUiTokens.PadContainer),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = telemetry,
+                        fontFamily = MiltonUiTokens.MonoFontFamily,
+                        fontSize = MiltonUiTokens.TypeMicro,
+                        fontWeight = FontWeight.Medium,
+                        color = MiltonUiTokens.TextMuted,
+                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp, end = 8.dp)
+                    )
+                    ViewportControls(state.viewport, actions.viewport)
+                }
+            }
+        }
+
+        // 4. Strictly Docked Left/Right Side Tool Rail
         AnimatedVisibility(
             visible = visible,
             enter = chromeEnter,
             exit = chromeExit,
-            modifier = Modifier.safeDrawingPadding()
-                .padding(start = edge, end = edge, top = topGap, bottom = bottomGap).zIndex(8f)
+            modifier = Modifier
+                .safeDrawingPadding()
+                .padding(top = topBarHeight, bottom = bottomInset)
+                .zIndex(8f)
         ) {
             MovableRail(
                 studio, state.tool, actions.tool, chrome,
@@ -365,166 +477,196 @@ fun MiltonTabletUi(
             )
         }
 
+        // 5. Docked Inspector: Brush Studio (flush to inner edge of tool rail)
         AnimatedVisibility(
             visible = showToolParameters,
             enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
-                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { side * it / 16 },
+                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DetentEasing)) { side * it / 20 },
             exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)) +
-                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { side * it / 16 },
+                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { side * it / 20 },
             modifier = Modifier
-                .align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
+                .align(if (right) Alignment.TopEnd else Alignment.TopStart)
                 .safeDrawingPadding()
-                .padding(start = if (right) edge else inset, top = topGap,
-                    end = if (right) inset else edge, bottom = bottomGap)
-                .zIndex(12f).studioMotion(chrome, x = side * 10)
+                .padding(
+                    start = if (right) 0.dp else railInset,
+                    top = topBarHeight,
+                    end = if (right) railInset else 0.dp,
+                    bottom = bottomInset
+                )
+                .zIndex(12f)
+                .studioMotion(chrome, x = side * 8)
         ) {
-            BrushStudioPopover(
-                brushType = state.tool.brushType,
-                onBrushTypeChange = actions.tool.onBrushTypeChange,
-                brushSize = state.tool.brushSize,
-                onBrushSizeChange = actions.tool.onBrushSizeChange,
-                brushOpacity = state.tool.brushOpacity,
-                onBrushOpacityChange = actions.tool.onBrushOpacityChange,
-                brushHardness = state.tool.brushHardness,
-                onBrushHardnessChange = actions.tool.onBrushHardnessChange,
-                brushSpacing = state.tool.brushSpacing,
-                onBrushSpacingChange = actions.tool.onBrushSpacingChange,
-                brushTilt = state.tool.brushTilt,
-                onBrushTiltChange = actions.tool.onBrushTiltChange,
-                brushFlow = state.tool.brushFlow,
-                onBrushFlowChange = actions.tool.onBrushFlowChange,
-                brushStabilizer = state.tool.brushStabilizer,
-                onBrushStabilizerChange = actions.tool.onBrushStabilizerChange,
-                brushColorRgb = state.tool.brushColorRgb,
-                sizeBezierConfig = state.tool.sizeBezierConfig,
-                onSizeBezierConfigChange = actions.tool.onSizeBezierConfigChange,
-                sizeVelocityBezierConfig = state.tool.sizeVelocityBezierConfig,
-                onSizeVelocityBezierConfigChange = actions.tool.onSizeVelocityBezierConfigChange,
-                opacityBezierConfig = state.tool.opacityBezierConfig,
-                onOpacityBezierConfigChange = actions.tool.onOpacityBezierConfigChange,
-                opacityVelocityBezierConfig = state.tool.opacityVelocityBezierConfig,
-                onOpacityVelocityBezierConfigChange = actions.tool.onOpacityVelocityBezierConfigChange,
-                hardnessBezierConfig = state.tool.hardnessBezierConfig,
-                onHardnessBezierConfigChange = actions.tool.onHardnessBezierConfigChange,
-                hardnessVelocityBezierConfig = state.tool.hardnessVelocityBezierConfig,
-                onHardnessVelocityBezierConfigChange = actions.tool.onHardnessVelocityBezierConfigChange,
-                flowBezierConfig = state.tool.flowBezierConfig,
-                onFlowBezierConfigChange = actions.tool.onFlowBezierConfigChange,
-                flowVelocityBezierConfig = state.tool.flowVelocityBezierConfig,
-                onFlowVelocityBezierConfigChange = actions.tool.onFlowVelocityBezierConfigChange,
-                tiltBezierConfig = state.tool.tiltBezierConfig,
-                onTiltBezierConfigChange = actions.tool.onTiltBezierConfigChange,
-                tip = state.tool.tip,
-                onBrushTipChange = actions.tool.onBrushTipChange,
-                tipRotation = state.tool.tipRotation,
-                onTipRotationChange = actions.tool.onTipRotationChange,
-                grainType = state.tool.grainType,
-                onGrainTypeChange = actions.tool.onGrainTypeChange,
-                grainScale = state.tool.grainScale,
-                onGrainScaleChange = actions.tool.onGrainScaleChange,
-                grainDepth = state.tool.grainDepth,
-                onGrainDepthChange = actions.tool.onGrainDepthChange,
-                grainRotation = state.tool.grainRotation,
-                onGrainRotationChange = actions.tool.onGrainRotationChange,
-                particleNoise = state.tool.particleNoise,
-                onParticleNoiseChange = actions.tool.onParticleNoiseChange,
-                brushWetness = state.tool.brushWetness,
-                onBrushWetnessChange = actions.tool.onBrushWetnessChange,
-                brushMultiply = state.tool.brushMultiply,
-                onBrushMultiplyChange = actions.tool.onBrushMultiplyChange,
-                brushPooling = state.tool.brushPooling,
-                onBrushPoolingChange = actions.tool.onBrushPoolingChange,
-                brushSkip = state.tool.brushSkip,
-                onBrushSkipChange = actions.tool.onBrushSkipChange,
-                brushJitter = state.tool.brushJitter,
-                onBrushJitterChange = actions.tool.onBrushJitterChange,
-                paperBite = state.tool.paperBite,
-                onPaperBiteChange = actions.tool.onPaperBiteChange,
-                activePreset = if (state.tool.brushType == BrushType.PAINTBRUSH) state.tool.activePaintPreset else state.tool.activePreset,
-                onSelectGraphitePreset = actions.tool.onSelectGraphitePreset,
-                customPresets = if (state.tool.brushType == BrushType.PAINTBRUSH) state.tool.customPaintPresets else state.tool.customPresets,
-                onSaveCustomPreset = actions.tool.onSaveCustomPreset,
-                onDeleteCustomPreset = actions.tool.onDeleteCustomPreset,
-                onBrushAdjustmentActiveChange = actions.tool.onBrushAdjustmentActiveChange,
-                onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("brush_studio", active) },
-                onClose = { updateWindows { it.setStudio(false, compact) } },
-                containerHeight = containerH
-            )
+            DockedSurface(
+                color = MiltonUiTokens.Surface1,
+                borderStart = right,
+                borderEnd = !right,
+                borderBottom = true
+            ) {
+                BrushStudioPopover(
+                    brushType = state.tool.brushType,
+                    onBrushTypeChange = actions.tool.onBrushTypeChange,
+                    brushSize = state.tool.brushSize,
+                    onBrushSizeChange = actions.tool.onBrushSizeChange,
+                    brushOpacity = state.tool.brushOpacity,
+                    onBrushOpacityChange = actions.tool.onBrushOpacityChange,
+                    brushHardness = state.tool.brushHardness,
+                    onBrushHardnessChange = actions.tool.onBrushHardnessChange,
+                    brushSpacing = state.tool.brushSpacing,
+                    onBrushSpacingChange = actions.tool.onBrushSpacingChange,
+                    brushTilt = state.tool.brushTilt,
+                    onBrushTiltChange = actions.tool.onBrushTiltChange,
+                    brushFlow = state.tool.brushFlow,
+                    onBrushFlowChange = actions.tool.onBrushFlowChange,
+                    brushStabilizer = state.tool.brushStabilizer,
+                    onBrushStabilizerChange = actions.tool.onBrushStabilizerChange,
+                    brushColorRgb = state.tool.brushColorRgb,
+                    sizeBezierConfig = state.tool.sizeBezierConfig,
+                    onSizeBezierConfigChange = actions.tool.onSizeBezierConfigChange,
+                    sizeVelocityBezierConfig = state.tool.sizeVelocityBezierConfig,
+                    onSizeVelocityBezierConfigChange = actions.tool.onSizeVelocityBezierConfigChange,
+                    opacityBezierConfig = state.tool.opacityBezierConfig,
+                    onOpacityBezierConfigChange = actions.tool.onOpacityBezierConfigChange,
+                    opacityVelocityBezierConfig = state.tool.opacityVelocityBezierConfig,
+                    onOpacityVelocityBezierConfigChange = actions.tool.onOpacityVelocityBezierConfigChange,
+                    hardnessBezierConfig = state.tool.hardnessBezierConfig,
+                    onHardnessBezierConfigChange = actions.tool.onHardnessBezierConfigChange,
+                    hardnessVelocityBezierConfig = state.tool.hardnessVelocityBezierConfig,
+                    onHardnessVelocityBezierConfigChange = actions.tool.onHardnessVelocityBezierConfigChange,
+                    flowBezierConfig = state.tool.flowBezierConfig,
+                    onFlowBezierConfigChange = actions.tool.onFlowBezierConfigChange,
+                    flowVelocityBezierConfig = state.tool.flowVelocityBezierConfig,
+                    onFlowVelocityBezierConfigChange = actions.tool.onFlowVelocityBezierConfigChange,
+                    tiltBezierConfig = state.tool.tiltBezierConfig,
+                    onTiltBezierConfigChange = actions.tool.onTiltBezierConfigChange,
+                    tip = state.tool.tip,
+                    onBrushTipChange = actions.tool.onBrushTipChange,
+                    tipRotation = state.tool.tipRotation,
+                    onTipRotationChange = actions.tool.onTipRotationChange,
+                    grainType = state.tool.grainType,
+                    onGrainTypeChange = actions.tool.onGrainTypeChange,
+                    grainScale = state.tool.grainScale,
+                    onGrainScaleChange = actions.tool.onGrainScaleChange,
+                    grainDepth = state.tool.grainDepth,
+                    onGrainDepthChange = actions.tool.onGrainDepthChange,
+                    grainRotation = state.tool.grainRotation,
+                    onGrainRotationChange = actions.tool.onGrainRotationChange,
+                    particleNoise = state.tool.particleNoise,
+                    onParticleNoiseChange = actions.tool.onParticleNoiseChange,
+                    brushWetness = state.tool.brushWetness,
+                    onBrushWetnessChange = actions.tool.onBrushWetnessChange,
+                    brushMultiply = state.tool.brushMultiply,
+                    onBrushMultiplyChange = actions.tool.onBrushMultiplyChange,
+                    brushPooling = state.tool.brushPooling,
+                    onBrushPoolingChange = actions.tool.onBrushPoolingChange,
+                    brushSkip = state.tool.brushSkip,
+                    onBrushSkipChange = actions.tool.onBrushSkipChange,
+                    brushJitter = state.tool.brushJitter,
+                    onBrushJitterChange = actions.tool.onBrushJitterChange,
+                    paperBite = state.tool.paperBite,
+                    onPaperBiteChange = actions.tool.onPaperBiteChange,
+                    activePreset = if (state.tool.brushType == BrushType.PAINTBRUSH) state.tool.activePaintPreset else state.tool.activePreset,
+                    onSelectGraphitePreset = actions.tool.onSelectGraphitePreset,
+                    customPresets = if (state.tool.brushType == BrushType.PAINTBRUSH) state.tool.customPaintPresets else state.tool.customPresets,
+                    onSaveCustomPreset = actions.tool.onSaveCustomPreset,
+                    onDeleteCustomPreset = actions.tool.onDeleteCustomPreset,
+                    onBrushAdjustmentActiveChange = actions.tool.onBrushAdjustmentActiveChange,
+                    onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("brush_studio", active) },
+                    onClose = { updateWindows { it.setStudio(false, compact) } },
+                    containerHeight = containerH
+                )
+            }
         }
 
+        // 5b. Docked Inspector: Color Palette
         AnimatedVisibility(
             visible = showColorPalette,
             enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
-                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { -side * it / 16 },
+                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DetentEasing)) { -side * it / 20 },
             exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)) +
-                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { -side * it / 16 },
-            modifier = canvasPanel
+                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { -side * it / 20 },
+            modifier = canvasPanelModifier
         ) {
-            ColorPalettePopover(
-                currentColorRgb = state.tool.brushColorRgb,
-                onColorSelected = actions.tool.onBrushColorChange,
-                recentColors = state.tool.recentColors,
-                isEyedropperActive = state.tool.isEyedropperActive,
-                onToggleEyedropper = actions.tool.onToggleEyedropper,
-                onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("color_hex", active) },
-                onClose = { updateWindows { it.copy(canvas = CanvasPanel.Closed) } }
-            )
+            DockedSurface(
+                color = MiltonUiTokens.Surface1,
+                borderStart = !(right && !compact),
+                borderEnd = right && !compact,
+                borderBottom = true
+            ) {
+                ColorPalettePopover(
+                    currentColorRgb = state.tool.brushColorRgb,
+                    onColorSelected = actions.tool.onBrushColorChange,
+                    recentColors = state.tool.recentColors,
+                    isEyedropperActive = state.tool.isEyedropperActive,
+                    onToggleEyedropper = actions.tool.onToggleEyedropper,
+                    onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("color_hex", active) },
+                    onClose = { updateWindows { it.copy(canvas = CanvasPanel.Closed) } }
+                )
+            }
         }
 
+        // 5c. Docked Inspector: Layers
         AnimatedVisibility(
             visible = showLayers,
             enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
-                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { -side * it / 16 },
+                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DetentEasing)) { -side * it / 20 },
             exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)) +
-                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { -side * it / 16 },
-            modifier = canvasPanel
+                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { -side * it / 20 },
+            modifier = canvasPanelModifier
         ) {
-            LayersPopover(
-                layers = state.layers.layers,
-                activeLayerId = state.layers.activeLayerId,
-                isTransformMode = selectionTool,
-                selectedTransformLayerIds = state.selectedTransformLayerIds,
-                onToggleTransformLayer = actions.layers.onToggleTransformLayer,
-                onSelectLayer = actions.layers.onSelectLayer,
-                onAddLayer = actions.layers.onAddLayer,
-                onImportImage = actions.document.onImportImage,
-                onDeleteLayer = actions.layers.onDeleteLayer,
-                onMergeDownLayer = actions.layers.onMergeDownLayer,
-                onClearLayer = actions.layers.onClearLayer,
-                onRenameLayer = actions.layers.onRenameLayer,
-                onToggleVisibility = actions.layers.onToggleLayerVisibility,
-                onOpacityChange = actions.layers.onLayerOpacityChange,
-                onMoveLayerUp = actions.layers.onMoveLayerUp,
-                onMoveLayerDown = actions.layers.onMoveLayerDown,
-                onReorderLayers = actions.layers.onReorderLayers,
-                backgroundColorRgb = state.document.canvasBackgroundColor,
-                onChangeBackgroundColor = actions.document.onCanvasBackgroundColorChange,
-                onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("layer_rename", active) },
-                onClose = { updateWindows { it.copy(canvas = CanvasPanel.Closed) } },
-                containerHeight = containerH
-            )
+            DockedSurface(
+                color = MiltonUiTokens.Surface1,
+                borderStart = !(right && !compact),
+                borderEnd = right && !compact,
+                borderBottom = true
+            ) {
+                LayersPopover(
+                    layers = state.layers.layers,
+                    activeLayerId = state.layers.activeLayerId,
+                    isTransformMode = selectionTool,
+                    selectedTransformLayerIds = state.selectedTransformLayerIds,
+                    onToggleTransformLayer = actions.layers.onToggleTransformLayer,
+                    onSelectLayer = actions.layers.onSelectLayer,
+                    onAddLayer = actions.layers.onAddLayer,
+                    onImportImage = actions.document.onImportImage,
+                    onDeleteLayer = actions.layers.onDeleteLayer,
+                    onMergeDownLayer = actions.layers.onMergeDownLayer,
+                    onClearLayer = actions.layers.onClearLayer,
+                    onRenameLayer = actions.layers.onRenameLayer,
+                    onToggleVisibility = actions.layers.onToggleLayerVisibility,
+                    onOpacityChange = actions.layers.onLayerOpacityChange,
+                    onMoveLayerUp = actions.layers.onMoveLayerUp,
+                    onMoveLayerDown = actions.layers.onMoveLayerDown,
+                    onReorderLayers = actions.layers.onReorderLayers,
+                    backgroundColorRgb = state.document.canvasBackgroundColor,
+                    onChangeBackgroundColor = actions.document.onCanvasBackgroundColorChange,
+                    onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("layer_rename", active) },
+                    onClose = { updateWindows { it.copy(canvas = CanvasPanel.Closed) } },
+                    containerHeight = containerH
+                )
+            }
         }
 
         // 6. Active Modifier Key HUD
         val modifierHint = state.viewport.activeModifierHint
         AnimatedVisibility(
             visible = state.viewport.isModifierHeld && !modifierHint.isNullOrEmpty(),
-            enter = fadeIn(tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.DecelerateEasing)),
+            enter = fadeIn(tween(MiltonMotion.FastDurationMs, easing = MiltonMotion.DecelerateEasing)),
             exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .safeDrawingPadding()
-                .padding(top = edge)
+                .padding(top = topBarHeight + 8.dp)
                 .zIndex(14f)
         ) {
             MiltonPopoverSurface(
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusInner),
                 color = MiltonUiTokens.SelectionFill,
                 borderColor = MiltonUiTokens.SelectionFill
             ) {
                 Text(
-                    text = modifierHint.orEmpty(),
-                    fontSize = MiltonUiTokens.TypeCaption,
+                    text = modifierHint.orEmpty().uppercase(),
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
+                    fontSize = MiltonUiTokens.TypeMicro,
                     fontWeight = FontWeight.SemiBold,
                     color = MiltonUiTokens.OnSelectionFill,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -550,10 +692,12 @@ fun MiltonTabletUi(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .safeDrawingPadding()
+                .padding(12.dp)
                 .zIndex(20f)
         ) {
             FloatingSurface(
-                modifier = Modifier.padding(edge).clickable { actions.viewport.onToggleZenMode(false) }
+                radius = MiltonUiTokens.RadiusOuter,
+                modifier = Modifier.detentClickable { actions.viewport.onToggleZenMode(false) }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -567,8 +711,9 @@ fun MiltonTabletUi(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Exit Zen",
-                        fontSize = MiltonUiTokens.TypeLabel,
+                        text = "EXIT ZEN",
+                        fontFamily = MiltonUiTokens.MonoFontFamily,
+                        fontSize = MiltonUiTokens.TypeCaption,
                         fontWeight = FontWeight.SemiBold,
                         color = MiltonUiTokens.TextPrimary
                     )
@@ -583,30 +728,41 @@ fun MiltonTabletUi(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .safeDrawingPadding()
-                .padding(bottom = 16.dp)
+                .padding(bottom = 18.dp)
                 .zIndex(20f)
         ) {
             MiltonPopoverSurface(
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
+                shape = androidx.compose.foundation.shape.CircleShape
             ) {
                 Text(
-                    text = "Zen mode · Tab or top-right to exit",
+                    text = "ZEN MODE // TAB OR TOP-RIGHT TO EXIT",
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
                     fontSize = MiltonUiTokens.TypeCaption,
                     fontWeight = FontWeight.Medium,
                     color = MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                 )
             }
         }
 
-        // 9. Eyedropper Reticle Overlay
+        // 9. Bottom-Center Floating Pill Toast Host
+        StudioToastPill(
+            message = toast,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
+                .padding(bottom = if (showBottomStatus) MiltonUiTokens.StatusBarHeight + 12.dp else 16.dp)
+                .zIndex(25f)
+        )
+
+        // 10. Eyedropper Reticle Overlay
         if (state.tool.eyedropperReticleState.isVisible) {
             Box(modifier = Modifier.fillMaxSize().zIndex(30f)) {
                 EyedropperReticleOverlay(state = state.tool.eyedropperReticleState)
             }
         }
 
-        // 10. Keyboard Shortcuts & Gestures Dialog
+        // 11. Keyboard Shortcuts & Gestures Dialog
         if (state.modalDialog is CanvasModalDialog.KeyboardShortcuts) {
             KeyboardShortcutsDialog(
                 onDismissRequest = actions.document.onDismissModalDialog

@@ -2,7 +2,6 @@ package app.goodboy13.milton.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,25 +75,24 @@ fun CurveInputSlidingSwitch(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(28.dp)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(MiltonUiTokens.SurfaceInset)
-            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .padding(2.dp)
+            .height(34.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+            .background(MiltonUiTokens.Surface3)
+            .padding(MiltonUiTokens.PadContainer)
     ) {
         val halfWidth = maxWidth / 2f
         val thumbOffset by animateDpAsState(
             targetValue = if (selectedSource == CurveInputSource.VELOCITY) halfWidth else 0.dp,
-            animationSpec = tween(durationMillis = MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
+            animationSpec = tween(durationMillis = MiltonMotion.BaseDurationMs, easing = MiltonMotion.DetentEasing),
             label = "CurveInputSwitchThumb"
         )
 
-        val thumbShape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
+        val thumbShape = RoundedCornerShape(MiltonUiTokens.RadiusInner)
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .width(halfWidth)
-                .height(24.dp)
+                .height(26.dp)
                 .clip(thumbShape)
                 .background(accentColor)
         )
@@ -172,9 +170,8 @@ fun BezierCurveGraph(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
-            .background(MiltonUiTokens.SurfaceInset)
-            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+            .background(MiltonUiTokens.Surface2)
             .padding(MiltonUiTokens.SpaceSm)
     ) {
         Column(
@@ -220,13 +217,14 @@ fun BezierCurveGraph(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                        .background(MiltonUiTokens.SurfaceCard)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                        .background(MiltonUiTokens.Surface3)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "${(config.minPercent * 100f).roundToInt()}% → ${(config.maxPercent * 100f).roundToInt()}%",
-                        fontSize = MiltonUiTokens.TypeCaption,
+                        fontFamily = MiltonUiTokens.MonoFontFamily,
+                        fontSize = MiltonUiTokens.TypeMicro,
                         fontWeight = FontWeight.SemiBold,
                         style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                         color = curveColor,
@@ -240,9 +238,8 @@ fun BezierCurveGraph(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1.45f)
-                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
-                    .background(MiltonUiTokens.SurfaceDock)
-                    .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusCard))
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                    .background(MiltonUiTokens.Surface0)
                     .padding(6.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -443,12 +440,8 @@ fun BezierCurveGraph(
                             abs(config.cp2y - presetConfig.cp2y) < 0.04f
 
                         Surface(
-                            shape = RoundedCornerShape(MiltonUiTokens.RadiusChip),
-                            color = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceCard,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle
-                            ),
+                            shape = RoundedCornerShape(MiltonUiTokens.RadiusInner),
+                            color = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.Surface3,
                             onClick = {
                                 onConfigChange(
                                     presetConfig.copy(
@@ -459,7 +452,7 @@ fun BezierCurveGraph(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(26.dp)
+                                .height(30.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 4.dp),

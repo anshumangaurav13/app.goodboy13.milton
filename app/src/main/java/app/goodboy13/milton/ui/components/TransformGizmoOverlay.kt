@@ -502,10 +502,11 @@ private fun TransformSessionOverlay(
             ) {
                 Text(
                     text = "${scalePct}% · ${deg.roundToInt()}°",
-                    fontSize = MiltonUiTokens.TypeLabel,
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
+                    fontSize = MiltonUiTokens.TypeMono,
                     fontWeight = FontWeight.SemiBold,
                     style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                    color = MiltonUiTokens.AccentPrimary,
+                    color = MiltonUiTokens.AccentPrimaryText,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }

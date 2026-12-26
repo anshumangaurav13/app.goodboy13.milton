@@ -267,8 +267,10 @@ private fun LiquifyValueScrubber(
     val fraction = ((currentValue - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
     val offset = with(LocalDensity.current) { IntOffset(0, (-48).dp.roundToPx()) }
     Box(
-        Modifier.size(76.dp, 44.dp).clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(if (dragging) accent.copy(alpha = 0.16f) else Color.Transparent)
+        Modifier
+            .size(84.dp, 44.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(MiltonUiTokens.Surface3)
             .semantics {
                 contentDescription = label
                 stateDescription = valueText
@@ -301,26 +303,40 @@ private fun LiquifyValueScrubber(
             },
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth(fraction)
+                .height(44.dp)
+                .background(accent.copy(alpha = if (dragging) 0.26f else 0.18f))
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, fontSize = MiltonUiTokens.TypeMicro, lineHeight = 13.sp, color = MiltonUiTokens.TextMuted)
+            Text(
+                label.uppercase(),
+                fontFamily = MiltonUiTokens.FontFamily,
+                fontSize = 8.5.sp,
+                lineHeight = 11.sp,
+                letterSpacing = 0.52.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiltonUiTokens.TextMuted
+            )
             Text(
                 valueText,
-                fontSize = 12.5.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = MiltonUiTokens.MonoFontFamily,
+                fontSize = MiltonUiTokens.TypeMono,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium,
                 style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                 color = MiltonUiTokens.TextPrimary
             )
-            Box(Modifier.padding(top = 2.dp).size(54.dp, 2.dp).background(MiltonUiTokens.BorderDefault)) {
-                Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(accent))
-            }
         }
         if (dragging) {
             Popup(alignment = Alignment.TopCenter, offset = offset) {
-                FloatingSurface(radius = MiltonUiTokens.RadiusControl) {
+                FloatingSurface(radius = MiltonUiTokens.RadiusInner) {
                     Text(
                         valueText,
-                        fontSize = 13.sp,
+                        fontFamily = MiltonUiTokens.MonoFontFamily,
+                        fontSize = MiltonUiTokens.TypeMono,
                         fontWeight = FontWeight.SemiBold,
                         style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                         color = MiltonUiTokens.TextPrimary,

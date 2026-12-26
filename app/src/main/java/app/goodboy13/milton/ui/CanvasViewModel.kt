@@ -110,6 +110,27 @@ class CanvasViewModel : ViewModel() {
 
     private var appContext: Context? = null
     private var stampPreviewAutoHideJob: Job? = null
+    private var toastAutoHideJob: Job? = null
+    private var nextToastId: Long = 1L
+
+    private val _toastMessage = MutableStateFlow<app.goodboy13.milton.ui.components.StudioToastMessage?>(null)
+    val toastMessage: StateFlow<app.goodboy13.milton.ui.components.StudioToastMessage?> = _toastMessage.asStateFlow()
+
+    fun showToast(text: String, isError: Boolean = false, durationMs: Long = if (isError) 3400L else 2200L) {
+        val msg = app.goodboy13.milton.ui.components.StudioToastMessage(
+            id = nextToastId++,
+            text = text,
+            isError = isError
+        )
+        _toastMessage.value = msg
+        toastAutoHideJob?.cancel()
+        toastAutoHideJob = viewModelScope.launch {
+            delay(durationMs)
+            if (_toastMessage.value?.id == msg.id) {
+                _toastMessage.value = null
+            }
+        }
+    }
 
     fun setTextInputActive(active: Boolean) {
         setTextInputActive("__default__", active)
@@ -1507,14 +1528,21 @@ class CanvasViewModel : ViewModel() {
         storageManager: DocumentStorageManager,
         onSaved: () -> Unit
     ) {
+        _uiState.update { it.copy(document = it.document.copy(isSaving = true)) }
         viewModelScope.launch(Dispatchers.IO) {
-            val title = _uiState.value.document.documentTitle
-            val summary = storageManager.saveCurrentProjectToLibrary(title, canvasView)
-            timelapseRecorder?.promoteAutosaveToProject(summary.id)
-            refreshMetricsInternal(storageManager)
-            withContext(Dispatchers.Main) {
-                setUnsavedChanges(false)
-                onSaved()
+            try {
+                val title = _uiState.value.document.documentTitle
+                val summary = storageManager.saveCurrentProjectToLibrary(title, canvasView)
+                timelapseRecorder?.promoteAutosaveToProject(summary.id)
+                refreshMetricsInternal(storageManager)
+                withContext(Dispatchers.Main) {
+                    setUnsavedChanges(false)
+                    onSaved()
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    _uiState.update { it.copy(document = it.document.copy(isSaving = false)) }
+                }
             }
         }
     }
@@ -1671,7 +1699,7 @@ class CanvasViewModel : ViewModel() {
             } catch (e: Throwable) {
                 Log.e("CanvasViewModel", "Failed to export artwork image", e)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Export failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    showToast("Export failed: ${e.message}", isError = true)
                 }
             }
         }
@@ -1701,7 +1729,7 @@ class CanvasViewModel : ViewModel() {
             } catch (e: Throwable) {
                 Log.e("CanvasViewModel", "Failed to export milton project", e)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Milton export failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    showToast("Milton export failed: ${e.message}", isError = true)
                 }
             }
         }

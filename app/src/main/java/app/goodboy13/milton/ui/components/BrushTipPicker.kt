@@ -1,22 +1,24 @@
 package app.goodboy13.milton.ui.components
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -57,32 +59,41 @@ internal fun BrushTipPicker(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionMicroLabel("Tip · ${current.label}")
-        tips.chunked(3).forEach { rowTips ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (tip in rowTips) {
-                    val active = current == tip
-                    Surface(
-                        modifier = Modifier.weight(1f).height(38.dp).semantics { selected = active },
-                        shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
-                        color = if (active) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl,
-                        border = BorderStroke(
-                            1.dp,
-                            if (active) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle
-                        ),
-                        onClick = { onChange(tip) }
-                    ) {
-                        Image(
-                            bitmap = rememberTipImage(tip, 0.84f),
-                            contentDescription = tip.label,
-                            colorFilter = ColorFilter.tint(
-                                if (active) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary
-                            ),
-                            modifier = Modifier.padding(6.dp).rotate(if (active) rotation.degrees else 0f)
-                        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+                .background(MiltonUiTokens.Surface2)
+                .padding(MiltonUiTokens.PadContainer),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            tips.chunked(3).forEach { rowTips ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (tip in rowTips) {
+                        val active = current == tip
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                .background(if (active) MiltonUiTokens.SelectionFill else MiltonUiTokens.Surface3)
+                                .detentClickable { onChange(tip) }
+                                .semantics { selected = active },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = rememberTipImage(tip, 0.84f),
+                                contentDescription = tip.label,
+                                colorFilter = ColorFilter.tint(
+                                    if (active) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary
+                                ),
+                                modifier = Modifier.padding(6.dp).rotate(if (active) rotation.degrees else 0f)
+                            )
+                        }
                     }
-                }
-                repeat((3 - rowTips.size).coerceAtLeast(0)) {
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    repeat((3 - rowTips.size).coerceAtLeast(0)) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -97,11 +108,14 @@ internal fun BrushTipPicker(
                 onTextInputActiveChanged = onTextInputActiveChanged
             )
             Row(
-                modifier = Modifier.fillMaxWidth().height(34.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
                     .toggleable(value = rotation.followStylus, role = Role.Switch) {
                         onRotationChange(rotation.copy(followStylus = it))
                     }
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {

@@ -7,9 +7,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,7 +27,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,11 +43,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.theme.DockedSurface
 import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
 
-/** Keep the two exit actions reachable even when the tool options need to scroll. */
+/** Flush-docked bottom toolbar for Transform and Liquify edit modes. */
 @Composable
 internal fun BoxScope.EditToolbar(
     tool: String,
@@ -49,20 +62,40 @@ internal fun BoxScope.EditToolbar(
     val entrance = remember { MutableTransitionState(false).apply { targetState = true } }
     AnimatedVisibility(
         visibleState = entrance,
-        modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth(),
         enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
-            slideInVertically(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { it / 5 }
+            slideInVertically(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DetentEasing)) { it / 3 }
     ) {
-        FloatingSurface(radius = Style.RadiusDock) {
-            Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        DockedSurface(
+            color = Style.Surface2,
+            borderTop = true,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .safeDrawingPadding()
+                    .padding(Style.PadContainer),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 if (secondRow && modes != null) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp)) { modes() }
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) { modes() }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
                     Row(
                         Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         if (!secondRow && modes != null) {
                             modes()
@@ -93,7 +126,7 @@ internal fun BoxScope.EditToolbar(
 
 @Composable
 internal fun EditDivider() {
-    VerticalDivider(Modifier.padding(horizontal = 7.dp).height(23.dp), color = Style.DividerSubtle)
+    VerticalDivider(Modifier.padding(horizontal = 6.dp).height(24.dp), thickness = 1.dp, color = Style.Hairline)
 }
 
 @Composable
@@ -123,20 +156,24 @@ internal fun EditButton(
     }
     val background by animateColorAsState(
         targetBg,
-        tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
-        label = "Edit button"
+        tween(MiltonMotion.FastDurationMs, easing = MiltonMotion.DetentEasing),
+        label = "EditButtonBg"
     )
     val tint by animateColorAsState(
         if (filled) Style.OnAccent else Style.TextPrimary,
-        tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
-        label = "Edit icon"
+        tween(MiltonMotion.FastDurationMs, easing = MiltonMotion.DetentEasing),
+        label = "EditButtonTint"
     )
     Box(
-        modifier.size(42.dp).clip(RoundedCornerShape(Style.RadiusControl)).background(background)
+        modifier
+            .size(Style.TouchTargetMin)
+            .clip(RoundedCornerShape(Style.RadiusInner))
+            .background(background)
+            .detentClickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = label
                 if (active != null) selected = active
-            }.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            },
         contentAlignment = Alignment.Center
     ) { icon(tint) }
 }

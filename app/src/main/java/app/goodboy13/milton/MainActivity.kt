@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.view.ViewGroup
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -182,7 +181,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onSaveProject() {
                 viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
-                    Toast.makeText(this@MainActivity, "Saved project to library", Toast.LENGTH_SHORT).show()
+                    viewModel.showToast("Saved project to library")
                 }
             }
 
@@ -211,6 +210,7 @@ class MainActivity : ComponentActivity() {
             val studio = rememberStudioSettings()
             MiltonTheme(dark = studio.current.dark) {
                 val uiState by viewModel.uiState.collectAsState()
+                val toastMessage by viewModel.toastMessage.collectAsState()
                 val layerManager = canvasView.layerManager
 
                 val importMiltonLauncher = rememberLauncherForActivityResult(
@@ -225,15 +225,15 @@ class MainActivity : ComponentActivity() {
                                     storageManager = storageManager,
                                     inputStream = stream,
                                     onSuccess = { title ->
-                                        Toast.makeText(this@MainActivity, "Imported '$title'", Toast.LENGTH_SHORT).show()
+                                        viewModel.showToast("Imported '$title'")
                                     },
                                     onError = { error ->
-                                        Toast.makeText(this@MainActivity, error, Toast.LENGTH_LONG).show()
+                                        viewModel.showToast(error, isError = true)
                                     }
                                 )
                             }
                         } catch (e: Exception) {
-                            Toast.makeText(this@MainActivity, "Error importing file: ${e.message}", Toast.LENGTH_LONG).show()
+                            viewModel.showToast("Error importing file: ${e.message}", isError = true)
                         }
                     }
                 }
@@ -247,7 +247,7 @@ class MainActivity : ComponentActivity() {
                             context = this@MainActivity,
                             uri = uri,
                             onError = { error ->
-                                Toast.makeText(this@MainActivity, error, Toast.LENGTH_SHORT).show()
+                                viewModel.showToast(error, isError = true)
                             }
                         )
                     }
@@ -318,29 +318,27 @@ class MainActivity : ComponentActivity() {
                         onCanvasBackgroundColorChange = { viewModel.setCanvasBackgroundColor(it, canvasView, storageManager) },
                         onNewProjectClick = {
                             viewModel.handleNewProjectClick(canvasView, storageManager) {
-                                Toast.makeText(this@MainActivity, "Created new project", Toast.LENGTH_SHORT).show()
+                                viewModel.showToast("Created new project")
                             }
                         },
                         onManualSave = {
                             viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
-                                Toast.makeText(this@MainActivity, "Saved project to library", Toast.LENGTH_SHORT).show()
+                                viewModel.showToast("Saved project to library")
                             }
                         },
                         onLoadProject = { projId ->
                             val target = storageManager.listSavedProjects().find { it.id == projId }
                             val title = target?.title ?: "Project"
                             viewModel.handleLoadProjectClick(canvasView, storageManager, projId, title) { loadedTitle ->
-                                Toast.makeText(this@MainActivity, "Loaded '$loadedTitle'", Toast.LENGTH_SHORT).show()
+                                viewModel.showToast("Loaded '$loadedTitle'")
                             }
                         },
                         onDeleteSavedProject = { projId ->
                             val target = storageManager.listSavedProjects().find { it.id == projId }
-                            viewModel.setModalDialog(
-                                CanvasModalDialog.ConfirmDeleteProject(
-                                    projectId = projId,
-                                    projectTitle = target?.title ?: "Project"
-                                )
-                            )
+                            val title = target?.title ?: "Project"
+                            viewModel.deleteProjectFromLibrary(storageManager, projId) {
+                                viewModel.showToast("Deleted '$title'")
+                            }
                         },
                         onMenuOpened = { viewModel.refreshProjectMetrics(storageManager) },
                         onExportMilton = {
@@ -352,7 +350,7 @@ class MainActivity : ComponentActivity() {
                                     title
                                 )
                                 startActivity(Intent.createChooser(shareIntent, "Export .milton Project"))
-                                Toast.makeText(this@MainActivity, "Exported ${file.name} to Downloads", Toast.LENGTH_SHORT).show()
+                                viewModel.showToast("Exported ${file.name}")
                             }
                         },
                         onExportPng = {
@@ -363,10 +361,10 @@ class MainActivity : ComponentActivity() {
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     startActivity(chooser)
-                                    Toast.makeText(this@MainActivity, "Saved to Pictures/Milton & ready to share", Toast.LENGTH_SHORT).show()
+                                    viewModel.showToast("Saved PNG to Pictures/Milton")
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Failed to launch share chooser", e)
-                                    Toast.makeText(this@MainActivity, "Saved to Pictures/Milton", Toast.LENGTH_SHORT).show()
+                                    viewModel.showToast("Saved PNG to Pictures/Milton")
                                 }
                             }
                         },
@@ -378,10 +376,10 @@ class MainActivity : ComponentActivity() {
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     startActivity(chooser)
-                                    Toast.makeText(this@MainActivity, "Saved to Pictures/Milton & ready to share", Toast.LENGTH_SHORT).show()
+                                    viewModel.showToast("Saved JPG to Pictures/Milton")
                                 } catch (e: Exception) {
                                     Log.e(TAG, "Failed to launch share chooser", e)
-                                    Toast.makeText(this@MainActivity, "Saved to Pictures/Milton", Toast.LENGTH_SHORT).show()
+                                    viewModel.showToast("Saved JPG to Pictures/Milton")
                                 }
                             }
                         },
@@ -455,7 +453,7 @@ class MainActivity : ComponentActivity() {
                         onDoneAdjusting = { viewModel.setTimelapseAdjustingArea(false) },
                         onBeginMoveArea = {
                             if (!viewModel.beginTimelapseMoveArea(canvasView)) {
-                                Toast.makeText(this@MainActivity, "Capture frame is larger than current window", Toast.LENGTH_SHORT).show()
+                                viewModel.showToast("Capture frame exceeds window", isError = true)
                             }
                         },
                         onUpdateMovePosition = { l, t -> viewModel.updateTimelapseMovePosition(l, t) },
@@ -465,7 +463,7 @@ class MainActivity : ComponentActivity() {
                         onStart = { quality ->
                             viewModel.dismissModalDialog()
                             viewModel.startTimelapse(quality, canvasView)
-                            Toast.makeText(this@MainActivity, "Timelapse started", Toast.LENGTH_SHORT).show()
+                            viewModel.showToast("Timelapse started")
                         },
                         onPause = { viewModel.pauseTimelapse() },
                         onResume = { viewModel.resumeTimelapse(canvasView) },
@@ -473,7 +471,7 @@ class MainActivity : ComponentActivity() {
                         onRequestExportDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseExport) },
                         onExport = { cfg ->
                             viewModel.dismissModalDialog()
-                            Toast.makeText(this@MainActivity, "Exporting timelapse MP4…", Toast.LENGTH_SHORT).show()
+                            viewModel.showToast("Exporting timelapse MP4…")
                             viewModel.exportTimelapseMp4(
                                 context = this@MainActivity,
                                 config = cfg,
@@ -486,23 +484,26 @@ class MainActivity : ComponentActivity() {
                                             "$title Timelapse"
                                         )
                                         startActivity(Intent.createChooser(shareIntent, "Share Timelapse"))
-                                        Toast.makeText(this@MainActivity, "Saved to Movies/Milton", Toast.LENGTH_SHORT).show()
+                                        viewModel.showToast("Saved MP4 to Movies/Milton")
                                     } catch (e: Exception) {
                                         Log.e(TAG, "Failed to share timelapse MP4", e)
-                                        Toast.makeText(this@MainActivity, "Saved to Movies/Milton", Toast.LENGTH_SHORT).show()
+                                        viewModel.showToast("Saved MP4 to Movies/Milton")
                                     }
                                 },
                                 onError = { msg ->
-                                    Toast.makeText(this@MainActivity, "Timelapse export failed: $msg", Toast.LENGTH_LONG).show()
+                                    viewModel.showToast("Export failed: $msg", isError = true)
                                 }
                             )
                         },
                         onCancelExport = { viewModel.cancelTimelapseExport() },
-                        onRequestClearDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseConfirmClear) },
+                        onRequestClearDialog = {
+                            viewModel.clearTimelapse()
+                            viewModel.showToast("Cleared timelapse frames")
+                        },
                         onConfirmClear = {
                             viewModel.dismissModalDialog()
                             viewModel.clearTimelapse()
-                            Toast.makeText(this@MainActivity, "Cleared timelapse frames", Toast.LENGTH_SHORT).show()
+                            viewModel.showToast("Cleared timelapse frames")
                         }
                     )
                 )
@@ -518,7 +519,8 @@ class MainActivity : ComponentActivity() {
                         drawing = canvasView.drawing,
                         state = uiState,
                         actions = actions,
-                        viewport = canvasView.renderer.viewport
+                        viewport = canvasView.renderer.viewport,
+                        toast = toastMessage
                     )
 
                     when (val modal = uiState.modalDialog) {
@@ -526,7 +528,13 @@ class MainActivity : ComponentActivity() {
                             AlertDialog(
                                 onDismissRequest = { viewModel.dismissModalDialog() },
                                 title = {
-                                    Text("Start New Project?", color = MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Start New Project?",
+                                        fontFamily = MiltonUiTokens.HeadingFontFamily,
+                                        color = MiltonUiTokens.TextPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = MiltonUiTokens.TypeHeadline
+                                    )
                                 },
                                 text = {
                                     Text(
@@ -540,13 +548,13 @@ class MainActivity : ComponentActivity() {
                                             viewModel.dismissModalDialog()
                                             viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
                                                 viewModel.createNewBlankProject(canvasView, storageManager) {
-                                                    Toast.makeText(this@MainActivity, "Saved and created new project", Toast.LENGTH_SHORT).show()
+                                                    viewModel.showToast("Saved & created new project")
                                                 }
                                             }
                                         },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimary)
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimaryText)
                                     ) {
-                                        Text("Save & New", fontWeight = FontWeight.Bold)
+                                        Text("Save & New", fontWeight = FontWeight.SemiBold)
                                     }
                                 },
                                 dismissButton = {
@@ -561,7 +569,7 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 viewModel.dismissModalDialog()
                                                 viewModel.createNewBlankProject(canvasView, storageManager) {
-                                                    Toast.makeText(this@MainActivity, "Created new project", Toast.LENGTH_SHORT).show()
+                                                    viewModel.showToast("Created new project")
                                                 }
                                             },
                                             colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
@@ -572,7 +580,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 containerColor = MiltonUiTokens.SurfaceDialog,
                                 tonalElevation = 0.dp,
-                                shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter)
                             )
                         }
 
@@ -580,7 +588,13 @@ class MainActivity : ComponentActivity() {
                             AlertDialog(
                                 onDismissRequest = { viewModel.dismissModalDialog() },
                                 title = {
-                                    Text("Open Project?", color = MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Open Project?",
+                                        fontFamily = MiltonUiTokens.HeadingFontFamily,
+                                        color = MiltonUiTokens.TextPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = MiltonUiTokens.TypeHeadline
+                                    )
                                 },
                                 text = {
                                     Text(
@@ -594,13 +608,13 @@ class MainActivity : ComponentActivity() {
                                             viewModel.dismissModalDialog()
                                             viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
                                                 viewModel.loadProjectFromLibrary(canvasView, storageManager, modal.projectId) { loadedTitle ->
-                                                    Toast.makeText(this@MainActivity, "Saved and loaded '$loadedTitle'", Toast.LENGTH_SHORT).show()
+                                                    viewModel.showToast("Saved & loaded '$loadedTitle'")
                                                 }
                                             }
                                         },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimary)
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentPrimaryText)
                                     ) {
-                                        Text("Save & Open", fontWeight = FontWeight.Bold)
+                                        Text("Save & Open", fontWeight = FontWeight.SemiBold)
                                     }
                                 },
                                 dismissButton = {
@@ -615,7 +629,7 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 viewModel.dismissModalDialog()
                                                 viewModel.loadProjectFromLibrary(canvasView, storageManager, modal.projectId) { loadedTitle ->
-                                                    Toast.makeText(this@MainActivity, "Loaded '$loadedTitle'", Toast.LENGTH_SHORT).show()
+                                                    viewModel.showToast("Loaded '$loadedTitle'")
                                                 }
                                             },
                                             colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
@@ -626,46 +640,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 containerColor = MiltonUiTokens.SurfaceDialog,
                                 tonalElevation = 0.dp,
-                                shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
-                            )
-                        }
-
-                        is CanvasModalDialog.ConfirmDeleteProject -> {
-                            AlertDialog(
-                                onDismissRequest = { viewModel.dismissModalDialog() },
-                                title = {
-                                    Text("Delete Project?", color = MiltonUiTokens.TextPrimary, fontWeight = FontWeight.Bold)
-                                },
-                                text = {
-                                    Text(
-                                        "Permanently delete '${modal.projectTitle}' from library? This cannot be undone.",
-                                        color = MiltonUiTokens.TextSecondary
-                                    )
-                                },
-                                confirmButton = {
-                                    TextButton(
-                                        onClick = {
-                                            viewModel.dismissModalDialog()
-                                            viewModel.deleteProjectFromLibrary(storageManager, modal.projectId) {
-                                                Toast.makeText(this@MainActivity, "Deleted '${modal.projectTitle}'", Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
-                                    ) {
-                                        Text("Delete", fontWeight = FontWeight.Bold)
-                                    }
-                                },
-                                dismissButton = {
-                                    TextButton(
-                                        onClick = { viewModel.dismissModalDialog() },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.TextSecondary)
-                                    ) {
-                                        Text("Cancel")
-                                    }
-                                },
-                                containerColor = MiltonUiTokens.SurfaceDialog,
-                                tonalElevation = 0.dp,
-                                shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter)
                             )
                         }
 
@@ -718,20 +693,6 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 viewModel.dismissModalDialog()
                             }
-                        }
-
-                        is CanvasModalDialog.TimelapseConfirmClear -> {
-                            val count = when (val tl = uiState.timelapse) {
-                                is app.goodboy13.milton.core.timelapse.TimelapseState.Stopped -> tl.frameCount
-                                is app.goodboy13.milton.core.timelapse.TimelapseState.Paused -> tl.frameCount
-                                is app.goodboy13.milton.core.timelapse.TimelapseState.Recording -> tl.frameCount
-                                else -> 0
-                            }
-                            app.goodboy13.milton.ui.timelapse.TimelapseConfirmClearDialog(
-                                frameCount = count,
-                                onConfirmClear = { actions.timelapse.onConfirmClear() },
-                                onDismiss = { viewModel.dismissModalDialog() }
-                            )
                         }
 
                         else -> {}

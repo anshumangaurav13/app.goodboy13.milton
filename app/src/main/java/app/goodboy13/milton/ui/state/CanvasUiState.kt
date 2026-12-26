@@ -125,12 +125,9 @@ sealed interface CanvasModalDialog {
     object None : CanvasModalDialog
     object ConfirmNewProject : CanvasModalDialog
     data class ConfirmLoadProject(val projectId: String, val projectTitle: String) : CanvasModalDialog
-    data class ConfirmDeleteProject(val projectId: String, val projectTitle: String) : CanvasModalDialog
-    data class ConfirmDeleteLayer(val layerId: Long, val layerName: String) : CanvasModalDialog
     object KeyboardShortcuts : CanvasModalDialog
     object TimelapseStart : CanvasModalDialog
     object TimelapseExport : CanvasModalDialog
-    object TimelapseConfirmClear : CanvasModalDialog
 }
 
 /**
@@ -184,6 +181,7 @@ data class DocumentUiState(
     val documentTitle: String = "Untitled Artwork",
     val activeProjectId: String? = null,
     val hasUnsavedChanges: Boolean = false,
+    val isSaving: Boolean = false,
     val canvasBackgroundColor: Int = PaletteDefaults.CANVAS_BACKGROUND_DEFAULT,
     val savedProjects: List<SavedProjectSummary> = emptyList(),
     val totalSavedProjectsSize: String = "0 KB",

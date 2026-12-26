@@ -2,7 +2,6 @@ package app.goodboy13.milton.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,13 +37,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -119,7 +115,7 @@ fun ValueDragControl(
     fillColor: Color = MiltonUiTokens.AccentPrimary,
     customValueText: String? = null,
     displaySuffix: String? = null,
-    height: Dp = 32.dp,
+    height: Dp = 40.dp,
     onDragStateChanged: (Boolean) -> Unit = {},
     onTextInputActiveChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -169,12 +165,12 @@ fun ValueDragControl(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(MiltonUiTokens.SurfaceControl)
-            .border(
-                width = if (isDragging || isEditingText) 1.dp else 1.dp,
-                color = if (isDragging || isEditingText) fillColor else MiltonUiTokens.BorderSubtle,
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(if (isEditingText) MiltonUiTokens.Surface0 else MiltonUiTokens.Surface3)
+            .then(
+                if (isEditingText) Modifier.border(2.5.dp, MiltonUiTokens.AccentHalo, RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                else if (isDragging) Modifier.border(1.dp, fillColor, RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                else Modifier
             )
             .pointerInput(valueRange, isEditingText) {
                 if (isEditingText) return@pointerInput
@@ -256,15 +252,7 @@ fun ValueDragControl(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction)
-                .background(fillColor.copy(alpha = if (isDragging) 0.22f else 0.13f))
-        )
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(fraction)
-                .height(2.dp)
-                .background(fillColor.copy(alpha = if (isDragging) 1f else 0.85f))
+                .background(fillColor.copy(alpha = if (isDragging) 0.26f else 0.18f))
         )
 
         val tickX = ((maxWidth * fraction) - 2.dp).coerceIn(0.dp, (maxWidth - 2.dp).coerceAtLeast(0.dp))
@@ -307,8 +295,8 @@ fun ValueDragControl(
                         singleLine = true,
                         textStyle = TextStyle(
                             color = MiltonUiTokens.TextPrimary,
-                            fontSize = MiltonUiTokens.TypeLabel,
-                            fontFamily = MiltonUiTokens.FontFamily,
+                            fontSize = MiltonUiTokens.TypeMono,
+                            fontFamily = MiltonUiTokens.MonoFontFamily,
                             fontFeatureSettings = MiltonUiTokens.TabularNums,
                             fontWeight = FontWeight.SemiBold
                         ),
@@ -339,9 +327,10 @@ fun ValueDragControl(
             } else {
                 Text(
                     text = customValueText ?: "${formatValue(value)}${displaySuffix.orEmpty()}",
-                    fontSize = MiltonUiTokens.TypeLabel,
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
+                    fontSize = MiltonUiTokens.TypeMono,
                     style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                    fontWeight = if (isDragging) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = if (isDragging) FontWeight.Bold else FontWeight.Medium,
                     color = if (isDragging) fillColor else MiltonUiTokens.TextPrimary,
                     maxLines = 1,
                     softWrap = false
@@ -964,7 +953,7 @@ fun StrokePreviewBox(
     val g = ((effectiveStrokeRgb ushr 8) and 0xFF) / 255f
     val b = (effectiveStrokeRgb and 0xFF) / 255f
     val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
-    val previewBgInt = if (luminance > 0.72f) 0xFF171615.toInt() else 0xFFEBE8E2.toInt()
+    val previewBgInt = if (luminance > 0.72f) 0xFF141413.toInt() else 0xFFECE9E2.toInt()
 
     val previewScratch = remember { StrokePreviewScratch(width = 224, height = 44) }
     var renderedBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -1050,10 +1039,9 @@ fun StrokePreviewBox(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
+            .height(44.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
             .background(Color(previewBgInt))
-            .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusCard))
     ) {
         val img = renderedBitmap
         if (img != null) {
@@ -1086,16 +1074,14 @@ private fun PresetChip(
     height: Dp = 28.dp,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl
-    val border = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle
+    val bg = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.Surface3
     val fg = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary
     Box(
         modifier = modifier
             .height(height)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .clickable(onClick = onClick)
+            .detentClickable(onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -1236,67 +1222,21 @@ fun BrushStudioPopover(
         onTextInputActiveChanged(expandedSection == BrushStudioAccordion.SAVE_PRESET)
     }
 
-    if (presetToDelete != null) {
-        val nameToDelete = presetToDelete!!
-        AlertDialog(
-            onDismissRequest = { presetToDelete = null },
-            title = {
-                Text(
-                    text = "Delete Preset?",
-                    color = MiltonUiTokens.TextPrimary,
-                    fontSize = MiltonUiTokens.TypeTitle,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Delete \"$nameToDelete\" permanently?",
-                    color = MiltonUiTokens.TextSecondary,
-                    fontSize = MiltonUiTokens.TypeBody
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteCustomPreset(nameToDelete)
-                        presetToDelete = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.AccentDestructive)
-                ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { presetToDelete = null },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MiltonUiTokens.TextSecondary)
-                ) {
-                    Text("Cancel")
-                }
-            },
-            containerColor = MiltonUiTokens.SurfaceDialog,
-            tonalElevation = 0.dp,
-            shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
-        )
-    }
-
     val density = LocalDensity.current
     val maxBodyHeightDp = remember(containerHeight, density) {
         if (containerHeight > 0) {
-            with(density) { (containerHeight * 0.74f).toDp() }.coerceIn(220.dp, 540.dp)
+            with(density) { (containerHeight * 0.78f).toDp() }.coerceIn(240.dp, 620.dp)
         } else {
-            460.dp
+            480.dp
         }
     }
 
-    MiltonPopoverSurface(
-        shape = RoundedCornerShape(MiltonUiTokens.RadiusWindow),
-        modifier = modifier.width(278.dp)
-    ) {
+    val bodyScroll = rememberScrollState()
+    Column(modifier = modifier.width(282.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             PanelHeader(brushType.displayName, onClose, leading = {
-                val tint = MiltonUiTokens.AccentPrimary
-                val icon = Modifier.size(21.dp)
+                val tint = MiltonUiTokens.AccentPrimaryText
+                val icon = Modifier.size(20.dp)
                 when (brushType) {
                     BrushType.PEN -> PenIcon(tint, icon)
                     BrushType.PENCIL -> PencilIcon(tint, icon)
@@ -1311,7 +1251,8 @@ fun BrushStudioPopover(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxBodyHeightDp)
-                    .verticalScroll(rememberScrollState())
+                    .thinAutoHideScrollbar(bodyScroll)
+                    .verticalScroll(bodyScroll)
                     .padding(MiltonUiTokens.SpaceMd),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1339,14 +1280,11 @@ fun BrushStudioPopover(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StudioSectionHeader("Presets")
-                        Surface(
-                            shape = RoundedCornerShape(MiltonUiTokens.RadiusChip),
-                            color = if (isSavingPreset) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSavingPreset) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderDefault
-                            ),
-                            onClick = { toggleSection(BrushStudioAccordion.SAVE_PRESET) }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                .background(if (isSavingPreset) MiltonUiTokens.SelectionFill else MiltonUiTokens.Surface3)
+                                .detentClickable { toggleSection(BrushStudioAccordion.SAVE_PRESET) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -1393,13 +1331,47 @@ fun BrushStudioPopover(
                         }
                     }
 
+                    AnimatedVisibility(visible = presetToDelete != null) {
+                        val pending = presetToDelete.orEmpty()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            HoldToSweepButton(
+                                idleLabel = "Delete '$pending'",
+                                holdingLabel = "Deleting…",
+                                height = 38.dp,
+                                horizontalPadding = 10.dp,
+                                onConfirm = {
+                                    onDeleteCustomPreset(pending)
+                                    presetToDelete = null
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                    .background(MiltonUiTokens.Surface3)
+                                    .detentClickable { presetToDelete = null },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Cancel delete preset",
+                                    tint = MiltonUiTokens.TextSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+
                     AnimatedVisibility(visible = isSavingPreset) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                                .background(MiltonUiTokens.SurfaceInset)
-                                .border(1.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                                .tonalWellInput(focused = true)
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1635,15 +1607,10 @@ fun BrushStudioPopover(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                            .background(if (isTextureExpanded) surfaceAccent else MiltonUiTokens.SurfaceControl)
-                            .border(
-                                1.dp,
-                                if (isTextureExpanded) surfaceAccent else surfaceAccent.copy(alpha = 0.35f),
-                                RoundedCornerShape(MiltonUiTokens.RadiusControl)
-                            )
-                            .clickable { toggleSection(BrushStudioAccordion.PAPER_TEXTURE) }
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                            .background(if (isTextureExpanded) surfaceAccent else MiltonUiTokens.Surface3)
+                            .detentClickable { toggleSection(BrushStudioAccordion.PAPER_TEXTURE) }
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1693,10 +1660,9 @@ fun BrushStudioPopover(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
-                                .background(MiltonUiTokens.SurfaceInset)
-                                .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
-                                .padding(8.dp),
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusOuter))
+                                .background(MiltonUiTokens.Surface2)
+                                .padding(MiltonUiTokens.PadContainer),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             // 2-row horizontally scrolling Paper Texture & Drawing Noise tiles with live thumbnails
@@ -1926,16 +1892,14 @@ private fun CurveToggleButton(
     onClick: () -> Unit
 ) {
     val curveIconPath = remember { Path() }
-    val bg = if (isExpanded) accentColor else MiltonUiTokens.SurfaceControl
-    val border = if (isExpanded) accentColor else accentColor.copy(alpha = 0.35f)
+    val bg = if (isExpanded) accentColor else MiltonUiTokens.Surface3
     val tint = if (isExpanded) MiltonUiTokens.OnSelectionFill else accentColor
     Box(
         modifier = Modifier
-            .size(width = 32.dp, height = 32.dp)
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .size(width = 36.dp, height = 36.dp)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
             .background(bg)
-            .border(width = 1.dp, color = border, shape = RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .clickable(onClick = onClick),
+            .detentClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(15.dp)) {
@@ -1977,14 +1941,9 @@ private fun PaperTextureTileCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(if (isSelected) MiltonUiTokens.AccentSurface else MiltonUiTokens.SurfaceCard)
-            .border(
-                width = 1.dp,
-                color = if (isSelected) MiltonUiTokens.AccentSurface else MiltonUiTokens.BorderSubtle,
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
-            )
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(if (isSelected) MiltonUiTokens.AccentSurface else MiltonUiTokens.Surface2)
+            .detentClickable(onClick = onClick)
             .padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -2026,9 +1985,8 @@ private fun InfoHintCard(message: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
-            .background(MiltonUiTokens.SurfaceContainerLow)
-            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(MiltonUiTokens.Surface2)
             .padding(10.dp)
     ) {
         Text(
