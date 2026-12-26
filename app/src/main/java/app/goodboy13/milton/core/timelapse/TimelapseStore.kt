@@ -79,7 +79,13 @@ data class TimelapseManifest(
  * Disk repository for discrete timelapse JPEG frames stored under `filesDir/timelapse/<projectKey>/`.
  * Completely isolated from `projects/` and `.milton` archives.
  */
-class TimelapseStore(context: Context) {
+class TimelapseStore(private val rootDir: File) {
+
+    constructor(context: Context) : this(File(context.applicationContext.filesDir, ROOT_DIR_NAME))
+
+    init {
+        rootDir.mkdirs()
+    }
 
     companion object {
         private const val TAG = "TimelapseStore"
@@ -88,8 +94,6 @@ class TimelapseStore(context: Context) {
         private const val MANIFEST_FILE_NAME = "manifest.json"
         const val AUTOSAVE_KEY = "__autosave__"
     }
-
-    private val rootDir = File(context.applicationContext.filesDir, ROOT_DIR_NAME).apply { mkdirs() }
 
     private fun sanitizeKey(projectKey: String): String {
         val cleaned = projectKey.replace(Regex("[^a-zA-Z0-9_-]"), "_")

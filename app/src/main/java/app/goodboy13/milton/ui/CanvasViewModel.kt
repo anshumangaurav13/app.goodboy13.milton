@@ -1417,10 +1417,11 @@ class CanvasViewModel : ViewModel() {
         onCreated: () -> Unit
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            // Clear any unsaved draft timelapse before switching so the new blank project starts clean.
+            timelapseRecorder?.onProjectChanged(newProjectId = null, clearAutosaveFirst = true)
             val newMeta = storageManager.createNewBlankProject(canvasView)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
-                timelapseRecorder?.onProjectChanged(null)
                 setUnsavedChanges(false)
                 applyDocumentMetadata(newMeta, canvasView)
                 onCreated()
@@ -1436,9 +1437,9 @@ class CanvasViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val title = _uiState.value.document.documentTitle
             val summary = storageManager.saveCurrentProjectToLibrary(title, canvasView)
+            timelapseRecorder?.promoteAutosaveToProject(summary.id)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
-                timelapseRecorder?.promoteAutosaveToProject(summary.id)
                 setUnsavedChanges(false)
                 onSaved()
             }
@@ -1452,10 +1453,10 @@ class CanvasViewModel : ViewModel() {
         onLoaded: (String) -> Unit
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            timelapseRecorder?.onProjectChanged(projectId)
             val loaded = storageManager.loadProjectFromLibrary(projectId, canvasView)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
-                timelapseRecorder?.onProjectChanged(projectId)
                 setUnsavedChanges(false)
                 if (loaded != null) {
                     applyDocumentMetadata(loaded, canvasView)
@@ -1472,9 +1473,9 @@ class CanvasViewModel : ViewModel() {
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             storageManager.deleteProjectFromLibrary(projectId)
+            timelapseRecorder?.deleteProjectData(projectId)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
-                timelapseRecorder?.deleteProjectData(projectId)
                 onDeleted()
             }
         }
@@ -1491,10 +1492,14 @@ class CanvasViewModel : ViewModel() {
             try {
                 inputStream.use { stream ->
                     val imported = storageManager.importFromMiltonZip(stream, canvasView)
+                    if (imported != null) {
+                        // Imported .milton files never bundle timelapse; start them on a clean isolated draft slot
+                        // so they cannot collide with an existing local project's timelapse.
+                        timelapseRecorder?.onProjectChanged(newProjectId = null, clearAutosaveFirst = true)
+                    }
                     refreshMetricsInternal(storageManager)
                     withContext(Dispatchers.Main) {
                         if (imported != null) {
-                            timelapseRecorder?.onProjectChanged(imported.projectId)
                             setUnsavedChanges(false)
                             applyDocumentMetadata(imported, canvasView)
                             onSuccess(imported.title)

@@ -53,9 +53,11 @@ class TimelapseRecorder(
     @Volatile
     private var lastSurfaceHeight: Int = 1200
     @Volatile
-    private var lastFrameHash: Long? = null
-    @Volatile
     private var isEnabledInMenu: Boolean = false
+
+    // Accessed strictly on the single-threaded encodeChannel actor so cross-project frames never mix hashes.
+    private val lastFrameHashByProject = mutableMapOf<String, Long?>()
+    private val projectGeneration = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private var debounceJob: Job? = null
     private val encodeChannel = Channel<EncodeMessage>(capacity = Channel.UNLIMITED)
@@ -65,15 +67,38 @@ class TimelapseRecorder(
     private sealed interface EncodeMessage {
         data class Frame(
             val projectKey: String,
+            val generation: Long,
             val pixels: CapturedFramePixels,
             val quality: TimelapseFrameQuality,
             val captureRect: CaptureRectPx,
-            val isInitialFrame: Boolean
+            val isInitialFrame: Boolean,
+            val isStoppedSnapshot: Boolean
+        ) : EncodeMessage
+
+        data class PersistManifest(
+            val projectKey: String,
+            val generation: Long,
+            val captureRect: CaptureRectPx,
+            val surfaceWidth: Int,
+            val surfaceHeight: Int,
+            val quality: TimelapseFrameQuality,
+            val frameCount: Int,
+            val diskSizeBytes: Long,
+            val isStopped: Boolean
+        ) : EncodeMessage
+
+        data class Clear(
+            val projectKey: String,
+            val done: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        ) : EncodeMessage
+
+        data class Promote(
+            val fromKey: String,
+            val newProjectId: String,
+            val done: kotlinx.coroutines.CompletableDeferred<Unit>
         ) : EncodeMessage
 
         data class Barrier(val done: kotlinx.coroutines.CompletableDeferred<Unit>) : EncodeMessage
-
-        data class Promote(val newProjectId: String, val done: kotlinx.coroutines.CompletableDeferred<Unit>) : EncodeMessage
     }
 
     init {
@@ -81,14 +106,34 @@ class TimelapseRecorder(
             for (msg in encodeChannel) {
                 when (msg) {
                     is EncodeMessage.Frame -> encodeAndPersistFrame(msg)
-                    is EncodeMessage.Barrier -> msg.done.complete(Unit)
+                    is EncodeMessage.PersistManifest -> persistManifestOnActor(msg)
+                    is EncodeMessage.Clear -> {
+                        store.clearProjectData(msg.projectKey)
+                        lastFrameHashByProject.remove(msg.projectKey)
+                        msg.done?.complete(Unit)
+                    }
                     is EncodeMessage.Promote -> {
-                        store.promoteAutosaveToProject(msg.newProjectId)
+                        if (msg.fromKey == TimelapseStore.AUTOSAVE_KEY && msg.newProjectId.isNotBlank()) {
+                            store.promoteAutosaveToProject(msg.newProjectId)
+                            val movedHash = lastFrameHashByProject.remove(msg.fromKey)
+                            if (movedHash != null) {
+                                lastFrameHashByProject[msg.newProjectId] = movedHash
+                            }
+                        }
                         msg.done.complete(Unit)
                     }
+                    is EncodeMessage.Barrier -> msg.done.complete(Unit)
                 }
             }
         }
+    }
+
+    private fun currentGeneration(projectKey: String): Long = projectGeneration[projectKey] ?: 0L
+
+    private fun bumpGeneration(projectKey: String): Long {
+        val next = (projectGeneration[projectKey] ?: 0L) + 1L
+        projectGeneration[projectKey] = next
+        return next
     }
 
     private val pendingQueueCount = java.util.concurrent.atomic.AtomicInteger(0)
@@ -110,9 +155,10 @@ class TimelapseRecorder(
     }
 
     private fun restoreStateForCurrentProject() {
-        val manifest = store.loadManifest(currentProjectKey)
+        val key = currentProjectKey
+        val manifest = store.loadManifest(key)
         if (manifest == null) {
-            lastFrameHash = null
+            lastFrameHashByProject.remove(key)
             _state.value = TimelapseState.IdleEmpty(
                 captureRect = CaptureRectPx.defaultForSurface(lastSurfaceWidth, lastSurfaceHeight),
                 isAdjustingArea = false
@@ -120,7 +166,7 @@ class TimelapseRecorder(
             return
         }
 
-        lastFrameHash = manifest.lastFrameHash
+        lastFrameHashByProject[key] = manifest.lastFrameHash
         _state.value = if (manifest.isStopped) {
             TimelapseState.Stopped(
                 captureRect = manifest.captureRect,
@@ -222,11 +268,12 @@ class TimelapseRecorder(
             else -> return
         }
 
+        val key = currentProjectKey
         if (replaceExisting || cur is TimelapseState.Stopped || cur is TimelapseState.Paused) {
             debounceJob?.cancel()
             onCancelPendingGlCapture()
-            store.clearProjectData(currentProjectKey)
-            lastFrameHash = null
+            bumpGeneration(key)
+            encodeChannel.trySend(EncodeMessage.Clear(key))
         }
 
         val recording = TimelapseState.Recording(
@@ -324,8 +371,9 @@ class TimelapseRecorder(
 
         if (stopped.frameCount <= 0) {
             // Nothing recorded — return cleanly to unlocked IdleEmpty.
-            store.clearProjectData(currentProjectKey)
-            lastFrameHash = null
+            val key = currentProjectKey
+            bumpGeneration(key)
+            encodeChannel.trySend(EncodeMessage.Clear(key))
             _state.value = TimelapseState.IdleEmpty(
                 captureRect = stopped.captureRect.clampedTo(lastSurfaceWidth, lastSurfaceHeight),
                 isAdjustingArea = false
@@ -342,8 +390,9 @@ class TimelapseRecorder(
         onCancelPendingGlCapture()
         val rect = _state.value.activeCaptureRect
             ?: CaptureRectPx.defaultForSurface(lastSurfaceWidth, lastSurfaceHeight)
-        store.clearProjectData(currentProjectKey)
-        lastFrameHash = null
+        val key = currentProjectKey
+        bumpGeneration(key)
+        encodeChannel.trySend(EncodeMessage.Clear(key))
         _state.value = TimelapseState.IdleEmpty(
             captureRect = rect.clampedTo(lastSurfaceWidth, lastSurfaceHeight),
             isAdjustingArea = false
@@ -397,12 +446,16 @@ class TimelapseRecorder(
             return
         }
         pendingQueueCount.incrementAndGet()
+        val projectKey = currentProjectKey
+        val gen = currentGeneration(projectKey)
         val job = EncodeMessage.Frame(
-            projectKey = currentProjectKey,
+            projectKey = projectKey,
+            generation = gen,
             pixels = pixels,
             quality = quality,
             captureRect = captureRect,
-            isInitialFrame = isInitial
+            isInitialFrame = isInitial,
+            isStoppedSnapshot = cur is TimelapseState.Stopped
         )
         if (!encodeChannel.trySend(job).isSuccess) {
             pendingQueueCount.decrementAndGet()
@@ -419,12 +472,18 @@ class TimelapseRecorder(
 
     private fun encodeAndPersistFrame(job: EncodeMessage.Frame) {
         try {
+            // Drop stale frames queued before a Clear / Start New / Delete on the same project.
+            if (job.generation != currentGeneration(job.projectKey)) {
+                return
+            }
+
             val px = job.pixels
             val expectedBytes = px.width * px.height * 4
             if (px.rgbaBytes.size < expectedBytes) return
 
             val hash = TimelapseMath.computeFrameHash(px.rgbaBytes, expectedBytes)
-            if (!job.isInitialFrame && lastFrameHash != null && hash == lastFrameHash) {
+            val prevHash = lastFrameHashByProject[job.projectKey]
+            if (!job.isInitialFrame && prevHash != null && hash == prevHash) {
                 return
             }
 
@@ -450,22 +509,22 @@ class TimelapseRecorder(
                 val addedBytes = outFile.length()
                 val updatedCount = nextIndex
                 val updatedBytes = existing.sumOf { it.length() } + addedBytes
-                lastFrameHash = hash
+                lastFrameHashByProject[job.projectKey] = hash
 
-                if (job.projectKey == currentProjectKey) {
-                    store.saveManifest(
-                        job.projectKey,
-                        TimelapseManifest(
-                            captureRect = job.captureRect,
-                            surfaceWidth = px.surfaceWidth,
-                            surfaceHeight = px.surfaceHeight,
-                            quality = job.quality,
-                            frameCount = updatedCount,
-                            diskSizeBytes = updatedBytes,
-                            lastFrameHash = hash,
-                            isStopped = _state.value is TimelapseState.Stopped
-                        )
+                store.saveManifest(
+                    job.projectKey,
+                    TimelapseManifest(
+                        captureRect = job.captureRect,
+                        surfaceWidth = px.surfaceWidth,
+                        surfaceHeight = px.surfaceHeight,
+                        quality = job.quality,
+                        frameCount = updatedCount,
+                        diskSizeBytes = updatedBytes,
+                        lastFrameHash = hash,
+                        isStopped = job.isStoppedSnapshot
                     )
+                )
+                if (job.projectKey == currentProjectKey && job.generation == currentGeneration(job.projectKey)) {
                     updateFrameStatsOnState(updatedCount, updatedBytes)
                 }
             } catch (e: Exception) {
@@ -476,6 +535,25 @@ class TimelapseRecorder(
         } finally {
             pendingQueueCount.decrementAndGet()
         }
+    }
+
+    private fun persistManifestOnActor(msg: EncodeMessage.PersistManifest) {
+        if (msg.generation != currentGeneration(msg.projectKey)) return
+        if (msg.frameCount <= 0 && msg.isStopped) return
+        val existingHash = lastFrameHashByProject[msg.projectKey]
+        store.saveManifest(
+            msg.projectKey,
+            TimelapseManifest(
+                captureRect = msg.captureRect,
+                surfaceWidth = msg.surfaceWidth,
+                surfaceHeight = msg.surfaceHeight,
+                quality = msg.quality,
+                frameCount = msg.frameCount,
+                diskSizeBytes = msg.diskSizeBytes,
+                lastFrameHash = existingHash,
+                isStopped = msg.isStopped
+            )
+        )
     }
 
     private fun updateFrameStatsOnState(frameCount: Int, diskBytes: Long) {
@@ -504,24 +582,19 @@ class TimelapseRecorder(
             else -> return
         }
         val key = currentProjectKey
-        val hash = lastFrameHash
-        scope.launch {
-            if (count > 0 || !stopped) {
-                store.saveManifest(
-                    key,
-                    TimelapseManifest(
-                        captureRect = rect,
-                        surfaceWidth = sw,
-                        surfaceHeight = sh,
-                        quality = q,
-                        frameCount = count,
-                        diskSizeBytes = bytes,
-                        lastFrameHash = hash,
-                        isStopped = stopped
-                    )
-                )
-            }
-        }
+        encodeChannel.trySend(
+            EncodeMessage.PersistManifest(
+                projectKey = key,
+                generation = currentGeneration(key),
+                captureRect = rect,
+                surfaceWidth = sw,
+                surfaceHeight = sh,
+                quality = q,
+                frameCount = count,
+                diskSizeBytes = bytes,
+                isStopped = stopped
+            )
+        )
     }
 
     private data class ManifestTuple(
@@ -534,7 +607,7 @@ class TimelapseRecorder(
         val stopped: Boolean
     )
 
-    fun onProjectChanged(newProjectId: String?) {
+    suspend fun onProjectChanged(newProjectId: String?, clearAutosaveFirst: Boolean = false) {
         debounceJob?.cancel()
         if (_state.value is TimelapseState.Recording) {
             pause(TimelapsePauseReason.PROJECT_SWITCHED)
@@ -542,33 +615,50 @@ class TimelapseRecorder(
             onFlushPendingPbo()
             onCancelPendingGlCapture()
         }
-        currentProjectKey = newProjectId?.takeIf { it.isNotBlank() } ?: TimelapseStore.AUTOSAVE_KEY
+        // Finish all queued work for the previous project before switching keys or restoring hashes.
+        awaitPendingEncodes()
+
+        val nextKey = newProjectId?.takeIf { it.isNotBlank() } ?: TimelapseStore.AUTOSAVE_KEY
+        if (clearAutosaveFirst && nextKey == TimelapseStore.AUTOSAVE_KEY) {
+            bumpGeneration(TimelapseStore.AUTOSAVE_KEY)
+            val cleared = kotlinx.coroutines.CompletableDeferred<Unit>()
+            encodeChannel.trySend(EncodeMessage.Clear(TimelapseStore.AUTOSAVE_KEY, cleared))
+            cleared.await()
+        }
+        currentProjectKey = nextKey
         if (isEnabledInMenu) {
             restoreStateForCurrentProject()
         }
     }
 
-    fun promoteAutosaveToProject(newProjectId: String) {
+    suspend fun promoteAutosaveToProject(newProjectId: String) {
         if (currentProjectKey == TimelapseStore.AUTOSAVE_KEY && newProjectId.isNotBlank()) {
-            val prevKey = currentProjectKey
-            currentProjectKey = newProjectId
+            onFlushPendingPbo()
             val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-            if (prevKey == TimelapseStore.AUTOSAVE_KEY) {
-                encodeChannel.trySend(EncodeMessage.Promote(newProjectId, done))
+            if (encodeChannel.trySend(EncodeMessage.Promote(TimelapseStore.AUTOSAVE_KEY, newProjectId, done)).isSuccess) {
+                done.await()
             }
+            currentProjectKey = newProjectId
         }
     }
 
-    fun deleteProjectData(projectId: String) {
-        scope.launch {
-            store.clearProjectData(projectId)
+    suspend fun deleteProjectData(projectId: String) {
+        val isDeletingActive = currentProjectKey == projectId
+        if (isDeletingActive) {
+            debounceJob?.cancel()
+            onCancelPendingGlCapture()
         }
-        if (currentProjectKey == projectId && isEnabledInMenu) {
-            lastFrameHash = null
-            _state.value = TimelapseState.IdleEmpty(
-                captureRect = CaptureRectPx.defaultForSurface(lastSurfaceWidth, lastSurfaceHeight),
-                isAdjustingArea = false
-            )
+        bumpGeneration(projectId)
+        val cleared = kotlinx.coroutines.CompletableDeferred<Unit>()
+        if (encodeChannel.trySend(EncodeMessage.Clear(projectId, cleared)).isSuccess) {
+            cleared.await()
+        }
+        if (isDeletingActive) {
+            // ProjectCatalogRepository clears activeProjectId when deleting the active project.
+            currentProjectKey = TimelapseStore.AUTOSAVE_KEY
+            if (isEnabledInMenu) {
+                restoreStateForCurrentProject()
+            }
         }
     }
 
