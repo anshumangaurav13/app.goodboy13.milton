@@ -69,7 +69,8 @@ fun TabletTopBar(
     recentColor: Int?,
     eyedropper: Boolean,
     onPickColor: () -> Unit,
-    onEyedropper: () -> Unit
+    onEyedropper: () -> Unit,
+    timelapseControl: (@Composable () -> Unit)? = null
 ) {
     FloatingSurface {
         Row(
@@ -77,6 +78,10 @@ fun TabletTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
+            if (timelapseControl != null) {
+                timelapseControl()
+                BarDivider()
+            }
             IconButton(
                 onClick = actions.onUndo,
                 modifier = Modifier.size(38.dp).clip(RoundedCornerShape(Style.RadiusControl)),

@@ -22,7 +22,9 @@ data class StudioOptions(
     val dark: Boolean = false,
     val autoHide: Boolean = true,
     val railRight: Boolean = false,
-    val railHeightFraction: Float = 0.5f
+    val railHeightFraction: Float = 0.5f,
+    val timelapseEnabled: Boolean = false,
+    val timelapseShowBorder: Boolean = true
 )
 
 class StudioSettings(context: Context) {
@@ -32,7 +34,9 @@ class StudioSettings(context: Context) {
             dark = prefs.getBoolean("dark", false),
             autoHide = prefs.getBoolean("autoHide", true),
             railRight = prefs.getBoolean("right", false),
-            railHeightFraction = prefs.getFloat("heightFraction", 0.5f).coerceIn(0f, 1f)
+            railHeightFraction = prefs.getFloat("heightFraction", 0.5f).coerceIn(0f, 1f),
+            timelapseEnabled = prefs.getBoolean("timelapseEnabled", false),
+            timelapseShowBorder = prefs.getBoolean("timelapseShowBorder", true)
         )
     )
 
@@ -41,7 +45,10 @@ class StudioSettings(context: Context) {
     fun update(next: StudioOptions) {
         options.value = next
         prefs.edit().putBoolean("dark", next.dark).putBoolean("autoHide", next.autoHide)
-            .putBoolean("right", next.railRight).putFloat("heightFraction", next.railHeightFraction).apply()
+            .putBoolean("right", next.railRight).putFloat("heightFraction", next.railHeightFraction)
+            .putBoolean("timelapseEnabled", next.timelapseEnabled)
+            .putBoolean("timelapseShowBorder", next.timelapseShowBorder)
+            .apply()
     }
 }
 

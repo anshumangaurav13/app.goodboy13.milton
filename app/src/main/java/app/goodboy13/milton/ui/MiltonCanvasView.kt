@@ -117,7 +117,10 @@ class MiltonCanvasView @JvmOverloads constructor(
 
             override fun onGestureEnd() {
                 lastViewportPostTime = android.os.SystemClock.uptimeMillis()
-                post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+                post {
+                    onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+                    onViewportSettled?.invoke()
+                }
                 renderer.requestTrimBudget()
                 frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
             }
@@ -138,6 +141,8 @@ class MiltonCanvasView @JvmOverloads constructor(
     )
 
     var onViewportChanged: ((zoom: Float, rotationDegrees: Float) -> Unit)? = null
+    var onViewportSettled: (() -> Unit)? = null
+    var onSurfaceSizeChanged: ((width: Int, height: Int) -> Unit)? = null
 
     var isZoomLocked: Boolean
         get() = gestureDetector.isZoomLocked
@@ -159,6 +164,7 @@ class MiltonCanvasView @JvmOverloads constructor(
     fun toggleCanvasFlip(): Boolean {
         renderer.viewport.isFlippedHorizontally = !renderer.viewport.isFlippedHorizontally
         requestRedraw()
+        post { onViewportSettled?.invoke() }
         return renderer.viewport.isFlippedHorizontally
     }
 
@@ -595,7 +601,10 @@ class MiltonCanvasView @JvmOverloads constructor(
             if (activeSpringMode == SpringLoadedMode.PAN || activeSpringMode == SpringLoadedMode.SCRUBBY_ZOOM || activeSpringMode == SpringLoadedMode.ROTATE) {
                 renderer.requestTrimBudget()
                 frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
-                post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+                post {
+                    onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+                    onViewportSettled?.invoke()
+                }
             } else if (activeSpringMode == SpringLoadedMode.EYEDROPPER) {
                 eyedropperInteractionState = EyedropperInteractionState.Inactive
                 onEyedropperReticleChanged?.invoke(EyedropperReticleState(isVisible = false))
@@ -645,7 +654,10 @@ class MiltonCanvasView @JvmOverloads constructor(
             renderer.viewport.zoom = targetZoom
         }
         requestRedraw()
-        post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+        post {
+            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+            onViewportSettled?.invoke()
+        }
     }
 
     fun resetRotation() {
@@ -657,7 +669,10 @@ class MiltonCanvasView @JvmOverloads constructor(
         if (delta > 180f) delta -= 360f
         renderer.viewport.applyGesture(cx, cy, cx, cy, 1.0f, delta)
         requestRedraw()
-        post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+        post {
+            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+            onViewportSettled?.invoke()
+        }
     }
 
     /**
@@ -679,7 +694,10 @@ class MiltonCanvasView @JvmOverloads constructor(
         while (delta <= -180f) delta += 360f
         renderer.viewport.applyGesture(cx, cy, cx, cy, 1.0f, delta)
         requestRedraw()
-        post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+        post {
+            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+            onViewportSettled?.invoke()
+        }
     }
 
     /**
@@ -692,7 +710,10 @@ class MiltonCanvasView @JvmOverloads constructor(
         val factor = targetZoom / renderer.viewport.zoom
         renderer.viewport.applyGesture(cx, cy, cx, cy, factor, 0f)
         requestRedraw()
-        post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+        post {
+            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+            onViewportSettled?.invoke()
+        }
     }
 
     fun stepBrushSize(increase: Boolean) {
@@ -793,7 +814,10 @@ class MiltonCanvasView @JvmOverloads constructor(
             renderer.viewport.reset()
         }
         frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
-        post { onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees) }
+        post {
+            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+            onSurfaceSizeChanged?.invoke(w, h)
+        }
         Log.i(TAG, "onSizeChanged: width=$w, height=$h (preserved visible center)")
     }
 

@@ -446,6 +446,55 @@ class MainActivity : ComponentActivity() {
                         onSizeChange = { size -> viewModel.setLiquifyBrushSize(size, canvasView) },
                         onStrengthChange = { strength -> viewModel.setLiquifyBrushStrength(strength, canvasView) },
                         onToggleMeshGrid = { show -> viewModel.toggleLiquifyMeshGrid(show, canvasView) }
+                    ),
+                    timelapse = app.goodboy13.milton.ui.state.TimelapseActions(
+                        onEnabledChanged = { enabled -> viewModel.setTimelapseEnabled(enabled, canvasView) },
+                        onToggleAdjustArea = { viewModel.toggleTimelapseAdjustArea() },
+                        onUpdateCaptureRect = { rect -> viewModel.updateTimelapseCaptureRect(rect) },
+                        onDoneAdjusting = { viewModel.setTimelapseAdjustingArea(false) },
+                        onRequestStartDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseStart) },
+                        onStart = { quality ->
+                            viewModel.dismissModalDialog()
+                            viewModel.startTimelapse(quality, canvasView)
+                            Toast.makeText(this@MainActivity, "Timelapse started", Toast.LENGTH_SHORT).show()
+                        },
+                        onPause = { viewModel.pauseTimelapse() },
+                        onResume = { viewModel.resumeTimelapse(canvasView) },
+                        onStop = { viewModel.stopTimelapse() },
+                        onRequestExportDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseExport) },
+                        onExport = { cfg ->
+                            viewModel.dismissModalDialog()
+                            Toast.makeText(this@MainActivity, "Exporting timelapse MP4…", Toast.LENGTH_SHORT).show()
+                            viewModel.exportTimelapseMp4(
+                                context = this@MainActivity,
+                                config = cfg,
+                                onReadyToShare = { mp4File, title ->
+                                    try {
+                                        val shareIntent = CanvasExportEngine.createShareIntent(
+                                            this@MainActivity,
+                                            mp4File,
+                                            "video/mp4",
+                                            "$title Timelapse"
+                                        )
+                                        startActivity(Intent.createChooser(shareIntent, "Share Timelapse"))
+                                        Toast.makeText(this@MainActivity, "Saved to Movies/Milton", Toast.LENGTH_SHORT).show()
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "Failed to share timelapse MP4", e)
+                                        Toast.makeText(this@MainActivity, "Saved to Movies/Milton", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onError = { msg ->
+                                    Toast.makeText(this@MainActivity, "Timelapse export failed: $msg", Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        },
+                        onCancelExport = { viewModel.cancelTimelapseExport() },
+                        onRequestClearDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseConfirmClear) },
+                        onConfirmClear = {
+                            viewModel.dismissModalDialog()
+                            viewModel.clearTimelapse()
+                            Toast.makeText(this@MainActivity, "Cleared timelapse frames", Toast.LENGTH_SHORT).show()
+                        }
                     )
                 )
 
@@ -611,6 +660,71 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        is CanvasModalDialog.TimelapseStart -> {
+                            val tl = uiState.timelapse
+                            val rect = when (tl) {
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.IdleEmpty -> tl.captureRect
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Stopped -> tl.captureRect
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Paused -> tl.captureRect
+                                else -> app.goodboy13.milton.core.timelapse.CaptureRectPx.defaultForSurface(
+                                    canvasView.width.takeIf { it > 1 } ?: 1920,
+                                    canvasView.height.takeIf { it > 1 } ?: 1200
+                                )
+                            }
+                            val existingCount = when (tl) {
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Stopped -> tl.frameCount
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Paused -> tl.frameCount
+                                else -> 0
+                            }
+                            app.goodboy13.milton.ui.timelapse.TimelapseStartDialog(
+                                captureRect = rect,
+                                hasExistingFrames = existingCount > 0,
+                                existingFrameCount = existingCount,
+                                onStart = { quality -> actions.timelapse.onStart(quality) },
+                                onDismiss = { viewModel.dismissModalDialog() }
+                            )
+                        }
+
+                        is CanvasModalDialog.TimelapseExport -> {
+                            val tl = uiState.timelapse
+                            val rect = when (tl) {
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Recording -> tl.captureRect
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Paused -> tl.captureRect
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Stopped -> tl.captureRect
+                                else -> null
+                            }
+                            val count = when (tl) {
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Recording -> tl.frameCount
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Paused -> tl.frameCount
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Stopped -> tl.frameCount
+                                else -> 0
+                            }
+                            if (rect != null && count > 0) {
+                                app.goodboy13.milton.ui.timelapse.TimelapseExportDialog(
+                                    captureRect = rect,
+                                    frameCount = count,
+                                    onExport = { cfg -> actions.timelapse.onExport(cfg) },
+                                    onDismiss = { viewModel.dismissModalDialog() }
+                                )
+                            } else {
+                                viewModel.dismissModalDialog()
+                            }
+                        }
+
+                        is CanvasModalDialog.TimelapseConfirmClear -> {
+                            val count = when (val tl = uiState.timelapse) {
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Stopped -> tl.frameCount
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Paused -> tl.frameCount
+                                is app.goodboy13.milton.core.timelapse.TimelapseState.Recording -> tl.frameCount
+                                else -> 0
+                            }
+                            app.goodboy13.milton.ui.timelapse.TimelapseConfirmClearDialog(
+                                frameCount = count,
+                                onConfirmClear = { actions.timelapse.onConfirmClear() },
+                                onDismiss = { viewModel.dismissModalDialog() }
+                            )
+                        }
+
                         else -> {}
                     }
                 }
@@ -665,6 +779,7 @@ class MainActivity : ComponentActivity() {
             runBlocking(Dispatchers.IO) {
                 withTimeoutOrNull(4000L) {
                     canvasView.awaitGlCommitSync(600L)
+                    viewModel.flushTimelapseForLifecycle(canvasView)
                     storageManager.flushAutosaveNow(viewModel.uiState.value.document.documentTitle, canvasView)
                 }
             }

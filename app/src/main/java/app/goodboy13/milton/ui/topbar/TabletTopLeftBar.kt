@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -122,6 +123,7 @@ fun TabletTopLeftBar(
     onClearReferenceImages: () -> Unit = {},
     isStrokePredictionEnabled: Boolean = false,
     onToggleStrokePrediction: () -> Unit = {},
+    onToggleTimelapse: (Boolean) -> Unit = {},
     onResetView: () -> Unit = {},
     onShowKeyboardShortcuts: () -> Unit = {},
     onIsEditingTitleChange: (Boolean) -> Unit = {}
@@ -343,6 +345,18 @@ fun TabletTopLeftBar(
                                         toggleValue = isStrokePredictionEnabled,
                                         toggleColor = MiltonUiTokens.AccentSurface,
                                         onClick = onToggleStrokePrediction
+                                    )
+                                    CompactMenuItem(
+                                        icon = Icons.Outlined.Videocam,
+                                        iconTint = if (options.timelapseEnabled) MiltonUiTokens.AccentDestructive else MiltonUiTokens.TextSecondary,
+                                        text = "Timelapse",
+                                        toggleValue = options.timelapseEnabled,
+                                        toggleColor = MiltonUiTokens.AccentPrimary,
+                                        onClick = {
+                                            val next = !options.timelapseEnabled
+                                            studio.update(options.copy(timelapseEnabled = next))
+                                            onToggleTimelapse(next)
+                                        }
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Keyboard,

@@ -94,6 +94,11 @@ class CanvasViewModel : ViewModel() {
     private val _pendingLoadProjectId = MutableStateFlow<String?>(null)
     val pendingLoadProjectId: StateFlow<String?> = _pendingLoadProjectId.asStateFlow()
 
+    private var timelapseStore: app.goodboy13.milton.core.timelapse.TimelapseStore? = null
+    private var timelapseRecorder: app.goodboy13.milton.core.timelapse.TimelapseRecorder? = null
+    private var boundCanvasView: MiltonCanvasView? = null
+    private var lastTimelapseEnabled: Boolean = false
+
     private val _pendingLoadProjectTitle = MutableStateFlow<String?>("Project")
     val pendingLoadProjectTitle: StateFlow<String?> = _pendingLoadProjectTitle.asStateFlow()
 
@@ -140,8 +145,23 @@ class CanvasViewModel : ViewModel() {
 
     fun bindCanvasEvents(canvasView: MiltonCanvasView, storageManager: DocumentStorageManager) {
         appContext = canvasView.context.applicationContext
+        boundCanvasView = canvasView
+        ensureTimelapseRecorder(canvasView)
         loadToolPreferences(canvasView.context.applicationContext, canvasView)
         initFromCanvasView(canvasView, storageManager)
+
+        canvasView.renderer.onTimelapseFrameReady = { pixels ->
+            timelapseRecorder?.submitCapturedPixels(pixels)
+        }
+        canvasView.renderer.onTimelapseActionCommitted = {
+            timelapseRecorder?.notifyActionSettled()
+        }
+        canvasView.onViewportSettled = {
+            timelapseRecorder?.notifyDebouncedAction(300L)
+        }
+        canvasView.onSurfaceSizeChanged = { w, h ->
+            timelapseRecorder?.onSurfaceSizeChanged(w, h)
+        }
 
         canvasView.onBrushSizeChangedInteractively = { newSize ->
             setBrushSize(newSize, canvasView)
@@ -181,6 +201,7 @@ class CanvasViewModel : ViewModel() {
                 if (!wasRestoring) {
                     markUnsavedChanges()
                     storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+                    timelapseRecorder?.notifyDebouncedAction(260L)
                 }
                 canvasView.requestRedraw()
                 updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId)
@@ -323,10 +344,22 @@ class CanvasViewModel : ViewModel() {
                     }
                     setUnsavedChanges(restored.hasUnsavedChanges)
                     applyDocumentMetadata(restored, canvasView)
+                    timelapseRecorder?.initializeForProject(
+                        enabled = lastTimelapseEnabled,
+                        projectKey = restored.projectId,
+                        surfaceW = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth,
+                        surfaceH = canvasView.height.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenHeight
+                    )
                     canvasView.renderer.requestDirtyThumbnailCapture(canvasView)
                 }
             } else {
                 setUnsavedChanges(false)
+                timelapseRecorder?.initializeForProject(
+                    enabled = lastTimelapseEnabled,
+                    projectKey = null,
+                    surfaceW = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth,
+                    surfaceH = canvasView.height.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenHeight
+                )
             }
             withContext(Dispatchers.IO) {
                 refreshMetricsInternal(storageManager)
@@ -1306,6 +1339,7 @@ class CanvasViewModel : ViewModel() {
         canvasView.backgroundColorRgb = colorRgb
         _uiState.update { it.copy(document = it.document.copy(canvasBackgroundColor = colorRgb)) }
         storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+        timelapseRecorder?.notifyActionSettled()
     }
 
     fun setShowNewProjectDialog(show: Boolean) {
@@ -1372,6 +1406,7 @@ class CanvasViewModel : ViewModel() {
             val newMeta = storageManager.createNewBlankProject(canvasView)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
+                timelapseRecorder?.onProjectChanged(null)
                 setUnsavedChanges(false)
                 applyDocumentMetadata(newMeta, canvasView)
                 onCreated()
@@ -1386,9 +1421,10 @@ class CanvasViewModel : ViewModel() {
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val title = _uiState.value.document.documentTitle
-            storageManager.saveCurrentProjectToLibrary(title, canvasView)
+            val summary = storageManager.saveCurrentProjectToLibrary(title, canvasView)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
+                timelapseRecorder?.promoteAutosaveToProject(summary.id)
                 setUnsavedChanges(false)
                 onSaved()
             }
@@ -1405,6 +1441,7 @@ class CanvasViewModel : ViewModel() {
             val loaded = storageManager.loadProjectFromLibrary(projectId, canvasView)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
+                timelapseRecorder?.onProjectChanged(projectId)
                 setUnsavedChanges(false)
                 if (loaded != null) {
                     applyDocumentMetadata(loaded, canvasView)
@@ -1423,6 +1460,7 @@ class CanvasViewModel : ViewModel() {
             storageManager.deleteProjectFromLibrary(projectId)
             refreshMetricsInternal(storageManager)
             withContext(Dispatchers.Main) {
+                timelapseRecorder?.deleteProjectData(projectId)
                 onDeleted()
             }
         }
@@ -1442,6 +1480,7 @@ class CanvasViewModel : ViewModel() {
                     refreshMetricsInternal(storageManager)
                     withContext(Dispatchers.Main) {
                         if (imported != null) {
+                            timelapseRecorder?.onProjectChanged(imported.projectId)
                             setUnsavedChanges(false)
                             applyDocumentMetadata(imported, canvasView)
                             onSuccess(imported.title)
@@ -1574,6 +1613,137 @@ class CanvasViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    private fun ensureTimelapseRecorder(canvasView: MiltonCanvasView) {
+        if (timelapseRecorder != null) return
+        val ctx = canvasView.context.applicationContext
+        val store = app.goodboy13.milton.core.timelapse.TimelapseStore(ctx)
+        timelapseStore = store
+        val recorder = app.goodboy13.milton.core.timelapse.TimelapseRecorder(
+            store = store,
+            onRequestCapture = { rect ->
+                val cv = boundCanvasView ?: return@TimelapseRecorder
+                cv.renderer.requestTimelapseCapture(cv, rect)
+            },
+            onFlushPendingPbo = {
+                val cv = boundCanvasView ?: return@TimelapseRecorder
+                cv.renderer.flushTimelapseCaptureSync(cv)
+            },
+            onCancelPendingGlCapture = {
+                boundCanvasView?.renderer?.cancelPendingTimelapseCapture()
+            }
+        )
+        timelapseRecorder = recorder
+        viewModelScope.launch {
+            recorder.state.collect { tlState ->
+                _uiState.update { it.copy(timelapse = tlState) }
+            }
+        }
+    }
+
+    fun setTimelapseEnabled(enabled: Boolean, canvasView: MiltonCanvasView) {
+        lastTimelapseEnabled = enabled
+        ensureTimelapseRecorder(canvasView)
+        val w = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth
+        val h = canvasView.height.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenHeight
+        timelapseRecorder?.onSurfaceSizeChanged(w, h)
+        timelapseRecorder?.setEnabled(enabled)
+    }
+
+    fun toggleTimelapseAdjustArea() {
+        val recorder = timelapseRecorder ?: return
+        val cur = recorder.state.value
+        if (cur is app.goodboy13.milton.core.timelapse.TimelapseState.IdleEmpty) {
+            recorder.setAdjustingArea(!cur.isAdjustingArea)
+        }
+    }
+
+    fun setTimelapseAdjustingArea(adjusting: Boolean) {
+        timelapseRecorder?.setAdjustingArea(adjusting)
+    }
+
+    fun updateTimelapseCaptureRect(rect: app.goodboy13.milton.core.timelapse.CaptureRectPx) {
+        timelapseRecorder?.updateCaptureRect(rect)
+    }
+
+    fun startTimelapse(quality: app.goodboy13.milton.core.timelapse.TimelapseFrameQuality, canvasView: MiltonCanvasView) {
+        ensureTimelapseRecorder(canvasView)
+        val w = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth
+        val h = canvasView.height.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenHeight
+        timelapseRecorder?.onSurfaceSizeChanged(w, h)
+        timelapseRecorder?.start(quality = quality, replaceExisting = true)
+    }
+
+    fun pauseTimelapse() {
+        timelapseRecorder?.pause()
+    }
+
+    fun resumeTimelapse(canvasView: MiltonCanvasView) {
+        val w = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth
+        val h = canvasView.height.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenHeight
+        timelapseRecorder?.onSurfaceSizeChanged(w, h)
+        timelapseRecorder?.resume()
+    }
+
+    fun stopTimelapse() {
+        timelapseRecorder?.stop()
+    }
+
+    fun clearTimelapse() {
+        timelapseRecorder?.clear()
+    }
+
+    fun cancelTimelapseExport() {
+        timelapseRecorder?.cancelExport()
+    }
+
+    suspend fun flushTimelapseForLifecycle(canvasView: MiltonCanvasView) {
+        timelapseRecorder?.pause(app.goodboy13.milton.core.timelapse.TimelapsePauseReason.APP_PAUSED)
+        canvasView.renderer.flushTimelapseCaptureSync(canvasView, timeoutMs = 800L)
+        timelapseRecorder?.awaitPendingEncodes()
+    }
+
+    fun exportTimelapseMp4(
+        context: Context,
+        config: app.goodboy13.milton.core.timelapse.TimelapseExportConfig,
+        onReadyToShare: (cacheFile: File, title: String) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val recorder = timelapseRecorder ?: run {
+            onError("Timelapse is not initialized")
+            return
+        }
+        val title = _uiState.value.document.documentTitle
+        val safeTitle = title.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifEmpty { "artwork" }
+        val filename = "${safeTitle}_timelapse_${System.currentTimeMillis()}.mp4"
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val outputFile = File(exportDir, filename)
+
+        recorder.exportToMp4(
+            scopeForExport = viewModelScope,
+            config = config,
+            backgroundColorRgb = _uiState.value.document.canvasBackgroundColor,
+            outputFile = outputFile,
+            onSuccess = { file ->
+                viewModelScope.launch(Dispatchers.IO) {
+                    app.goodboy13.milton.core.timelapse.TimelapseVideoExporter.saveToPublicMovies(
+                        context.applicationContext,
+                        file,
+                        filename
+                    )
+                    withContext(Dispatchers.Main) {
+                        onReadyToShare(file, title)
+                    }
+                }
+            },
+            onError = onError
+        )
+    }
+
+    override fun onCleared() {
+        timelapseRecorder?.release()
+        super.onCleared()
     }
 
     fun refreshProjectMetrics(storageManager: DocumentStorageManager) {

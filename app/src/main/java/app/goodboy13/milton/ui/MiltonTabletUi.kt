@@ -135,6 +135,10 @@ fun MiltonTabletUi(
         actions.layers.onLayersPanelVisibleChanged(showLayers)
     }
 
+    LaunchedEffect(options.timelapseEnabled) {
+        actions.timelapse.onEnabledChanged(options.timelapseEnabled)
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val containerW = constraints.maxWidth
         val containerH = constraints.maxHeight
@@ -187,6 +191,19 @@ fun MiltonTabletUi(
                     referenceImages = referenceImages.filter { it.id != toRemove.id }
                 },
                 modifier = Modifier.zIndex(2f)
+            )
+        }
+
+        // 0b. Timelapse screen-space capture box overlay (locked border is touch-transparent)
+        if (options.timelapseEnabled) {
+            app.goodboy13.milton.ui.timelapse.TimelapseOverlay(
+                state = state.timelapse,
+                showBorderWhenLocked = options.timelapseShowBorder,
+                surfaceWidthPx = containerW,
+                surfaceHeightPx = containerH,
+                onUpdateRect = actions.timelapse.onUpdateCaptureRect,
+                onDoneAdjusting = actions.timelapse.onDoneAdjusting,
+                modifier = Modifier.zIndex(if (state.timelapse is app.goodboy13.milton.core.timelapse.TimelapseState.IdleEmpty && state.timelapse.isAdjustingArea) 18f else 4f)
             )
         }
 
@@ -268,6 +285,7 @@ fun MiltonTabletUi(
                 onClearReferenceImages = { referenceImages = emptyList() },
                 isStrokePredictionEnabled = state.tool.isStrokePredictionEnabled,
                 onToggleStrokePrediction = actions.tool.onToggleStrokePrediction,
+                onToggleTimelapse = actions.timelapse.onEnabledChanged,
                 onResetView = actions.viewport.onResetCanvas,
                 onShowKeyboardShortcuts = actions.document.onShowKeyboardShortcuts,
                 onIsEditingTitleChange = { active -> actions.document.onTextInputActiveChanged("title", active) }
@@ -290,7 +308,26 @@ fun MiltonTabletUi(
                 recentColor = state.tool.recentColors.firstOrNull { it != state.tool.brushColorRgb },
                 eyedropper = state.tool.isEyedropperActive,
                 onPickColor = { updateWindows { it.toggle(CanvasPanel.Color, compact) } },
-                onEyedropper = actions.tool.onToggleEyedropper
+                onEyedropper = actions.tool.onToggleEyedropper,
+                timelapseControl = if (options.timelapseEnabled) {
+                    {
+                        app.goodboy13.milton.ui.timelapse.TimelapseToolbarControl(
+                            state = state.timelapse,
+                            showBorder = options.timelapseShowBorder,
+                            onToggleShowBorder = {
+                                studio.update(options.copy(timelapseShowBorder = !options.timelapseShowBorder))
+                            },
+                            onToggleAdjustArea = actions.timelapse.onToggleAdjustArea,
+                            onRequestStartDialog = actions.timelapse.onRequestStartDialog,
+                            onPause = actions.timelapse.onPause,
+                            onResume = actions.timelapse.onResume,
+                            onStop = actions.timelapse.onStop,
+                            onRequestExportDialog = actions.timelapse.onRequestExportDialog,
+                            onRequestClearDialog = actions.timelapse.onRequestClearDialog,
+                            onCancelExport = actions.timelapse.onCancelExport
+                        )
+                    }
+                } else null
             )
         }
 

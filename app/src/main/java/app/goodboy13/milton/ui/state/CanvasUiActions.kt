@@ -138,6 +138,26 @@ data class LiquifyActions(
 )
 
 /**
+ * Callbacks for screen-space timelapse recording and MP4 export.
+ */
+data class TimelapseActions(
+    val onEnabledChanged: (Boolean) -> Unit = {},
+    val onToggleAdjustArea: () -> Unit = {},
+    val onUpdateCaptureRect: (app.goodboy13.milton.core.timelapse.CaptureRectPx) -> Unit = {},
+    val onDoneAdjusting: () -> Unit = {},
+    val onRequestStartDialog: () -> Unit = {},
+    val onStart: (app.goodboy13.milton.core.timelapse.TimelapseFrameQuality) -> Unit = {},
+    val onPause: () -> Unit = {},
+    val onResume: () -> Unit = {},
+    val onStop: () -> Unit = {},
+    val onRequestExportDialog: () -> Unit = {},
+    val onExport: (app.goodboy13.milton.core.timelapse.TimelapseExportConfig) -> Unit = {},
+    val onCancelExport: () -> Unit = {},
+    val onRequestClearDialog: () -> Unit = {},
+    val onConfirmClear: () -> Unit = {}
+)
+
+/**
  * Consolidated action bundle passed to MiltonTabletUi.
  */
 data class CanvasUiActions(
@@ -146,5 +166,6 @@ data class CanvasUiActions(
     val document: DocumentActions = DocumentActions(),
     val layers: LayerActions = LayerActions(),
     val transform: TransformActions = TransformActions(),
-    val liquify: LiquifyActions = LiquifyActions()
+    val liquify: LiquifyActions = LiquifyActions(),
+    val timelapse: TimelapseActions = TimelapseActions()
 )

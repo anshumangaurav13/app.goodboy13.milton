@@ -125,6 +125,9 @@ sealed interface CanvasModalDialog {
     data class ConfirmDeleteProject(val projectId: String, val projectTitle: String) : CanvasModalDialog
     data class ConfirmDeleteLayer(val layerId: Long, val layerName: String) : CanvasModalDialog
     object KeyboardShortcuts : CanvasModalDialog
+    object TimelapseStart : CanvasModalDialog
+    object TimelapseExport : CanvasModalDialog
+    object TimelapseConfirmClear : CanvasModalDialog
 }
 
 /**
@@ -203,7 +206,8 @@ data class CanvasUiState(
     val layers: LayersUiState = LayersUiState(),
     val selectionState: SelectionState = SelectionState.Idle,
     val selectedTransformLayerIds: Set<Long> = emptySet(),
-    val modalDialog: CanvasModalDialog = CanvasModalDialog.None
+    val modalDialog: CanvasModalDialog = CanvasModalDialog.None,
+    val timelapse: app.goodboy13.milton.core.timelapse.TimelapseState = app.goodboy13.milton.core.timelapse.TimelapseState.Off
 ) {
     val canvasMode: CanvasMode
         get() = when {
