@@ -236,6 +236,12 @@ class MiltonCanvasView @JvmOverloads constructor(
             brushEngine.properties.hardness = value
         }
 
+    var brushSpacing: Float
+        get() = brushEngine.properties.spacing
+        set(value) {
+            brushEngine.properties.spacing = value.coerceIn(0.02f, 0.35f)
+        }
+
     var brushTilt: Float
         get() = brushEngine.properties.tilt
         set(value) {
@@ -449,6 +455,12 @@ class MiltonCanvasView @JvmOverloads constructor(
         get() = brushEngine.properties.activePreset
         set(value) {
             brushEngine.properties.activePreset = value
+        }
+
+    var activePaintPreset: String
+        get() = brushEngine.properties.activePaintPreset
+        set(value) {
+            brushEngine.properties.activePaintPreset = value
         }
 
     fun updatePhysicsParams() {

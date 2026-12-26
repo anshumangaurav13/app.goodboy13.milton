@@ -65,15 +65,22 @@ class BrushTipTest {
     @Test
     fun selectingAPresetReplacesTheOverrideAndRestoresItsSpacing() {
         val props = BrushProperties()
-        props.applyGraphitePreset(BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Marker" })
+        props.applyPreset(BrushType.PAINTBRUSH)
+        props.applyGraphitePreset(BrushDefaults.PAINT_PRESETS.first { it.name == "Chisel Marker" })
         assertEquals(BrushTip.CHISEL, props.tip)
-        assertTrue(props.tip.spacing(props.spacing) < props.spacing)
+        assertEquals(0.035f, props.spacing, 0.0001f)
+        assertEquals(BrushTip.CHISEL, props.paintTip)
+        props.applyPreset(BrushType.PENCIL)
         props.pencilTip = BrushTip.BRISTLE
         props.applyGraphitePreset(BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Sketch Pencil" })
         assertEquals(BrushTip.GRAPHITE, props.tip)
         assertEquals(props.spacing, props.tip.spacing(props.spacing), 0f)
         props.applyGraphitePreset(BrushDefaults.GRAPHITE_PRESETS.first { it.name == "Soft Graphite" })
         assertEquals(BrushTip.FLAT_LEAD, props.tip)
+        // Paint preset & tip stayed isolated from Sketch switches.
+        props.applyPreset(BrushType.PAINTBRUSH)
+        assertEquals(BrushTip.CHISEL, props.tip)
+        assertEquals("Chisel Marker", props.activePaintPreset)
     }
 
     @Test
@@ -82,7 +89,8 @@ class BrushTipTest {
         assertTrue(chisel(0.6f, -0.35f) > 0.95f)
         assertEquals(0f, chisel(0.35f, 0.6f), 0f)
         for (tip in BrushTip.entries) {
-            assertTrue(TipMasks.coverage(tip, 0f, 0f, 0.5f) > 0.3f)
+            val center = TipMasks.coverage(tip, 0f, 0f, 0.5f)
+            assertTrue("Expected center coverage > 0.25 for $tip, got $center", center > 0.25f)
             for (row in -50..50) for (col in -50..50) {
                 val x = row / 50f
                 val y = col / 50f

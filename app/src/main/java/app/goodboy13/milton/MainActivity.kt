@@ -263,6 +263,7 @@ class MainActivity : ComponentActivity() {
                         onBrushSizeChange = { viewModel.setBrushSize(it, canvasView) },
                         onBrushOpacityChange = { viewModel.setBrushOpacity(it, canvasView) },
                         onBrushHardnessChange = { viewModel.setBrushHardness(it, canvasView) },
+                        onBrushSpacingChange = { viewModel.setBrushSpacing(it, canvasView) },
                         onBrushTiltChange = { viewModel.setBrushTilt(it, canvasView) },
                         onBrushFlowChange = { viewModel.setBrushFlow(it, canvasView) },
                         onBrushStabilizerChange = { viewModel.setBrushStabilizer(it, canvasView) },

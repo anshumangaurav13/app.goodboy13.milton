@@ -97,6 +97,15 @@ object ToolPreferences {
         return getPrefs(context).getFloat("hardness_${type.name}", defaultHardness)
     }
 
+    // --- Per-Tool Spacing ---
+    fun saveToolSpacing(context: Context, type: BrushType, spacing: Float) {
+        getPrefs(context).edit().putFloat("spacing_${type.name}", spacing).apply()
+    }
+
+    fun loadToolSpacing(context: Context, type: BrushType, defaultSpacing: Float = BrushDefaults.getDefaultSpacing(type)): Float {
+        return getPrefs(context).getFloat("spacing_${type.name}", defaultSpacing)
+    }
+
     // --- Per-Tool Tilt Sensitivity / Effect ---
     fun saveToolTilt(context: Context, type: BrushType, tilt: Float) {
         getPrefs(context).edit().putFloat("tilt_${type.name}", tilt).apply()
@@ -197,6 +206,28 @@ object ToolPreferences {
 
     fun loadPencilTip(context: Context, fallback: BrushTip): BrushTip =
         BrushTip.fromName(getPrefs(context).getString("pencil_tip", fallback.name))
+
+    fun savePaintTip(context: Context, tip: BrushTip) {
+        getPrefs(context).edit().putString("paint_tip", tip.name).apply()
+    }
+
+    fun loadPaintTip(context: Context, fallback: BrushTip): BrushTip =
+        BrushTip.fromName(getPrefs(context).getString("paint_tip", fallback.name))
+
+    fun savePaintTipRotation(context: Context, rotation: TipRotation) {
+        getPrefs(context).edit()
+            .putFloat("paint_tip_degrees", rotation.degrees)
+            .putBoolean("paint_tip_follow_stylus", rotation.followStylus)
+            .apply()
+    }
+
+    fun loadPaintTipRotation(context: Context, fallback: TipRotation): TipRotation {
+        val prefs = getPrefs(context)
+        return TipRotation.restore(
+            prefs.getFloat("paint_tip_degrees", fallback.degrees),
+            prefs.getBoolean("paint_tip_follow_stylus", fallback.followStylus)
+        )
+    }
 
     fun saveToolGrainType(context: Context, type: BrushType, grainType: Int) {
         getPrefs(context).edit().putInt("grain_type_${type.name}", grainType).apply()
@@ -311,8 +342,17 @@ object ToolPreferences {
         return getPrefs(context).getString("active_graphite_preset", defaultPreset) ?: defaultPreset
     }
 
+    fun saveActivePaintPreset(context: Context, preset: String) {
+        getPrefs(context).edit().putString("active_paint_preset", preset).apply()
+    }
+
+    fun loadActivePaintPreset(context: Context, defaultPreset: String = BrushDefaults.DEFAULT_PAINT_PRESET): String {
+        return getPrefs(context).getString("active_paint_preset", defaultPreset) ?: defaultPreset
+    }
+
     // --- Custom Presets Serialization ---
     private const val KEY_CUSTOM_PRESETS = "custom_graphite_presets"
+    private const val KEY_CUSTOM_PAINT_PRESETS = "custom_paint_presets"
 
     private fun bezierToJson(curve: BezierControlPoints): org.json.JSONObject =
         org.json.JSONObject().apply {
@@ -356,6 +396,7 @@ object ToolPreferences {
                 put("maxDensity", p.maxDensity.toDouble())
                 put("tilt", p.tilt.toDouble())
                 put("flow", p.flow.toDouble())
+                put("spacing", p.spacing.toDouble())
                 put("stabilizer", p.stabilizer.toDouble())
                 put("wetness", p.wetness.toDouble())
                 put("multiply", p.multiply.toDouble())
@@ -411,6 +452,7 @@ object ToolPreferences {
                         maxDensity = maxD,
                         tilt = obj.optDouble("tilt", 0.50).toFloat(),
                         flow = obj.optDouble("flow", 1.0).toFloat(),
+                        spacing = obj.optDouble("spacing", BrushDefaults.PENCIL.spacing.toDouble()).toFloat(),
                         stabilizer = obj.optDouble("stabilizer", 0.0).toFloat(),
                         sizeBezier = jsonToBezier(obj.optJSONObject("sizeBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD),
                         sizeVelocityBezier = jsonToBezier(obj.optJSONObject("sizeVelocityBezier"), neutral),
@@ -444,6 +486,16 @@ object ToolPreferences {
 
     fun loadCustomPresets(context: Context): List<app.goodboy13.milton.core.constants.GraphitePreset> {
         val str = getPrefs(context).getString(KEY_CUSTOM_PRESETS, null)
+        return deserializePresets(str)
+    }
+
+    fun saveCustomPaintPresets(context: Context, presets: List<app.goodboy13.milton.core.constants.GraphitePreset>) {
+        val serialized = serializePresets(presets)
+        getPrefs(context).edit().putString(KEY_CUSTOM_PAINT_PRESETS, serialized).apply()
+    }
+
+    fun loadCustomPaintPresets(context: Context): List<app.goodboy13.milton.core.constants.GraphitePreset> {
+        val str = getPrefs(context).getString(KEY_CUSTOM_PAINT_PRESETS, null)
         return deserializePresets(str)
     }
 

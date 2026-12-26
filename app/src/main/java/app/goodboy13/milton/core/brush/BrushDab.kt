@@ -30,8 +30,8 @@ data class BrushDab(
 
 enum class BrushType(val displayName: String) {
     PEN("Pen"),
-    PENCIL("Brush"),
-    PAINTBRUSH("Paintbrush"),
+    PENCIL("Sketch"),
+    PAINTBRUSH("Paint"),
     ERASER("Eraser"),
     LASSO("Lasso"),
     LIQUIFY("Liquify")
@@ -72,24 +72,31 @@ data class BrushProperties(
     var jitter: Float = BrushDefaults.getDefaultJitter(BrushType.PENCIL),
     var paperBite: Float = BrushDefaults.getDefaultPaperBite(BrushType.PENCIL),
     var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
+    var activePaintPreset: String = BrushDefaults.DEFAULT_PAINT_PRESET,
     var pencilTip: BrushTip = BrushTip.GRAPHITE,
-    var pencilRotation: TipRotation = BrushDefaults.SKETCH_ROTATION
+    var pencilRotation: TipRotation = BrushDefaults.SKETCH_ROTATION,
+    var paintTip: BrushTip = BrushTip.ROUND,
+    var paintRotation: TipRotation = BrushDefaults.PAINT_ROTATION
 ) {
     val tip: BrushTip
         get() = when (brushType) {
             BrushType.PENCIL -> pencilTip
-            BrushType.PAINTBRUSH -> BrushTip.BRISTLE
+            BrushType.PAINTBRUSH -> paintTip
             else -> BrushTip.ROUND
         }
 
     val tipRotation: TipRotation
-        get() = if (brushType == BrushType.PENCIL && tip != BrushTip.ROUND && tip != BrushTip.BALLPOINT) pencilRotation else TipRotation.DEFAULT
+        get() = when {
+            brushType == BrushType.PENCIL && tip != BrushTip.ROUND && tip != BrushTip.BALLPOINT -> pencilRotation
+            brushType == BrushType.PAINTBRUSH && tip != BrushTip.ROUND && tip != BrushTip.BALLPOINT -> paintRotation
+            else -> TipRotation.DEFAULT
+        }
 
     val dabMode: Int get() = tip.pack(brushMode)
 
     // The size curve sets taper. Keep a sub-pixel floor for continuous hairlines.
     val minRadius: Float
-        get() = if (brushType == BrushType.PENCIL) 0.75f else (size * 0.10f).coerceIn(1.2f, 20f)
+        get() = if (brushType == BrushType.PENCIL || brushType == BrushType.PAINTBRUSH) 0.75f else (size * 0.10f).coerceIn(1.2f, 20f)
 
     // Legacy alias
     var bezierConfig: BezierControlPoints
@@ -102,6 +109,7 @@ data class BrushProperties(
     private val savedTilts = BrushType.values().associateWith { BrushDefaults.getDefaultTilt(it) }.toMutableMap()
     private val savedFlows = BrushType.values().associateWith { BrushDefaults.getDefaultFlow(it) }.toMutableMap()
     private val savedHardnesses = BrushType.values().associateWith { BrushDefaults.getDefaultHardness(it) }.toMutableMap()
+    private val savedSpacings = BrushType.values().associateWith { BrushDefaults.getDefaultSpacing(it) }.toMutableMap()
     private val savedSizeBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultSizeBezier(it) }.toMutableMap()
     private val savedSizeVelocityBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultSizeVelocityBezier(it) }.toMutableMap()
     private val savedOpacityBeziers = BrushType.values().associateWith { BrushDefaults.getDefaultOpacityBezier(it) }.toMutableMap()
@@ -126,11 +134,18 @@ data class BrushProperties(
     private val savedPaperBites = BrushType.values().associateWith { BrushDefaults.getDefaultPaperBite(it) }.toMutableMap()
 
     fun applyGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset) {
-        activePreset = preset.name
-        pencilTip = preset.tip
-        pencilRotation = preset.tipRotation
+        if (brushType == BrushType.PAINTBRUSH) {
+            activePaintPreset = preset.name
+            paintTip = preset.tip
+            paintRotation = preset.tipRotation
+        } else {
+            activePreset = preset.name
+            pencilTip = preset.tip
+            pencilRotation = preset.tipRotation
+        }
         size = preset.size
         opacity = preset.opacity
+        spacing = preset.spacing.coerceIn(0.02f, 0.35f)
         hardness = preset.hardness
         particleNoise = preset.particleNoise
         grainDepth = preset.grainDepth
@@ -167,6 +182,7 @@ data class BrushProperties(
             savedTilts[brushType] = tilt
             savedFlows[brushType] = flow
             savedHardnesses[brushType] = hardness
+            savedSpacings[brushType] = spacing
             savedSizeBeziers[brushType] = sizeBezierConfig
             savedSizeVelocityBeziers[brushType] = sizeVelocityBezierConfig
             savedOpacityBeziers[brushType] = opacityBezierConfig
@@ -222,7 +238,11 @@ data class BrushProperties(
         paperBite = savedPaperBites[type] ?: BrushDefaults.getDefaultPaperBite(type)
 
         val preset = BrushDefaults.getPreset(type)
-        spacing = preset.spacing
+        spacing = if (type == BrushType.PAINTBRUSH) {
+            savedSpacings[type] ?: preset.spacing
+        } else {
+            preset.spacing
+        }
         brushMode = preset.brushMode
         isEraser = preset.isEraser
     }
@@ -235,6 +255,7 @@ data class BrushProperties(
             savedTilts[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolTilt(context, t, savedTilts[t] ?: BrushDefaults.getDefaultTilt(t))
             savedFlows[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolFlow(context, t, savedFlows[t] ?: BrushDefaults.getDefaultFlow(t))
             savedHardnesses[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolHardness(context, t, savedHardnesses[t] ?: BrushDefaults.getDefaultHardness(t))
+            savedSpacings[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSpacing(context, t, savedSpacings[t] ?: BrushDefaults.getDefaultSpacing(t))
             savedSizeBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSizeBezier(context, t, savedSizeBeziers[t] ?: BrushDefaults.getDefaultSizeBezier(t))
             savedSizeVelocityBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSizeVelocityBezier(context, t, savedSizeVelocityBeziers[t] ?: BrushDefaults.getDefaultSizeVelocityBezier(t))
             savedOpacityBeziers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolOpacityBezier(context, t, savedOpacityBeziers[t] ?: BrushDefaults.getDefaultOpacityBezier(t))
@@ -271,6 +292,12 @@ data class BrushProperties(
         )
         val customPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPresets(context)
         val selected = (BrushDefaults.GRAPHITE_PRESETS + customPresets).firstOrNull { it.name == loadedPreset }
+        val loadedPaintPreset = app.goodboy13.milton.core.preferences.ToolPreferences.loadActivePaintPreset(
+            context,
+            BrushDefaults.DEFAULT_PAINT_PRESET
+        )
+        val customPaintPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPaintPresets(context)
+        val selectedPaint = (BrushDefaults.PAINT_PRESETS + customPaintPresets).firstOrNull { it.name == loadedPaintPreset }
         val active = app.goodboy13.milton.core.preferences.ToolPreferences.loadActiveBrushType(context)
 
         activePreset = selected?.name ?: BrushDefaults.DEFAULT_GRAPHITE_PRESET
@@ -282,6 +309,15 @@ data class BrushProperties(
             pencilTip = app.goodboy13.milton.core.preferences.ToolPreferences.loadPencilTip(context, selected.tip)
             pencilRotation = app.goodboy13.milton.core.preferences.ToolPreferences.loadTipRotation(context, selected.tipRotation)
         }
+        activePaintPreset = selectedPaint?.name ?: BrushDefaults.DEFAULT_PAINT_PRESET
+        if (selectedPaint == null) {
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(context, activePaintPreset)
+            paintTip = BrushTip.ROUND
+            paintRotation = BrushDefaults.PAINT_ROTATION
+        } else {
+            paintTip = app.goodboy13.milton.core.preferences.ToolPreferences.loadPaintTip(context, selectedPaint.tip)
+            paintRotation = app.goodboy13.milton.core.preferences.ToolPreferences.loadPaintTipRotation(context, selectedPaint.tipRotation)
+        }
         applyPreset(active, saveCurrentFirst = false)
     }
 
@@ -292,6 +328,7 @@ data class BrushProperties(
         savedTilts[brushType] = tilt
         savedFlows[brushType] = flow
         savedHardnesses[brushType] = hardness
+        savedSpacings[brushType] = spacing
         savedSizeBeziers[brushType] = sizeBezierConfig
         savedSizeVelocityBeziers[brushType] = sizeVelocityBezierConfig
         savedOpacityBeziers[brushType] = opacityBezierConfig
@@ -315,8 +352,11 @@ data class BrushProperties(
         savedJitters[brushType] = jitter
         savedPaperBites[brushType] = paperBite
         app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
+        app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(context, activePaintPreset)
         app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(context, pencilTip)
         app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(context, pencilRotation)
+        app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTip(context, paintTip)
+        app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTipRotation(context, paintRotation)
         app.goodboy13.milton.core.preferences.ToolPreferences.saveActiveBrushType(context, brushType)
         for (t in BrushType.values()) {
             savedSizes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSize(context, t, it) }
@@ -325,6 +365,7 @@ data class BrushProperties(
             savedTilts[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTilt(context, t, it) }
             savedFlows[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlow(context, t, it) }
             savedHardnesses[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardness(context, t, it) }
+            savedSpacings[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSpacing(context, t, it) }
             savedSizeBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeBezier(context, t, it) }
             savedSizeVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeVelocityBezier(context, t, it) }
             savedOpacityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityBezier(context, t, it) }

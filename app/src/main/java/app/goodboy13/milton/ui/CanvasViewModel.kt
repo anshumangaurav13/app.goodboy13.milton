@@ -252,6 +252,7 @@ class CanvasViewModel : ViewModel() {
         val color = app.goodboy13.milton.core.preferences.ToolPreferences.loadBrushColor(context, canvasView.brushColorRgb)
         val recents = app.goodboy13.milton.core.preferences.ToolPreferences.loadRecentColors(context)
         val customPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPresets(context)
+        val customPaintPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPaintPresets(context)
         val strokePrediction = app.goodboy13.milton.core.preferences.ToolPreferences.loadStrokePredictionEnabled(context)
         canvasView.isStrokePredictionEnabled = strokePrediction
         _uiState.update { state ->
@@ -261,6 +262,7 @@ class CanvasViewModel : ViewModel() {
                     brushSize = canvasView.brushSize,
                     brushOpacity = canvasView.brushOpacity,
                     brushHardness = canvasView.brushHardness,
+                    brushSpacing = canvasView.brushSpacing,
                     brushTilt = canvasView.brushTilt,
                     brushFlow = canvasView.brushFlow,
                     brushStabilizer = canvasView.brushStabilizer,
@@ -291,7 +293,9 @@ class CanvasViewModel : ViewModel() {
                     paperBite = canvasView.paperBite,
                     isStrokePredictionEnabled = canvasView.isStrokePredictionEnabled,
                     activePreset = canvasView.activePreset,
+                    activePaintPreset = canvasView.activePaintPreset,
                     customPresets = customPresets,
+                    customPaintPresets = customPaintPresets,
                     recentColors = recents
                 )
             )
@@ -305,6 +309,7 @@ class CanvasViewModel : ViewModel() {
                     brushSize = canvasView.brushSize,
                     brushOpacity = canvasView.brushOpacity,
                     brushHardness = canvasView.brushHardness,
+                    brushSpacing = canvasView.brushSpacing,
                     brushTilt = canvasView.brushTilt,
                     brushFlow = canvasView.brushFlow,
                     brushStabilizer = canvasView.brushStabilizer,
@@ -332,7 +337,8 @@ class CanvasViewModel : ViewModel() {
                     brushSkip = canvasView.brushSkip,
                     brushJitter = canvasView.brushJitter,
                     paperBite = canvasView.paperBite,
-                    activePreset = canvasView.activePreset
+                    activePreset = canvasView.activePreset,
+                    activePaintPreset = canvasView.activePaintPreset
                 ),
                 viewport = state.viewport.copy(
                     isCanvasFlipped = canvasView.isCanvasFlipped
@@ -443,6 +449,7 @@ class CanvasViewModel : ViewModel() {
                     brushSize = canvasView.brushSize,
                     brushOpacity = canvasView.brushOpacity,
                     brushHardness = canvasView.brushHardness,
+                    brushSpacing = canvasView.brushSpacing,
                     brushTilt = canvasView.brushTilt,
                     brushFlow = canvasView.brushFlow,
                     brushStabilizer = canvasView.brushStabilizer,
@@ -470,7 +477,8 @@ class CanvasViewModel : ViewModel() {
                     brushSkip = canvasView.brushSkip,
                     brushJitter = canvasView.brushJitter,
                     paperBite = canvasView.paperBite,
-                    activePreset = canvasView.activePreset
+                    activePreset = canvasView.activePreset,
+                    activePaintPreset = canvasView.activePaintPreset
                 )
             )
         }
@@ -667,6 +675,15 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(brushTilt = tilt)) }
     }
 
+    fun setBrushSpacing(spacing: Float, canvasView: MiltonCanvasView) {
+        val clamped = spacing.coerceIn(0.02f, 0.35f)
+        canvasView.brushSpacing = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSpacing(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushSpacing = clamped)) }
+    }
+
     fun setBrushFlow(flow: Float, canvasView: MiltonCanvasView) {
         val clamped = flow.coerceIn(0.01f, 1f)
         canvasView.brushFlow = clamped
@@ -777,17 +794,33 @@ class CanvasViewModel : ViewModel() {
     }
 
     fun setBrushTip(tip: BrushTip, canvasView: MiltonCanvasView) {
-        if (canvasView.brushType != BrushType.PENCIL) return
-        canvasView.brushEngine.properties.pencilTip = tip
-        appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(it, tip) }
+        when (canvasView.brushType) {
+            BrushType.PENCIL -> {
+                canvasView.brushEngine.properties.pencilTip = tip
+                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(it, tip) }
+            }
+            BrushType.PAINTBRUSH -> {
+                canvasView.brushEngine.properties.paintTip = tip
+                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTip(it, tip) }
+            }
+            else -> return
+        }
         val rotation = canvasView.brushEngine.properties.tipRotation
         _uiState.update { it.copy(tool = it.tool.copy(tip = tip, tipRotation = rotation)) }
     }
 
     fun setTipRotation(rotation: TipRotation, canvasView: MiltonCanvasView) {
-        if (canvasView.brushType != BrushType.PENCIL) return
-        canvasView.brushEngine.properties.pencilRotation = rotation
-        appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(it, rotation) }
+        when (canvasView.brushType) {
+            BrushType.PENCIL -> {
+                canvasView.brushEngine.properties.pencilRotation = rotation
+                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(it, rotation) }
+            }
+            BrushType.PAINTBRUSH -> {
+                canvasView.brushEngine.properties.paintRotation = rotation
+                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTipRotation(it, rotation) }
+            }
+            else -> return
+        }
         _uiState.update { it.copy(tool = it.tool.copy(tipRotation = rotation)) }
     }
 
@@ -906,9 +939,11 @@ class CanvasViewModel : ViewModel() {
     }
 
     fun selectGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset, canvasView: MiltonCanvasView) {
+        val isPaint = canvasView.brushType == BrushType.PAINTBRUSH
         canvasView.brushEngine.properties.applyGraphitePreset(preset)
         canvasView.brushSize = preset.size
         canvasView.brushOpacity = preset.opacity
+        canvasView.brushSpacing = preset.spacing
         canvasView.brushHardness = preset.hardness
         canvasView.particleNoise = preset.particleNoise
         canvasView.grainDepth = preset.grainDepth
@@ -935,7 +970,11 @@ class CanvasViewModel : ViewModel() {
         canvasView.flowBezierConfig = preset.flowBezier
         canvasView.flowVelocityBezierConfig = preset.flowVelocityBezier
         canvasView.tiltBezierConfig = preset.tiltBezier
-        canvasView.activePreset = preset.name
+        if (isPaint) {
+            canvasView.activePaintPreset = preset.name
+        } else {
+            canvasView.activePreset = preset.name
+        }
         canvasView.updatePhysicsParams()
 
         appContext?.let { ctx ->
@@ -947,6 +986,7 @@ class CanvasViewModel : ViewModel() {
                 tool = it.tool.copy(
                     brushSize = preset.size,
                     brushOpacity = preset.opacity,
+                    brushSpacing = preset.spacing,
                     brushHardness = preset.hardness,
                     particleNoise = preset.particleNoise,
                     grainDepth = preset.grainDepth,
@@ -975,13 +1015,15 @@ class CanvasViewModel : ViewModel() {
                     flowBezierConfig = preset.flowBezier,
                     flowVelocityBezierConfig = preset.flowVelocityBezier,
                     tiltBezierConfig = preset.tiltBezier,
-                    activePreset = preset.name
+                    activePreset = if (isPaint) it.tool.activePreset else preset.name,
+                    activePaintPreset = if (isPaint) preset.name else it.tool.activePaintPreset
                 )
             )
         }
     }
 
     fun saveCurrentAsPreset(name: String, canvasView: MiltonCanvasView) {
+        val isPaint = canvasView.brushType == BrushType.PAINTBRUSH
         val cleanName = name.trim().ifEmpty { "Custom Preset" }
         val newPreset = app.goodboy13.milton.core.constants.GraphitePreset(
             name = cleanName,
@@ -1005,6 +1047,7 @@ class CanvasViewModel : ViewModel() {
             paperBite = canvasView.paperBite,
             tilt = canvasView.brushTilt,
             flow = canvasView.brushFlow,
+            spacing = canvasView.brushSpacing,
             stabilizer = canvasView.brushStabilizer,
             sizeBezier = canvasView.sizeBezierConfig,
             sizeVelocityBezier = canvasView.sizeVelocityBezierConfig,
@@ -1017,23 +1060,53 @@ class CanvasViewModel : ViewModel() {
             tiltBezier = canvasView.tiltBezierConfig,
             isCustom = true
         )
-        val updated = _uiState.value.tool.customPresets.filter { it.name != newPreset.name } + newPreset
-        appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPresets(ctx, updated)
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(ctx, cleanName)
-        }
-        canvasView.activePreset = cleanName
-        _uiState.update {
-            it.copy(
-                tool = it.tool.copy(
-                    customPresets = updated,
-                    activePreset = cleanName
-                )
-            )
+        if (isPaint) {
+            val updated = _uiState.value.tool.customPaintPresets.filter { it.name != newPreset.name } + newPreset
+            appContext?.let { ctx ->
+                app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPaintPresets(ctx, updated)
+                app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(ctx, cleanName)
+            }
+            canvasView.activePaintPreset = cleanName
+            _uiState.update {
+                it.copy(tool = it.tool.copy(customPaintPresets = updated, activePaintPreset = cleanName))
+            }
+        } else {
+            val updated = _uiState.value.tool.customPresets.filter { it.name != newPreset.name } + newPreset
+            appContext?.let { ctx ->
+                app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPresets(ctx, updated)
+                app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(ctx, cleanName)
+            }
+            canvasView.activePreset = cleanName
+            _uiState.update {
+                it.copy(tool = it.tool.copy(customPresets = updated, activePreset = cleanName))
+            }
         }
     }
 
     fun deleteCustomPreset(presetName: String, canvasView: MiltonCanvasView? = null) {
+        val isPaint = canvasView?.brushType == BrushType.PAINTBRUSH || _uiState.value.tool.brushType == BrushType.PAINTBRUSH
+        if (isPaint) {
+            val updated = _uiState.value.tool.customPaintPresets.filter { it.name != presetName }
+            val wasActive = _uiState.value.tool.activePaintPreset == presetName
+            val fallbackName = if (wasActive) BrushDefaults.DEFAULT_PAINT_PRESET else _uiState.value.tool.activePaintPreset
+            appContext?.let { ctx ->
+                app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPaintPresets(ctx, updated)
+                if (wasActive) {
+                    app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(ctx, fallbackName)
+                }
+            }
+            if (wasActive && canvasView != null) {
+                val fallbackPreset = BrushDefaults.PAINT_PRESETS.firstOrNull { it.name == fallbackName }
+                    ?: BrushDefaults.PAINT_PRESETS.first()
+                selectGraphitePreset(fallbackPreset, canvasView)
+                _uiState.update { it.copy(tool = it.tool.copy(customPaintPresets = updated)) }
+            } else {
+                _uiState.update {
+                    it.copy(tool = it.tool.copy(customPaintPresets = updated, activePaintPreset = fallbackName))
+                }
+            }
+            return
+        }
         val updated = _uiState.value.tool.customPresets.filter { it.name != presetName }
         val wasActive = _uiState.value.tool.activePreset == presetName
         val fallbackName = if (wasActive) {
@@ -1128,7 +1201,7 @@ class CanvasViewModel : ViewModel() {
     }
 
     fun selectPaintbrush(canvasView: MiltonCanvasView) {
-        setBrushType(BrushType.PENCIL, canvasView)
+        setBrushType(BrushType.PAINTBRUSH, canvasView)
     }
 
     fun swapRecentColor(canvasView: MiltonCanvasView) {

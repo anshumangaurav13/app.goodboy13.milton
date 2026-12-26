@@ -52,13 +52,14 @@ internal fun BrushTipPicker(
     onChange: (BrushTip) -> Unit,
     rotation: TipRotation,
     onRotationChange: (TipRotation) -> Unit,
-    onTextInputActiveChanged: (Boolean) -> Unit
+    onTextInputActiveChanged: (Boolean) -> Unit,
+    tips: List<BrushTip> = BrushTip.entries
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionMicroLabel("Tip · ${current.label}")
-        BrushTip.entries.chunked(3).forEach { tips ->
+        tips.chunked(3).forEach { rowTips ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (tip in tips) {
+                for (tip in rowTips) {
                     val active = current == tip
                     Surface(
                         modifier = Modifier.weight(1f).height(38.dp).semantics { selected = active },
@@ -79,6 +80,9 @@ internal fun BrushTipPicker(
                             modifier = Modifier.padding(6.dp).rotate(if (active) rotation.degrees else 0f)
                         )
                     }
+                }
+                repeat((3 - rowTips.size).coerceAtLeast(0)) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 }
             }
         }

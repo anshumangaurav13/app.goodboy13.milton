@@ -30,6 +30,8 @@ import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.ui.components.EraserIcon
 import app.goodboy13.milton.ui.components.LassoIcon
 import app.goodboy13.milton.ui.components.LiquifyIcon
+import app.goodboy13.milton.ui.components.PaintbrushIcon
+import app.goodboy13.milton.ui.components.PencilIcon
 import app.goodboy13.milton.ui.state.ToolActions
 import app.goodboy13.milton.ui.state.ToolUiState
 import app.goodboy13.milton.ui.theme.FloatingSurface
@@ -58,11 +60,8 @@ fun TabletToolRail(
             Box(grip.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(18.dp, 2.dp).background(Style.BorderStrong, CircleShape))
             }
-            val active = when (tool.brushType) {
-                BrushType.PAINTBRUSH, BrushType.PEN -> BrushType.PENCIL
-                else -> tool.brushType
-            }
-            for (brush in listOf(BrushType.PENCIL, BrushType.ERASER, BrushType.LASSO, BrushType.LIQUIFY)) {
+            val active = if (tool.brushType == BrushType.PEN) BrushType.PENCIL else tool.brushType
+            for (brush in listOf(BrushType.PENCIL, BrushType.PAINTBRUSH, BrushType.ERASER, BrushType.LASSO, BrushType.LIQUIFY)) {
                 val selected = active == brush && !tool.isEyedropperActive
                 ToolButton(brush, selected, onTap = {
                     if (!selected) actions.onBrushTypeChange(brush)
@@ -129,6 +128,8 @@ private fun ToolButton(brush: BrushType, active: Boolean, onTap: () -> Unit, onH
         contentAlignment = Alignment.Center
     ) {
         when (brush) {
+            BrushType.PENCIL -> PencilIcon(tint, icon)
+            BrushType.PAINTBRUSH -> PaintbrushIcon(tint, icon)
             BrushType.ERASER -> EraserIcon(tint, icon)
             BrushType.LASSO -> LassoIcon(tint, icon)
             BrushType.LIQUIFY -> LiquifyIcon(tint, icon)

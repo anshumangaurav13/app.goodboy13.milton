@@ -14,6 +14,7 @@ data class ToolActions(
     val onBrushOpacityChange: (Float) -> Unit = {},
     val onBrushStabilizerChange: (Float) -> Unit = {},
     val onBrushHardnessChange: (Float) -> Unit = {},
+    val onBrushSpacingChange: (Float) -> Unit = {},
     val onBrushTiltChange: (Float) -> Unit = {},
     val onBrushFlowChange: (Float) -> Unit = {},
     val onBrushColorChange: (Int) -> Unit = {},

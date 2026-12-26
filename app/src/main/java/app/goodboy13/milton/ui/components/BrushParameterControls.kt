@@ -99,6 +99,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -619,6 +620,7 @@ private fun renderStrokePreviewIntoScratch(
     skip: Float = 0f,
     jitter: Float = 0f,
     paperBite: Float = 0f,
+    customSpacing: Float = BrushDefaults.getDefaultSpacing(brushType),
     scratch: StrokePreviewScratch
 ): Bitmap {
     val width = scratch.width
@@ -685,7 +687,7 @@ private fun renderStrokePreviewIntoScratch(
     val radians = tipDegrees * (PI.toFloat() / 180f)
     val cosTip = cos(radians)
     val sinTip = sin(radians)
-    val spacing = tip.spacing(BrushDefaults.getDefaultSpacing(brushType))
+    val spacing = tip.spacing(if (brushType == BrushType.PAINTBRUSH) customSpacing else BrushDefaults.getDefaultSpacing(brushType))
     var t = 0f
     var i = 0
     while (t <= 1f) {
@@ -716,15 +718,27 @@ private fun renderStrokePreviewIntoScratch(
         val minAlpha = opacityBezierConfig.minPercent.coerceIn(0f, 1f).coerceAtMost(maxAlpha)
         val normOpacityY = opacityBezierConfig.solveNormalizedY(rawP)
         val baseAlphaVal = (minAlpha + (maxAlpha - minAlpha) * normOpacityY) * opacityVelocityBezierConfig.solveY(rawV)
-        val flowFactor = if (brushType == BrushType.PENCIL) {
+        val isPaint = brushType == BrushType.PAINTBRUSH
+        val isSketch = brushType == BrushType.PENCIL
+        val flowFactor = if (isSketch || isPaint) {
             (brushFlow * flowBezierConfig.solveY(rawP) * flowVelocityBezierConfig.solveY(rawV)).coerceIn(0f, 1f)
         } else 1f
-        val jAlpha = if (brushType == BrushType.ERASER) 0f else jitter
+        val jAlpha = if (brushType == BrushType.ERASER || isPaint) 0f else jitter
         val hLat = (previewHash12(i * 3.17f, 11.7f) * 2f - 1f) * jAlpha
         val hRad = (previewHash12(i * 7.41f, 23.3f) * 2f - 1f) * jAlpha
-        val dabAlpha = previewClamp01((baseAlphaVal + (1f - baseAlphaVal) * 0.48f * poolF) * flowFactor * (1f + 0.45f * poolF) * (1f - 0.45f * skipF))
+        val dabAlpha = if (isPaint) {
+            val f = flowFactor
+            val s = spacing.coerceIn(0.02f, 0.35f)
+            if (f >= 0.98f) f else {
+                val comp = 1f - (1f - f.coerceAtMost(0.999f)).toDouble().pow((s * 2.0).toDouble()).toFloat()
+                val blendT = previewSmoothstep(0.82f, 0.98f, f)
+                previewClamp01(comp * (1f - blendT) + f * blendT)
+            }
+        } else {
+            previewClamp01((baseAlphaVal + (1f - baseAlphaVal) * 0.48f * poolF) * flowFactor * (1f + 0.45f * poolF) * (1f - 0.45f * skipF))
+        }
 
-        val tiltResponse = if (brushType == BrushType.PENCIL) tiltBezierConfig.solveY(rawP * 0.28f) else 0f
+        val tiltResponse = if (isSketch || isPaint) tiltBezierConfig.solveY(rawP * 0.28f) else 0f
         val tiltFactor = 1f + tiltResponse * brushTilt * 3.5f
         // Scale down by sqrt(2) to keep preview thickness steady after 2x world sizing for 50% zoom.
         val baseRadius = (sqrt(brushSize) * 1.17f * mappedSizeP * tiltFactor).coerceIn(1f, height * 0.42f)
@@ -762,10 +776,23 @@ private fun renderStrokePreviewIntoScratch(
                 val wetHardness = effHardness + (effHardness.coerceAtMost(0.68f) - effHardness) * (wetness * 0.55f)
                 val tipX = (dx * cosTip + dy * sinTip) / radius
                 val tipY = (dy * cosTip - dx * sinTip) / radius
-                val leadEdge = TipMasks.coverage(tip, tipX, tipY, wetHardness, wetBleed * wSmooth)
+                val leadEdge = if (isPaint) {
+                    val rawCov = TipMasks.coverage(tip, tipX, tipY, if (effHardness < 0.5f) 0f else effHardness, wetBleed * wSmooth)
+                    if (effHardness < 0.5f) {
+                        val gamma = 2.4f + (1.0f - 2.4f) * (effHardness * 2f)
+                        rawCov.toDouble().pow(gamma.toDouble()).toFloat()
+                    } else rawCov
+                } else {
+                    TipMasks.coverage(tip, tipX, tipY, wetHardness, wetBleed * wSmooth)
+                }
                 var coverage = leadEdge * dabAlpha
 
-                if (brushType == BrushType.PENCIL) {
+                if (isPaint && grainDepth > 0.005f) {
+                    val pressFill = previewSmoothstep(0.15f, 0.90f, rawP)
+                    val depth = grainDepth * (1f - 0.55f * pressFill)
+                    val grainMask = (1f + ((0.35f + 0.85f * tooth) - 1f) * depth).coerceIn(0.10f, 1f)
+                    coverage *= grainMask
+                } else if (brushType == BrushType.PENCIL) {
                     val effectiveTooth = tooth * (1f - wetness) + (1f - tooth * 0.85f) * wetness
                     val toothMod = effectiveTooth * 2f - 1f
                     val contrast = (0.65f - 0.45f * rawP) * (1f - wetness) + (0.32f - 0.18f * rawP) * wetness
@@ -800,7 +827,10 @@ private fun renderStrokePreviewIntoScratch(
 
                 if (coverage > 0.002f) {
                     val prevA = alphaAccum[idx]
-                    alphaAccum[idx] = if (wetness > 0.005f || multiply > 0.005f) {
+                    alphaAccum[idx] = if (isPaint) {
+                        val ceiling = maxOf(prevA, baseAlphaVal)
+                        minOf(prevA + coverage * (1f - prevA), ceiling)
+                    } else if (wetness > 0.005f || multiply > 0.005f) {
                         maxOf(prevA, coverage)
                     } else {
                         prevA + coverage * (1f - prevA)
@@ -903,6 +933,7 @@ fun StrokePreviewBox(
     brushTilt: Float = 0.5f,
     tiltBezierConfig: BezierControlPoints = BezierControlPoints(),
     brushHardness: Float = 0.70f,
+    brushSpacing: Float = BrushDefaults.PENCIL.spacing,
     brushFlow: Float = 1.0f,
     sizeVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     opacityVelocityBezierConfig: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
@@ -955,6 +986,7 @@ fun StrokePreviewBox(
         brushTilt,
         tiltBezierConfig,
         brushHardness,
+        brushSpacing,
         brushFlow,
         sizeVelocityBezierConfig,
         opacityVelocityBezierConfig,
@@ -989,6 +1021,7 @@ fun StrokePreviewBox(
                 tiltBezierConfig = tiltBezierConfig,
                 brushHardness = brushHardness,
                 brushFlow = brushFlow,
+                customSpacing = brushSpacing,
                 sizeVelocityBezierConfig = sizeVelocityBezierConfig,
                 opacityVelocityBezierConfig = opacityVelocityBezierConfig,
                 hardnessBezierConfig = hardnessBezierConfig,
@@ -1116,6 +1149,8 @@ fun BrushStudioPopover(
     onBrushOpacityChange: (Float) -> Unit,
     brushHardness: Float = 0.70f,
     onBrushHardnessChange: (Float) -> Unit = {},
+    brushSpacing: Float = BrushDefaults.PENCIL.spacing,
+    onBrushSpacingChange: (Float) -> Unit = {},
     brushTilt: Float = 0.50f,
     onBrushTiltChange: (Float) -> Unit = {},
     brushFlow: Float = 1.0f,
@@ -1289,11 +1324,14 @@ fun BrushStudioPopover(
                     return@Column
                 }
 
-                // 1. Compact 2-Row Side-Scrolling Preset Strip + Inline Save Action (Brush tool only)
-                if (brushType == BrushType.PENCIL) {
+                // 1. Compact 2-Row Side-Scrolling Preset Strip + Inline Save Action (Sketch & Paint)
+                val isPaint = brushType == BrushType.PAINTBRUSH
+                val isSketch = brushType == BrushType.PENCIL
+                if (isSketch || isPaint) {
                     val isSavingPreset = expandedSection == BrushStudioAccordion.SAVE_PRESET
-                    val allPresets = remember(customPresets) {
-                        BrushDefaults.GRAPHITE_PRESETS + customPresets
+                    val basePresets = if (isPaint) BrushDefaults.PAINT_PRESETS else BrushDefaults.GRAPHITE_PRESETS
+                    val allPresets = remember(isPaint, customPresets) {
+                        basePresets + customPresets
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1435,6 +1473,7 @@ fun BrushStudioPopover(
                     brushTilt = brushTilt,
                     tiltBezierConfig = tiltBezierConfig,
                     brushHardness = brushHardness,
+                    brushSpacing = brushSpacing,
                     brushFlow = brushFlow,
                     sizeVelocityBezierConfig = sizeVelocityBezierConfig,
                     opacityVelocityBezierConfig = opacityVelocityBezierConfig,
@@ -1457,8 +1496,34 @@ fun BrushStudioPopover(
                     paperBite = paperBite
                 )
 
-                if (brushType == BrushType.PENCIL) {
-                    BrushTipPicker(tip, onBrushTipChange, tipRotation, onTipRotationChange, onTextInputActiveChanged)
+                if (isSketch || isPaint) {
+                    val pickerTips = remember(isPaint) {
+                        if (isPaint) {
+                            listOf(
+                                BrushTip.ROUND,
+                                BrushTip.FLAT_BRUSH,
+                                BrushTip.FILBERT,
+                                BrushTip.ROUND_BRISTLE,
+                                BrushTip.PALETTE_KNIFE,
+                                BrushTip.CHISEL,
+                                BrushTip.POINTED,
+                                BrushTip.BRISTLE
+                            )
+                        } else {
+                            listOf(
+                                BrushTip.ROUND,
+                                BrushTip.GRAPHITE,
+                                BrushTip.FLAT_LEAD,
+                                BrushTip.CHARCOAL,
+                                BrushTip.POINTED,
+                                BrushTip.CHISEL,
+                                BrushTip.FILBERT,
+                                BrushTip.BRISTLE,
+                                BrushTip.BALLPOINT
+                            )
+                        }
+                    }
+                    BrushTipPicker(tip, onBrushTipChange, tipRotation, onTipRotationChange, onTextInputActiveChanged, tips = pickerTips)
                 }
 
                 // 3. Parameters with Exclusive Inline Accordion Curves
@@ -1519,17 +1584,32 @@ fun BrushStudioPopover(
                     onTextInputActiveChanged = onTextInputActiveChanged
                 )
 
-                if (brushType == BrushType.PENCIL) {
+                if (isPaint) {
                     ValueDragControl(
-                        label = "Noise",
-                        value = particleNoise * 100f,
-                        onValueChange = { onParticleNoiseChange(it / 100f) },
-                        valueRange = 0f..100f,
+                        label = "Spacing",
+                        value = brushSpacing * 100f,
+                        onValueChange = { onBrushSpacingChange(it / 100f) },
+                        valueRange = 2f..25f,
                         unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentDynamics,
+                        displayDecimals = 1,
+                        fillColor = MiltonUiTokens.AccentPrimary,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
+                }
+
+                if (isSketch || isPaint) {
+                    if (isSketch) {
+                        ValueDragControl(
+                            label = "Noise",
+                            value = particleNoise * 100f,
+                            onValueChange = { onParticleNoiseChange(it / 100f) },
+                            valueRange = 0f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentDynamics,
+                            onTextInputActiveChanged = onTextInputActiveChanged
+                        )
+                    }
 
                     ScrubberWithCurveRow(
                         label = "Tilt",
@@ -1666,17 +1746,19 @@ fun BrushStudioPopover(
                                 height = 30.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
-                            ValueDragControl(
-                                label = "Paper Bite",
-                                value = paperBite * 100f,
-                                onValueChange = { onPaperBiteChange(it / 100f) },
-                                valueRange = 0f..100f,
-                                unit = "%",
-                                displayDecimals = 0,
-                                fillColor = MiltonUiTokens.AccentSurface,
-                                height = 30.dp,
-                                onTextInputActiveChanged = onTextInputActiveChanged
-                            )
+                            if (isSketch) {
+                                ValueDragControl(
+                                    label = "Paper Bite",
+                                    value = paperBite * 100f,
+                                    onValueChange = { onPaperBiteChange(it / 100f) },
+                                    valueRange = 0f..100f,
+                                    unit = "%",
+                                    displayDecimals = 0,
+                                    fillColor = MiltonUiTokens.AccentSurface,
+                                    height = 30.dp,
+                                    onTextInputActiveChanged = onTextInputActiveChanged
+                                )
+                            }
                             ValueDragControl(
                                 label = "Rotation",
                                 value = grainRotation,
@@ -1732,36 +1814,38 @@ fun BrushStudioPopover(
                         fillColor = MiltonUiTokens.AccentCoverage,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
-                    ValueDragControl(
-                        label = "Pooling",
-                        value = brushPooling * 100f,
-                        onValueChange = { onBrushPoolingChange(it / 100f) },
-                        valueRange = 0f..100f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentCoverage,
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
-                    ValueDragControl(
-                        label = "Skip",
-                        value = brushSkip * 100f,
-                        onValueChange = { onBrushSkipChange(it / 100f) },
-                        valueRange = 0f..100f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentDynamics,
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
-                    ValueDragControl(
-                        label = "Jitter",
-                        value = brushJitter * 100f,
-                        onValueChange = { onBrushJitterChange(it / 100f) },
-                        valueRange = 0f..100f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentDynamics,
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
+                    if (!isPaint) {
+                        ValueDragControl(
+                            label = "Pooling",
+                            value = brushPooling * 100f,
+                            onValueChange = { onBrushPoolingChange(it / 100f) },
+                            valueRange = 0f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentCoverage,
+                            onTextInputActiveChanged = onTextInputActiveChanged
+                        )
+                        ValueDragControl(
+                            label = "Skip",
+                            value = brushSkip * 100f,
+                            onValueChange = { onBrushSkipChange(it / 100f) },
+                            valueRange = 0f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentDynamics,
+                            onTextInputActiveChanged = onTextInputActiveChanged
+                        )
+                        ValueDragControl(
+                            label = "Jitter",
+                            value = brushJitter * 100f,
+                            onValueChange = { onBrushJitterChange(it / 100f) },
+                            valueRange = 0f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentDynamics,
+                            onTextInputActiveChanged = onTextInputActiveChanged
+                        )
+                    }
                 }
 
                 ValueDragControl(
