@@ -1,11 +1,13 @@
 package app.goodboy13.milton.ui.theme
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
@@ -15,6 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -29,153 +34,221 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.R
-import androidx.compose.animation.core.CubicBezierEasing
 
 /**
- * Single Source of Truth for Milton studio-instrument UI tokens:
- * - Warm off-white paper (light) / matte neutral charcoal (dark) neutral canvas chrome
- * - Purposeful functional color families (WCAG AA on both light & dark):
- *   - Geometry / Primary (Cobalt): spatial tools, size, tips, viewport locks, selection
- *   - Coverage (Amber): opacity, flow, multiply, pooling, liquify strength, caution
- *   - Surface (Teal): hardness, paper texture, wetness, stroke prediction
- *   - Dynamics (Plum): tilt, noise, skip, jitter, streamline
- *   - Signal status (Green success / Crimson destructive)
- * - Crisp tight corners with flat tonal & hairline hierarchy (zero drop shadows)
- * - Inter Tight variable font with tabular numeric figures
- * - M3 Standard utilitarian non-overshooting motion curves
+ * Alabaster & Charcoal — UI Design Baseline v1.0
+ *
+ * - Dual-mode warm stone / warm charcoal tonal surface stepping (zero cold blue-grays)
+ * - Hairline Chrome: 1px structural dividers on pane/rail/header/table edges only
+ * - Concentric geometry: 6dp outer / 4dp container padding / 2dp inner controls
+ * - Typography: Space Grotesk (headings), Inter (body), JetBrains Mono (readouts, tabular-nums)
+ * - Motion: Tactile Micro-Detent (80ms fast / 190ms base, cubic-bezier(0.34, 1.3, 0.64, 1), 0.985 press)
+ * - Overlays: crisp 1px hairline + micro-lift shadow, zero backdrop blur
  */
-private val LocalDarkStudio = staticCompositionLocalOf { false }
+val LocalDarkStudio = staticCompositionLocalOf { false }
 
 object MiltonMotion {
-    val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+    /** Tactile Micro-Detent easing curve [v1.0]. */
+    val DetentEasing = CubicBezierEasing(0.34f, 1.3f, 0.64f, 1f)
+    val StandardEasing = DetentEasing
     val DecelerateEasing = CubicBezierEasing(0.0f, 0.0f, 0.0f, 1.0f)
     val AccelerateEasing = CubicBezierEasing(0.3f, 0.0f, 1.0f, 1.0f)
 
-    const val EnterDurationMs = 150
-    const val ExitDurationMs = 95
-    const val SpatialEnterMs = 180
-    const val SpatialExitMs = 115
-    const val MicroDurationMs = 110
+    const val FastDurationMs = 80
+    const val BaseDurationMs = 190
+    const val PressScale = 0.985f
+    const val HoldSweepMs = 450
+
+    // Semantic aliases used across chrome transitions
+    const val EnterDurationMs = BaseDurationMs
+    const val ExitDurationMs = FastDurationMs
+    const val SpatialEnterMs = BaseDurationMs
+    const val SpatialExitMs = FastDurationMs
+    const val MicroDurationMs = FastDurationMs
 }
 
 @OptIn(ExperimentalTextApi::class)
-private fun buildInterTightFamily(): FontFamily = FontFamily(
+private fun buildSpaceGroteskFamily(): FontFamily = FontFamily(
     Font(
-        resId = R.font.inter_tight,
+        resId = R.font.space_grotesk,
         weight = FontWeight.Normal,
         style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(400))
     ),
     Font(
-        resId = R.font.inter_tight,
+        resId = R.font.space_grotesk,
         weight = FontWeight.Medium,
         style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(500))
     ),
     Font(
-        resId = R.font.inter_tight,
+        resId = R.font.space_grotesk,
         weight = FontWeight.SemiBold,
         style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(600))
     ),
     Font(
-        resId = R.font.inter_tight,
+        resId = R.font.space_grotesk,
         weight = FontWeight.Bold,
         style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(700))
+    )
+)
+
+@OptIn(ExperimentalTextApi::class)
+private fun buildInterFamily(): FontFamily = FontFamily(
+    Font(
+        resId = R.font.inter,
+        weight = FontWeight.Normal,
+        style = FontStyle.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(400),
+            FontVariation.Setting("opsz", 14f)
+        )
     ),
     Font(
-        resId = R.font.inter_tight_italic,
+        resId = R.font.inter,
+        weight = FontWeight.Medium,
+        style = FontStyle.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(500),
+            FontVariation.Setting("opsz", 14f)
+        )
+    ),
+    Font(
+        resId = R.font.inter,
+        weight = FontWeight.SemiBold,
+        style = FontStyle.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600),
+            FontVariation.Setting("opsz", 14f)
+        )
+    ),
+    Font(
+        resId = R.font.inter,
+        weight = FontWeight.Bold,
+        style = FontStyle.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(700),
+            FontVariation.Setting("opsz", 14f)
+        )
+    )
+)
+
+@OptIn(ExperimentalTextApi::class)
+private fun buildJetBrainsMonoFamily(): FontFamily = FontFamily(
+    Font(
+        resId = R.font.jetbrains_mono,
         weight = FontWeight.Normal,
-        style = FontStyle.Italic,
+        style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(400))
     ),
     Font(
-        resId = R.font.inter_tight_italic,
+        resId = R.font.jetbrains_mono,
         weight = FontWeight.Medium,
-        style = FontStyle.Italic,
+        style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(500))
     ),
     Font(
-        resId = R.font.inter_tight_italic,
+        resId = R.font.jetbrains_mono,
         weight = FontWeight.SemiBold,
-        style = FontStyle.Italic,
+        style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(600))
     ),
     Font(
-        resId = R.font.inter_tight_italic,
+        resId = R.font.jetbrains_mono,
         weight = FontWeight.Bold,
-        style = FontStyle.Italic,
+        style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(700))
     )
 )
 
 object MiltonUiTokens {
-    val FontFamily: FontFamily = buildInterTightFamily()
+    val HeadingFontFamily: FontFamily = buildSpaceGroteskFamily()
+    val FontFamily: FontFamily = buildInterFamily()
+    val MonoFontFamily: FontFamily = buildJetBrainsMonoFamily()
     const val TabularNums = "tnum"
 
-    // --- Tonal Surface Hierarchy (Warm Drafting Paper / Matte Charcoal) ---
-    val SurfaceDock @Composable get() = if (LocalDarkStudio.current) Color(0xF5171615) else Color(0xF7F7F6F2)
-    val SurfaceWindow @Composable get() = if (LocalDarkStudio.current) Color(0xFA1A1917) else Color(0xFCF7F6F2)
-    val SurfacePopover @Composable get() = if (LocalDarkStudio.current) Color(0xFC1C1B19) else Color(0xFEF7F6F2)
-    val SurfaceDialog @Composable get() = if (LocalDarkStudio.current) Color(0xFF1A1917) else Color(0xFFF7F6F2)
-    val SurfaceContainerLow @Composable get() = if (LocalDarkStudio.current) Color(0xFF201F1C) else Color(0xFFF1EFEA)
-    val SurfaceCard @Composable get() = if (LocalDarkStudio.current) Color(0xFF242320) else Color(0xFFEBE8E2)
-    val SurfaceCardSelected @Composable get() = if (LocalDarkStudio.current) Color(0xFF212B3A) else Color(0xFFE1EAF6)
-    val SurfaceControl @Composable get() = if (LocalDarkStudio.current) Color(0xFF262521) else Color(0xFFEFEDE8)
-    val SurfaceInset @Composable get() = if (LocalDarkStudio.current) Color(0xFF11100F) else Color(0xFFE2DFD8)
-    val SurfaceScrim @Composable get() = if (LocalDarkStudio.current) Color(0x8A0C0B0A) else Color(0x66141311)
+    // --- Alabaster Stone (light default) / Warm Charcoal (dark) tonal ramp ---
+    val Surface0 @Composable get() = if (LocalDarkStudio.current) Color(0xFF141413) else Color(0xFFFAF9F6)
+    val Surface1 @Composable get() = if (LocalDarkStudio.current) Color(0xFF1B1A18) else Color(0xFFF3F1EC)
+    val Surface2 @Composable get() = if (LocalDarkStudio.current) Color(0xFF22211E) else Color(0xFFECE9E2)
+    val Surface3 @Composable get() = if (LocalDarkStudio.current) Color(0xFF292724) else Color(0xFFE4E0D8)
+    val Surface4 @Composable get() = if (LocalDarkStudio.current) Color(0xFF302E2A) else Color(0xFFDBD7CE)
 
-    // --- Hairlines: outline (interactive) vs outline-variant (recessive dividers) ---
-    val BorderSubtle @Composable get() = if (LocalDarkStudio.current) Color(0x1FF0EEE9) else Color(0x1F171614)
-    val BorderDefault @Composable get() = if (LocalDarkStudio.current) Color(0x38F0EEE9) else Color(0x33171614)
-    val BorderStrong @Composable get() = if (LocalDarkStudio.current) Color(0x66F0EEE9) else Color(0x5C171614)
+    // Structural hairline (1px boundaries for panes, rails, headers, tables, overlays)
+    val Hairline @Composable get() = Surface4
+    val DotColor @Composable get() = if (LocalDarkStudio.current) Color(0xFF383530) else Color(0xFFD1CCC1)
+
+    // Surface role aliases
+    val SurfaceDock @Composable get() = Surface2
+    val SurfaceWindow @Composable get() = Surface1
+    val SurfacePopover @Composable get() = Surface1
+    val SurfaceDialog @Composable get() = Surface1
+    val SurfaceContainerLow @Composable get() = Surface1
+    val SurfaceCard @Composable get() = Surface2
+    val SurfaceCardSelected @Composable get() = if (LocalDarkStudio.current) Color(0xFF1F2B3C) else Color(0xFFE0ECF7)
+    val SurfaceControl @Composable get() = Surface3
+    val SurfaceInset @Composable get() = Surface3
+    val SurfaceScrim @Composable get() = if (LocalDarkStudio.current) Color(0x8A0C0B0A) else Color(0x521A1918)
+
+    // Overlay micro-lift ink shadow (zero backdrop blur)
+    val ShadowLiftColor @Composable get() = if (LocalDarkStudio.current) Color(0x6B000000) else Color(0x1F1A1918)
+
+    // Divider / legacy border aliases
+    val DividerSubtle @Composable get() = Hairline
+    val BorderSubtle @Composable get() = if (LocalDarkStudio.current) Color(0x24F4F2EC) else Color(0x1F1A1918)
+    val BorderDefault @Composable get() = Hairline
+    val BorderStrong @Composable get() = if (LocalDarkStudio.current) Color(0x5CF4F2EC) else Color(0x521A1918)
     val BorderFocus @Composable get() = AccentPrimary
-    val DividerSubtle @Composable get() = if (LocalDarkStudio.current) Color(0x1FF0EEE9) else Color(0x1C171614)
 
-    // --- Text Hierarchy (WCAG AA >= 4.5:1) ---
-    val TextPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFFF0EEE9) else Color(0xFF171614)
-    val TextSecondary @Composable get() = if (LocalDarkStudio.current) Color(0xFFC2BEB5) else Color(0xFF47443E)
-    val TextMuted @Composable get() = if (LocalDarkStudio.current) Color(0xFF918D84) else Color(0xFF66625A)
-    val TextDisabled @Composable get() = if (LocalDarkStudio.current) Color(0xFF5A5750) else Color(0xFFA8A39A)
+    // --- Ink Hierarchy ---
+    val TextPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFFF4F2EC) else Color(0xFF1A1918)
+    val TextSecondary @Composable get() = if (LocalDarkStudio.current) Color(0xFFB8B3A9) else Color(0xFF5C5953)
+    val TextMuted @Composable get() = if (LocalDarkStudio.current) Color(0xFF8C877E) else Color(0xFF78746C)
+    val TextDisabled @Composable get() = if (LocalDarkStudio.current) Color(0xFF5D5A53) else Color(0xFFA6A196)
 
-    // --- Purposeful Functional Color Families (WCAG AA >= 5.5:1 on surfaces & inverted OnAccent) ---
-    val OnAccent @Composable get() = if (LocalDarkStudio.current) Color(0xFF11100F) else Color(0xFFF7F6F2)
-
-    // Geometry, spatial controls, size, tips, viewport locks, active selection
-    val AccentPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFF6BA3F0) else Color(0xFF1D56A8)
+    // --- Primary Accent (#0A66C2 light / #2574D4 dark, #FFFFFF on-accent in both) ---
+    val OnAccent @Composable get() = Color(0xFFFFFFFF)
+    val AccentPrimary @Composable get() = if (LocalDarkStudio.current) Color(0xFF2574D4) else Color(0xFF0A66C2)
+    val AccentPrimaryHover @Composable get() = if (LocalDarkStudio.current) Color(0xFF3381DE) else Color(0xFF0856A3)
+    val AccentPrimaryText @Composable get() = if (LocalDarkStudio.current) Color(0xFF6BA6EE) else Color(0xFF0A66C2)
     val AccentPrimarySoft @Composable get() = AccentPrimary
-    val AccentPrimaryContainer @Composable get() = if (LocalDarkStudio.current) Color(0xFF1E2E45) else Color(0xFFDFEAF8)
+    val AccentHalo @Composable get() = if (LocalDarkStudio.current) Color(0x522574D4) else Color(0x3D0A66C2)
+    val AccentPrimaryContainer @Composable get() = SurfaceCardSelected
     val SelectionFill @Composable get() = AccentPrimary
     val OnSelectionFill @Composable get() = OnAccent
 
-    // Coverage, opacity, flow, multiply, pooling, strength, unsaved/caution
-    val AccentCoverage @Composable get() = if (LocalDarkStudio.current) Color(0xFFE6A24C) else Color(0xFF995200)
+    // --- 4-Tone Studio Pigments (harmonized earth/studio palette) ---
+    // Pigment 1: Cobalt / Studio Blue (geometry, size, tips, viewport locks) -> AccentPrimary
+    // Pigment 2: Mineral Sage (surface, hardness, paper texture, wetness, success)
+    val AccentSurface @Composable get() = if (LocalDarkStudio.current) Color(0xFF5BA37C) else Color(0xFF3D7A5A)
+    val AccentSuccess @Composable get() = AccentSurface
+    val AccentSuccessContainer @Composable get() = if (LocalDarkStudio.current) Color(0x335BA37C) else Color(0x243D7A5A)
+
+    // Pigment 3: Raw Ochre (coverage, opacity, flow, multiply, caution)
+    val AccentCoverage @Composable get() = if (LocalDarkStudio.current) Color(0xFFDC9849) else Color(0xFFC27A2C)
+    val AccentCoverageText @Composable get() = if (LocalDarkStudio.current) Color(0xFFDC9849) else Color(0xFF945819)
     val AccentCaution @Composable get() = AccentCoverage
-    val AccentCautionContainer @Composable get() = if (LocalDarkStudio.current) Color(0x2EE6A24C) else Color(0x1F995200)
+    val AccentCautionContainer @Composable get() = if (LocalDarkStudio.current) Color(0x33DC9849) else Color(0x24C27A2C)
 
-    // Surface, hardness, paper texture, wetness, stroke prediction
-    val AccentSurface @Composable get() = if (LocalDarkStudio.current) Color(0xFF57B8A9) else Color(0xFF17695E)
+    // Pigment 4: Burnt / Terracotta Umber (dynamics, tilt, noise, skip, jitter, streamline)
+    val AccentDynamics @Composable get() = if (LocalDarkStudio.current) Color(0xFFC2736D) else Color(0xFF8A4F4F)
 
-    // Dynamics, tilt, noise, skip, jitter, streamline
-    val AccentDynamics @Composable get() = if (LocalDarkStudio.current) Color(0xFFB392D9) else Color(0xFF6A4B8A)
+    // --- Destructive (used for 450ms hold-to-sweep fill) ---
+    val AccentDestructive @Composable get() = if (LocalDarkStudio.current) Color(0xFFE05246) else Color(0xFFB42318)
+    val AccentDestructiveContainer @Composable get() = if (LocalDarkStudio.current) Color(0x33E05246) else Color(0x24B42318)
 
-    // --- State Layers (on-surface translucent overlays) ---
-    val StateLayerHover @Composable get() = TextPrimary.copy(alpha = 0.08f)
-    val StateLayerPress @Composable get() = TextPrimary.copy(alpha = 0.12f)
-
-    // --- Semantic Status Signals ---
-    val AccentSuccess @Composable get() = if (LocalDarkStudio.current) Color(0xFF6BB587) else Color(0xFF1E6B42)
-    val AccentSuccessContainer @Composable get() = if (LocalDarkStudio.current) Color(0x2E6BB587) else Color(0x1F1E6B42)
-    val AccentDestructive @Composable get() = if (LocalDarkStudio.current) Color(0xFFE06C6C) else Color(0xFFB33232)
-    val AccentDestructiveContainer @Composable get() = if (LocalDarkStudio.current) Color(0x2EE06C6C) else Color(0x1CB33232)
+    // --- State Layers ---
+    val StateLayerHover @Composable get() = TextPrimary.copy(alpha = 0.06f)
+    val StateLayerPress @Composable get() = TextPrimary.copy(alpha = 0.11f)
 
     // --- Dual-Tone Canvas Overlay Contrast Strokes ---
-    val OverlayDarkCasing = Color(0xCC121110)
-    val OverlayLightStroke = Color(0xF5F7F6F2)
-    val OverlayHandleFill = Color(0xFFF7F6F2)
-    val OverlayHandleStroke = Color(0xFF1D56A8)
-    val OverlayCutoutDark = Color(0xFF171615)
+    val OverlayDarkCasing = Color(0xCC141413)
+    val OverlayLightStroke = Color(0xF5FAF9F6)
+    val OverlayHandleFill = Color(0xFFFAF9F6)
+    val OverlayHandleStroke = Color(0xFF0A66C2)
+    val OverlayCutoutDark = Color(0xFF141413)
 
     // --- 4dp Spacing Scale ---
     val SpaceXxs = 2.dp
@@ -185,74 +258,79 @@ object MiltonUiTokens {
     val SpaceLg = 16.dp
     val SpaceXl = 24.dp
 
-    // --- Ergonomics & Instrument Sizing ---
-    val TouchTargetMin = 48.dp
-    val TouchTargetCompact = 40.dp
-    val DockHeight = 46.dp
-    val RailWidth = 54.dp
+    // --- Ergonomics & Target Sizing (coarse pointer >= 44dp) ---
+    val TouchTargetMin = 44.dp
+    val TouchTargetCompact = 36.dp
+    val DockHeight = 52.dp      // 4dp pad top + 44dp control + 4dp pad bottom
+    val StatusBarHeight = 40.dp
+    val RailWidth = 64.dp       // 4dp pad left + 56dp stacked CAD button + 4dp pad right
     val IconSm = 15.dp
     val IconMd = 18.dp
     val IconLg = 20.dp
 
-    // --- Crisp Corner Radius Scale (Sharp containers vs. pill toggles/thumbs) ---
-    val RadiusDock = 6.dp
-    val RadiusWindow = 6.dp
-    val RadiusDialog = 8.dp
-    val RadiusCard = 4.dp
-    val RadiusControl = 4.dp
-    val RadiusChip = 2.dp
+    // --- Concentric Corner Radius Scale: outer (6dp) - pad (4dp) = inner (2dp) ---
+    val RadiusOuter = 6.dp
+    val PadContainer = 4.dp
+    val RadiusInner = 2.dp
+
+    val RadiusDock = RadiusOuter
+    val RadiusWindow = RadiusOuter
+    val RadiusDialog = RadiusOuter
+    val RadiusCard = RadiusInner
+    val RadiusControl = RadiusInner
+    val RadiusChip = RadiusInner
 
     // --- Typography Scale ---
-    val TypeHeadline = 15.sp
-    val TypeTitle = 13.5.sp
-    val TypeSection = 12.5.sp
-    val TypeBody = 12.5.sp
+    val TypeHeadline = 16.sp
+    val TypeTitle = 14.sp
+    val TypeSection = 12.sp
+    val TypeBody = 14.sp
     val TypeLabel = 12.sp
-    val TypeCaption = 10.5.sp
+    val TypeMono = 11.5.sp
+    val TypeCaption = 11.sp
     val TypeMicro = 10.sp
+    val LabelTracking = 0.72.sp // 0.06em at 12sp
 }
 
 private val NoFontPadding = PlatformTextStyle(includeFontPadding = false)
 
 private val MiltonTypography = Typography(
     headlineSmall = TextStyle(
-        fontFamily = MiltonUiTokens.FontFamily,
+        fontFamily = MiltonUiTokens.HeadingFontFamily,
+        fontSize = MiltonUiTokens.TypeHeadline,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.25).sp,
+        platformStyle = NoFontPadding
+    ),
+    titleMedium = TextStyle(
+        fontFamily = MiltonUiTokens.HeadingFontFamily,
         fontSize = MiltonUiTokens.TypeHeadline,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.22).sp,
         platformStyle = NoFontPadding
     ),
-    titleMedium = TextStyle(
-        fontFamily = MiltonUiTokens.FontFamily,
-        fontSize = MiltonUiTokens.TypeHeadline,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.2).sp,
-        platformStyle = NoFontPadding
-    ),
     titleSmall = TextStyle(
-        fontFamily = MiltonUiTokens.FontFamily,
+        fontFamily = MiltonUiTokens.HeadingFontFamily,
         fontSize = MiltonUiTokens.TypeTitle,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.14).sp,
+        letterSpacing = (-0.15).sp,
         platformStyle = NoFontPadding
     ),
     bodyMedium = TextStyle(
         fontFamily = MiltonUiTokens.FontFamily,
         fontSize = MiltonUiTokens.TypeBody,
         fontWeight = FontWeight.Normal,
-        letterSpacing = (-0.1).sp,
-        lineHeight = 17.sp,
+        lineHeight = 19.sp,
         platformStyle = NoFontPadding
     ),
     labelLarge = TextStyle(
         fontFamily = MiltonUiTokens.FontFamily,
         fontSize = MiltonUiTokens.TypeLabel,
         fontWeight = FontWeight.Medium,
-        letterSpacing = (-0.06).sp,
         platformStyle = NoFontPadding
     ),
     labelMedium = TextStyle(
-        fontFamily = MiltonUiTokens.FontFamily,
+        fontFamily = MiltonUiTokens.MonoFontFamily,
         fontSize = MiltonUiTokens.TypeCaption,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = MiltonUiTokens.TabularNums,
@@ -260,18 +338,18 @@ private val MiltonTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = MiltonUiTokens.FontFamily,
-        fontSize = MiltonUiTokens.TypeMicro,
+        fontSize = MiltonUiTokens.TypeLabel,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
+        letterSpacing = MiltonUiTokens.LabelTracking,
         platformStyle = NoFontPadding
     )
 )
 
 private val InstrumentRippleAlpha = RippleAlpha(
-    draggedAlpha = 0.14f,
-    focusedAlpha = 0.12f,
-    hoveredAlpha = 0.08f,
-    pressedAlpha = 0.12f
+    draggedAlpha = 0.12f,
+    focusedAlpha = 0.10f,
+    hoveredAlpha = 0.06f,
+    pressedAlpha = 0.10f
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -289,22 +367,22 @@ fun MiltonTheme(dark: Boolean = false, content: @Composable () -> Unit) {
             onSecondary = MiltonUiTokens.OnAccent,
             tertiary = MiltonUiTokens.AccentCoverage,
             onTertiary = MiltonUiTokens.OnAccent,
-            background = MiltonUiTokens.SurfaceInset,
+            background = MiltonUiTokens.Surface0,
             onBackground = MiltonUiTokens.TextPrimary,
-            surface = MiltonUiTokens.SurfaceDialog,
+            surface = MiltonUiTokens.Surface1,
             onSurface = MiltonUiTokens.TextPrimary,
-            surfaceVariant = MiltonUiTokens.SurfaceCard,
+            surfaceVariant = MiltonUiTokens.Surface2,
             onSurfaceVariant = MiltonUiTokens.TextSecondary,
-            surfaceContainerLowest = MiltonUiTokens.SurfaceInset,
-            surfaceContainerLow = MiltonUiTokens.SurfaceContainerLow,
-            surfaceContainer = MiltonUiTokens.SurfaceCard,
-            surfaceContainerHigh = MiltonUiTokens.SurfaceControl,
-            surfaceContainerHighest = MiltonUiTokens.SurfaceCardSelected,
-            outline = MiltonUiTokens.BorderDefault,
+            surfaceContainerLowest = MiltonUiTokens.Surface0,
+            surfaceContainerLow = MiltonUiTokens.Surface1,
+            surfaceContainer = MiltonUiTokens.Surface2,
+            surfaceContainerHigh = MiltonUiTokens.Surface3,
+            surfaceContainerHighest = MiltonUiTokens.Surface4,
+            outline = MiltonUiTokens.Hairline,
             outlineVariant = MiltonUiTokens.BorderSubtle,
             scrim = MiltonUiTokens.SurfaceScrim,
             error = MiltonUiTokens.AccentDestructive,
-            onError = MiltonUiTokens.OnSelectionFill,
+            onError = MiltonUiTokens.OnAccent,
             surfaceTint = Color.Transparent
         )
         val rippleConfig = RippleConfiguration(color = ink, rippleAlpha = InstrumentRippleAlpha)
@@ -312,48 +390,131 @@ fun MiltonTheme(dark: Boolean = false, content: @Composable () -> Unit) {
             colorScheme = colorScheme,
             typography = MiltonTypography
         ) {
-            CompositionLocalProvider(
-                LocalRippleConfiguration provides rippleConfig,
-                content = content
-            )
+            ProvideTextStyle(
+                TextStyle(
+                    fontFamily = MiltonUiTokens.FontFamily,
+                    color = ink,
+                    platformStyle = NoFontPadding
+                )
+            ) {
+                CompositionLocalProvider(
+                    LocalRippleConfiguration provides rippleConfig,
+                    content = content
+                )
+            }
         }
     }
 }
 
+/**
+ * Draw crisp 1px structural hairline boundaries on selected edges only.
+ */
+fun Modifier.hairlineBorders(
+    color: Color,
+    top: Boolean = false,
+    bottom: Boolean = false,
+    start: Boolean = false,
+    end: Boolean = false,
+    thickness: Dp = 1.dp
+): Modifier = drawWithContent {
+    drawContent()
+    val strokePx = thickness.toPx()
+    val half = strokePx * 0.5f
+    if (top) {
+        drawLine(color, Offset(0f, half), Offset(size.width, half), strokePx)
+    }
+    if (bottom) {
+        val y = size.height - half
+        drawLine(color, Offset(0f, y), Offset(size.width, y), strokePx)
+    }
+    if (start) {
+        drawLine(color, Offset(half, 0f), Offset(half, size.height), strokePx)
+    }
+    if (end) {
+        val x = size.width - half
+        drawLine(color, Offset(x, 0f), Offset(x, size.height), strokePx)
+    }
+}
+
+/**
+ * Solid docked HUD chrome panel with directional 1px hairline boundaries and zero drop shadow.
+ */
 @Composable
-fun FloatingSurface(
+fun DockedSurface(
     modifier: Modifier = Modifier,
-    radius: Dp = MiltonUiTokens.RadiusDock,
+    color: Color = MiltonUiTokens.Surface2,
+    borderTop: Boolean = false,
+    borderBottom: Boolean = false,
+    borderStart: Boolean = false,
+    borderEnd: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    MiltonPopoverSurface(
-        shape = RoundedCornerShape(radius),
-        modifier = modifier,
-        color = MiltonUiTokens.SurfaceDock,
-        borderColor = MiltonUiTokens.BorderDefault,
-        elevation = 0.dp,
+    val hairline = MiltonUiTokens.Hairline
+    Surface(
+        modifier = modifier.hairlineBorders(
+            color = hairline,
+            top = borderTop,
+            bottom = borderBottom,
+            start = borderStart,
+            end = borderEnd
+        ),
+        color = color,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         content = content
     )
 }
 
 /**
- * Flat studio-instrument surface defined by stepped tonal luminance and crisp hairlines.
+ * Compact floating readout/chip overlay with 1px hairline + subtle ink micro-lift (zero blur).
+ */
+@Composable
+fun FloatingSurface(
+    modifier: Modifier = Modifier,
+    radius: Dp = MiltonUiTokens.RadiusOuter,
+    content: @Composable () -> Unit
+) {
+    MiltonPopoverSurface(
+        shape = RoundedCornerShape(radius),
+        modifier = modifier,
+        color = MiltonUiTokens.Surface1,
+        borderColor = MiltonUiTokens.Hairline,
+        elevation = 4.dp,
+        content = content
+    )
+}
+
+/**
+ * Overlay surface (menus, popovers, dialogs, floating palettes):
+ * crisp 1px hairline border + micro-lift shadow, strictly zero backdrop blur.
  */
 @Composable
 fun MiltonPopoverSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
-    color: Color = MiltonUiTokens.SurfacePopover,
-    borderColor: Color = MiltonUiTokens.BorderDefault,
-    elevation: Dp = 0.dp,
+    color: Color = MiltonUiTokens.Surface1,
+    borderColor: Color = MiltonUiTokens.Hairline,
+    elevation: Dp = 6.dp,
     content: @Composable () -> Unit
 ) {
+    val shadowTint = MiltonUiTokens.ShadowLiftColor
+    val liftedModifier = if (elevation > 0.dp) {
+        modifier.shadow(
+            elevation = elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = shadowTint,
+            spotColor = shadowTint
+        )
+    } else {
+        modifier
+    }
     Surface(
-        modifier = modifier,
+        modifier = liftedModifier,
         shape = shape,
         color = color,
         tonalElevation = 0.dp,
-        shadowElevation = elevation,
+        shadowElevation = 0.dp,
         border = BorderStroke(1.dp, borderColor),
         content = content
     )
