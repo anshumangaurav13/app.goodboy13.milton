@@ -3,6 +3,7 @@ package app.goodboy13.milton.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -60,6 +61,7 @@ import app.goodboy13.milton.ui.state.CanvasUiState
 import app.goodboy13.milton.ui.state.WorkspaceLayoutMode
 import app.goodboy13.milton.ui.state.WorkspaceWindowsState
 import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import app.goodboy13.milton.ui.topbar.TabletTopBar
@@ -146,7 +148,7 @@ fun MiltonTabletUi(
         val bottomGap = when {
             stacked -> 140.dp
             editing -> 88.dp
-            else -> edge + 54.dp
+            else -> edge + 48.dp
         }
         val roomForViewport = !editing || maxWidth >= (if (liquifying) 1180.dp else 910.dp)
         val inset = edge + MiltonUiTokens.RailWidth + 12.dp
@@ -229,15 +231,18 @@ fun MiltonTabletUi(
             }
         }
 
+        val chromeEnter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing))
+        val chromeExit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing))
+
         AnimatedVisibility(
             visible = !state.viewport.isZenMode,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = chromeEnter,
+            exit = chromeExit,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .safeDrawingPadding()
                 .padding(edge).zIndex(8f)
-                .studioMotion(chrome, y = -12)
+                .studioMotion(chrome, y = -10)
         ) {
             TabletTopLeftBar(
                 studio = studio,
@@ -270,9 +275,11 @@ fun MiltonTabletUi(
         }
 
         AnimatedVisibility(
-            visible = visible, enter = fadeIn(), exit = fadeOut(),
+            visible = visible,
+            enter = chromeEnter,
+            exit = chromeExit,
             modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding()
-                .padding(top = edge + secondRow, end = edge).zIndex(8f).studioMotion(chrome, y = -12)
+                .padding(top = edge + secondRow, end = edge).zIndex(8f).studioMotion(chrome, y = -10)
         ) {
             TabletTopBar(
                 view = state.viewport,
@@ -288,15 +295,19 @@ fun MiltonTabletUi(
         }
 
         AnimatedVisibility(
-            visible = visible && roomForViewport, enter = fadeIn(), exit = fadeOut(),
+            visible = visible && roomForViewport,
+            enter = chromeEnter,
+            exit = chromeExit,
             modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding()
-                .padding(edge).zIndex(8f).studioMotion(chrome, y = 12)
+                .padding(edge).zIndex(8f).studioMotion(chrome, y = 10)
         ) {
             ViewportControls(state.viewport, actions.viewport)
         }
 
         AnimatedVisibility(
-            visible = visible, enter = fadeIn(), exit = fadeOut(),
+            visible = visible,
+            enter = chromeEnter,
+            exit = chromeExit,
             modifier = Modifier.safeDrawingPadding()
                 .padding(start = edge, end = edge, top = topGap, bottom = bottomGap).zIndex(8f)
         ) {
@@ -309,14 +320,16 @@ fun MiltonTabletUi(
 
         AnimatedVisibility(
             visible = showToolParameters,
-            enter = fadeIn() + slideInHorizontally { side * it / 12 },
-            exit = fadeOut() + slideOutHorizontally { side * it / 12 },
+            enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
+                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { side * it / 16 },
+            exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)) +
+                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { side * it / 16 },
             modifier = Modifier
                 .align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
                 .safeDrawingPadding()
                 .padding(start = if (right) edge else inset, top = topGap,
                     end = if (right) inset else edge, bottom = bottomGap)
-                .zIndex(12f).studioMotion(chrome, x = side * 12)
+                .zIndex(12f).studioMotion(chrome, x = side * 10)
         ) {
             BrushStudioPopover(
                 brushType = state.tool.brushType,
@@ -392,8 +405,10 @@ fun MiltonTabletUi(
 
         AnimatedVisibility(
             visible = showColorPalette,
-            enter = fadeIn() + slideInHorizontally { -side * it / 12 },
-            exit = fadeOut() + slideOutHorizontally { -side * it / 12 },
+            enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
+                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { -side * it / 16 },
+            exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)) +
+                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { -side * it / 16 },
             modifier = canvasPanel
         ) {
             ColorPalettePopover(
@@ -409,8 +424,10 @@ fun MiltonTabletUi(
 
         AnimatedVisibility(
             visible = showLayers,
-            enter = fadeIn() + slideInHorizontally { -side * it / 12 },
-            exit = fadeOut() + slideOutHorizontally { -side * it / 12 },
+            enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
+                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { -side * it / 16 },
+            exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)) +
+                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { -side * it / 16 },
             modifier = canvasPanel
         ) {
             LayersPopover(
@@ -439,29 +456,29 @@ fun MiltonTabletUi(
             )
         }
 
-        // 6. Active Modifier Key HUD Pill
+        // 6. Active Modifier Key HUD
         val modifierHint = state.viewport.activeModifierHint
         AnimatedVisibility(
             visible = state.viewport.isModifierHeld && !modifierHint.isNullOrEmpty(),
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.DecelerateEasing)),
+            exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .safeDrawingPadding()
-                .padding(top = 8.dp)
+                .padding(top = edge)
                 .zIndex(14f)
         ) {
             MiltonPopoverSurface(
-                shape = RoundedCornerShape(999.dp),
-                borderColor = MiltonUiTokens.AccentPrimary,
-                elevation = 10.dp
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
+                color = MiltonUiTokens.SelectionFill,
+                borderColor = MiltonUiTokens.SelectionFill
             ) {
                 Text(
                     text = modifierHint.orEmpty(),
                     fontSize = MiltonUiTokens.TypeCaption,
                     fontWeight = FontWeight.SemiBold,
-                    color = MiltonUiTokens.AccentPrimarySoft,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    color = MiltonUiTokens.OnSelectionFill,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
         }
@@ -479,8 +496,8 @@ fun MiltonTabletUi(
         // 8. Zen Mode Exit Button & Brief Entry Hint
         AnimatedVisibility(
             visible = state.viewport.isZenMode,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = chromeEnter,
+            exit = chromeExit,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .safeDrawingPadding()
@@ -490,7 +507,7 @@ fun MiltonTabletUi(
                 modifier = Modifier.padding(edge).clickable { actions.viewport.onToggleZenMode(false) }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -498,7 +515,7 @@ fun MiltonTabletUi(
                         imageVector = Icons.Default.FullscreenExit,
                         contentDescription = "Exit Zen Mode",
                         tint = MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Exit Zen",
@@ -512,8 +529,8 @@ fun MiltonTabletUi(
 
         AnimatedVisibility(
             visible = showZenHint,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = chromeEnter,
+            exit = chromeExit,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .safeDrawingPadding()
@@ -521,14 +538,14 @@ fun MiltonTabletUi(
                 .zIndex(20f)
         ) {
             MiltonPopoverSurface(
-                shape = RoundedCornerShape(999.dp),
-                elevation = 8.dp
+                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             ) {
                 Text(
-                    text = "Zen Mode · Press Tab or tap top-right to restore studio UI",
+                    text = "Zen mode · Tab or top-right to exit",
                     fontSize = MiltonUiTokens.TypeCaption,
+                    fontWeight = FontWeight.Medium,
                     color = MiltonUiTokens.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
         }

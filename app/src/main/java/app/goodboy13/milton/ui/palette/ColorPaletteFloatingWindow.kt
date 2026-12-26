@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -55,6 +54,7 @@ import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.ui.components.ColorSpacePicker
 import app.goodboy13.milton.ui.components.PanelHeader
 import app.goodboy13.milton.ui.components.PickerColorState
+import app.goodboy13.milton.ui.components.SectionMicroLabel
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 
@@ -172,14 +172,9 @@ fun ColorPalettePopover(
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = "STUDIO SWATCHES",
-                        fontSize = MiltonUiTokens.TypeCaption,
-                        fontWeight = FontWeight.Bold,
-                        color = MiltonUiTokens.TextMuted
-                    )
+                    SectionMicroLabel("Studio Swatches")
                     SwatchRow(
                         colors = PaletteDefaults.QUICK_PALETTE_COLORS,
                         activeColorInt = activeColorInt,
@@ -190,14 +185,9 @@ fun ColorPalettePopover(
                 if (recentColors.isNotEmpty()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = "RECENT",
-                            fontSize = MiltonUiTokens.TypeCaption,
-                            fontWeight = FontWeight.Bold,
-                            color = MiltonUiTokens.TextMuted
-                        )
+                        SectionMicroLabel("Recent")
                         SwatchRow(
                             colors = recentColors.take(8),
                             activeColorInt = activeColorInt,
@@ -245,7 +235,7 @@ fun ColorPalettePopover(
                                     text = hexString,
                                     fontSize = MiltonUiTokens.TypeLabel,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontFamily = FontFamily.Monospace,
+                                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                                     color = MiltonUiTokens.TextPrimary
                                 )
                                 Icon(
@@ -268,7 +258,6 @@ fun ColorPalettePopover(
                                 Text(
                                     text = "#",
                                     fontSize = MiltonUiTokens.TypeLabel,
-                                    fontFamily = FontFamily.Monospace,
                                     color = MiltonUiTokens.TextMuted
                                 )
                                 BasicTextField(
@@ -282,7 +271,8 @@ fun ColorPalettePopover(
                                         color = MiltonUiTokens.TextPrimary,
                                         fontSize = MiltonUiTokens.TypeLabel,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontFamily = FontFamily.Monospace
+                                        fontFamily = MiltonUiTokens.FontFamily,
+                                        fontFeatureSettings = MiltonUiTokens.TabularNums
                                     ),
                                     cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -310,21 +300,21 @@ fun ColorPalettePopover(
                         onClick = onToggleEyedropper,
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
                             .background(
-                                if (isEyedropperActive) MiltonUiTokens.AccentPrimaryContainer
+                                if (isEyedropperActive) MiltonUiTokens.SelectionFill
                                 else MiltonUiTokens.SurfaceControl
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (isEyedropperActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
-                                shape = CircleShape
+                                color = if (isEyedropperActive) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderDefault,
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
                             )
                     ) {
                         Icon(
                             imageVector = Icons.Default.Colorize,
                             contentDescription = "Eyedropper",
-                            tint = if (isEyedropperActive) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
+                            tint = if (isEyedropperActive) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -345,7 +335,7 @@ private fun ColorSpaceModeSwitcher(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .background(MiltonUiTokens.SurfaceInset)
             .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .padding(3.dp),
+            .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -356,20 +346,15 @@ private fun ColorSpaceModeSwitcher(
                     .weight(1f)
                     .height(26.dp)
                     .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                    .background(if (isSelected) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
-                    .border(
-                        width = if (isSelected) 1.dp else 0.dp,
-                        color = if (isSelected) MiltonUiTokens.AccentPrimary else Color.Transparent,
-                        shape = RoundedCornerShape(MiltonUiTokens.RadiusChip)
-                    )
+                    .background(if (isSelected) MiltonUiTokens.SelectionFill else Color.Transparent)
                     .clickable { onSelectMode(mode) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = mode.label,
                     fontSize = MiltonUiTokens.TypeCaption,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) MiltonUiTokens.AccentPrimarySoft else MiltonUiTokens.TextMuted,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextMuted,
                     maxLines = 1
                 )
             }
@@ -394,12 +379,14 @@ fun SwatchRow(
                 modifier = Modifier
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(Color(col))
                     .border(
-                        width = if (isSelected) 2.dp else 1.dp,
-                        color = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.BorderDefault,
                         shape = CircleShape
                     )
+                    .padding(if (isSelected) 2.dp else 0.dp)
+                    .clip(CircleShape)
+                    .background(Color(col))
                     .clickable { onSelect(col) }
             )
         }

@@ -18,8 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,13 +27,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.goodboy13.milton.ui.components.SectionMicroLabel
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 
 data class ShortcutItem(
@@ -44,7 +43,6 @@ data class ShortcutItem(
 
 data class ShortcutCategory(
     val title: String,
-    val color: Color,
     val items: List<ShortcutItem>
 )
 
@@ -55,8 +53,7 @@ fun KeyboardShortcutsDialog(
 ) {
     val categories = listOf(
         ShortcutCategory(
-            title = "1. Touch Gestures & Pills",
-            color = MiltonUiTokens.AccentPrimarySoft,
+            title = "Touch gestures",
             items = listOf(
                 ShortcutItem(listOf("1-Finger Drag"), "Pan canvas"),
                 ShortcutItem(listOf("2-Finger Pinch / Twist"), "Zoom & rotate canvas"),
@@ -65,13 +62,12 @@ fun KeyboardShortcutsDialog(
                 ShortcutItem(listOf("Hold color"), "Eyedropper"),
                 ShortcutItem(listOf("2-Finger Tap"), "Undo"),
                 ShortcutItem(listOf("3-Finger Tap"), "Redo"),
-                ShortcutItem(listOf("Tap / Hold Zoom Pill"), "Cycle 50% / 100% · Hold to lock"),
-                ShortcutItem(listOf("Tap / Hold Rotate Pill"), "Cycle 0°/90°/180°/270° · Hold to lock")
+                ShortcutItem(listOf("Tap / Hold Zoom"), "Cycle 50% / 100% · Hold to lock"),
+                ShortcutItem(listOf("Tap / Hold Rotate"), "Cycle 0°/90°/180°/270° · Hold to lock")
             )
         ),
         ShortcutCategory(
-            title = "2. Spring-Loaded Modifiers (Hold Key + Stylus)",
-            color = MiltonUiTokens.AccentPrimarySoft,
+            title = "Spring-loaded modifiers",
             items = listOf(
                 ShortcutItem(listOf("Space", "+", "Drag"), "Pan canvas"),
                 ShortcutItem(listOf("Ctrl", "+", "Space", "+", "Drag"), "Scrubby Zoom"),
@@ -81,8 +77,7 @@ fun KeyboardShortcutsDialog(
             )
         ),
         ShortcutCategory(
-            title = "3. Viewport & Canvas",
-            color = MiltonUiTokens.AccentPrimarySoft,
+            title = "Viewport & canvas",
             items = listOf(
                 ShortcutItem(listOf("M"), "Flip canvas horizontally"),
                 ShortcutItem(listOf("Ctrl", "+", "0"), "Reset full canvas view"),
@@ -92,8 +87,7 @@ fun KeyboardShortcutsDialog(
             )
         ),
         ShortcutCategory(
-            title = "4. Tools & Active Modes",
-            color = MiltonUiTokens.AccentPrimarySoft,
+            title = "Tools & active modes",
             items = listOf(
                 ShortcutItem(listOf("B"), "Brush tool"),
                 ShortcutItem(listOf("E"), "Toggle Eraser"),
@@ -105,8 +99,7 @@ fun KeyboardShortcutsDialog(
             )
         ),
         ShortcutCategory(
-            title = "5. Brush Parameters & Color",
-            color = MiltonUiTokens.AccentPrimarySoft,
+            title = "Brush parameters & color",
             items = listOf(
                 ShortcutItem(listOf("[", "]"), "Decrease / Increase brush size"),
                 ShortcutItem(listOf("1", "–", "0"), "Set opacity in 10% steps"),
@@ -115,8 +108,7 @@ fun KeyboardShortcutsDialog(
             )
         ),
         ShortcutCategory(
-            title = "6. Document, History & Layers",
-            color = MiltonUiTokens.AccentPrimarySoft,
+            title = "Document, history & layers",
             items = listOf(
                 ShortcutItem(listOf("Ctrl", "+", "Z"), "Undo"),
                 ShortcutItem(listOf("Ctrl", "+", "Shift", "+", "Z"), "Redo (or Ctrl + Y)"),
@@ -135,68 +127,55 @@ fun KeyboardShortcutsDialog(
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(min = 340.dp, max = 560.dp)
+                .widthIn(min = 340.dp, max = 540.dp)
                 .heightIn(max = 560.dp)
                 .padding(MiltonUiTokens.SpaceMd),
             shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog),
             color = MiltonUiTokens.SurfaceDialog,
-            border = BorderStroke(1.dp, MiltonUiTokens.BorderSubtle),
-            shadowElevation = MiltonUiTokens.ElevationDialog
+            border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
         ) {
-            Column(modifier = Modifier.padding(MiltonUiTokens.SpaceLg)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = MiltonUiTokens.SpaceLg, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Keyboard,
-                            contentDescription = null,
-                            tint = MiltonUiTokens.AccentPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Shortcuts & Gestures",
-                            color = MiltonUiTokens.TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = "Shortcuts & Gestures",
+                        color = MiltonUiTokens.TextPrimary,
+                        fontSize = MiltonUiTokens.TypeHeadline,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     IconButton(
                         onClick = onDismissRequest,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Outlined.Close,
                             contentDescription = "Close",
-                            tint = MiltonUiTokens.TextMuted,
+                            tint = MiltonUiTokens.TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                HorizontalDivider(
-                    color = MiltonUiTokens.DividerSubtle,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                HorizontalDivider(color = MiltonUiTokens.DividerSubtle, thickness = 1.dp)
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(MiltonUiTokens.SpaceLg),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     categories.forEach { category ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            SectionMicroLabel(
                                 text = category.title,
-                                color = category.color,
-                                fontSize = MiltonUiTokens.TypeLabel,
-                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(bottom = 2.dp)
                             )
 
@@ -248,7 +227,7 @@ fun KeyboardShortcutsDialog(
 private fun KeyBadge(keyText: String) {
     Box(
         modifier = Modifier
-            .background(MiltonUiTokens.SurfaceControl, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+            .background(MiltonUiTokens.SurfaceInset, RoundedCornerShape(MiltonUiTokens.RadiusChip))
             .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusChip))
             .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
@@ -256,9 +235,9 @@ private fun KeyBadge(keyText: String) {
         Text(
             text = keyText,
             color = MiltonUiTokens.TextPrimary,
-            fontSize = MiltonUiTokens.TypeCaption,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontSize = MiltonUiTokens.TypeMicro,
+            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
         )
     }
 }

@@ -1,6 +1,7 @@
 package app.goodboy13.milton.ui.topbar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import app.goodboy13.milton.core.storage.SavedProjectSummary
+import app.goodboy13.milton.ui.components.InstrumentToggleSwitch
+import app.goodboy13.milton.ui.components.SectionMicroLabel
 import app.goodboy13.milton.ui.theme.FloatingSurface
 import app.goodboy13.milton.ui.StudioSettings
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
@@ -169,15 +172,15 @@ fun TabletTopLeftBar(
                         isMenuExpanded = !isMenuExpanded
                     },
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(if (isMenuExpanded) MiltonUiTokens.AccentPrimaryContainer else Color.Transparent)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
+                        .background(if (isMenuExpanded) MiltonUiTokens.SelectionFill else Color.Transparent)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Menu,
                         contentDescription = "Document & Studio Menu",
-                        tint = if (isMenuExpanded) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextPrimary,
-                        modifier = Modifier.size(22.dp)
+                        tint = if (isMenuExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -209,7 +212,7 @@ fun TabletTopLeftBar(
 
                                     CompactMenuItem(
                                         icon = Icons.Default.Add,
-                                        iconTint = MiltonUiTokens.AccentPrimary,
+                                        iconTint = MiltonUiTokens.TextSecondary,
                                         text = "New Project",
                                         onClick = {
                                             isMenuExpanded = false
@@ -219,7 +222,7 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Save,
-                                        iconTint = MiltonUiTokens.AccentSuccess,
+                                        iconTint = MiltonUiTokens.TextSecondary,
                                         text = "Save to Library",
                                         onClick = {
                                             isMenuExpanded = false
@@ -229,7 +232,7 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Folder,
-                                        iconTint = if (activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                                        iconTint = if (activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
                                         text = "Saved Projects",
                                         hasSubmenu = true,
                                         isSubmenuOpen = activeSubmenu == LeftBarSubmenu.SAVED_PROJECTS,
@@ -244,7 +247,7 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Share,
-                                        iconTint = if (activeSubmenu == LeftBarSubmenu.EXPORT) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                                        iconTint = if (activeSubmenu == LeftBarSubmenu.EXPORT) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
                                         text = "Export Artwork",
                                         hasSubmenu = true,
                                         isSubmenuOpen = activeSubmenu == LeftBarSubmenu.EXPORT,
@@ -335,7 +338,7 @@ fun TabletTopLeftBar(
                                     )
                                     CompactMenuItem(
                                         icon = Icons.Default.Timeline,
-                                        iconTint = if (isStrokePredictionEnabled) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                                        iconTint = if (isStrokePredictionEnabled) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
                                         text = "Stroke Prediction",
                                         toggleValue = isStrokePredictionEnabled,
                                         onClick = onToggleStrokePrediction
@@ -360,21 +363,25 @@ fun TabletTopLeftBar(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                                            .padding(horizontal = 12.dp, vertical = 3.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "RAM: $appRamUsageMb MB",
-                                            fontSize = MiltonUiTokens.TypeCaption,
+                                            text = "RAM $appRamUsageMb MB",
+                                            fontSize = MiltonUiTokens.TypeMicro,
                                             color = MiltonUiTokens.TextMuted,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Medium,
+                                            letterSpacing = 0.5.sp,
+                                            style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
                                         )
                                         Text(
-                                            text = "Disk: $currentProjectDiskSize",
-                                            fontSize = MiltonUiTokens.TypeCaption,
+                                            text = "DISK $currentProjectDiskSize",
+                                            fontSize = MiltonUiTokens.TypeMicro,
                                             color = MiltonUiTokens.TextMuted,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Medium,
+                                            letterSpacing = 0.5.sp,
+                                            style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
                                         )
                                     }
                                 }
@@ -445,13 +452,15 @@ fun TabletTopLeftBar(
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Surface(
                                                     shape = RoundedCornerShape(MiltonUiTokens.RadiusChip),
-                                                    color = MiltonUiTokens.AccentPrimaryContainer
+                                                    color = MiltonUiTokens.SurfaceControl,
+                                                    border = androidx.compose.foundation.BorderStroke(1.dp, MiltonUiTokens.BorderSubtle)
                                                 ) {
                                                     Text(
                                                         text = totalSavedProjectsSize,
-                                                        fontSize = MiltonUiTokens.TypeCaption,
+                                                        fontSize = MiltonUiTokens.TypeMicro,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = MiltonUiTokens.AccentPrimarySoft,
+                                                        color = MiltonUiTokens.TextSecondary,
+                                                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                     )
                                                 }
@@ -526,8 +535,9 @@ fun TabletTopLeftBar(
                     Text(
                         text = documentTitle,
                         color = MiltonUiTokens.TextPrimary,
-                        fontSize = 15.sp,
+                        fontSize = MiltonUiTokens.TypeTitle,
                         fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.14).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 182.dp)
@@ -535,7 +545,7 @@ fun TabletTopLeftBar(
                     if (hasUnsavedChanges) {
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(5.dp)
                                 .clip(CircleShape)
                                 .background(MiltonUiTokens.AccentCaution)
                         )
@@ -544,7 +554,7 @@ fun TabletTopLeftBar(
                         imageVector = Icons.Default.Edit,
                         contentDescription = "Rename Document",
                         tint = MiltonUiTokens.TextMuted,
-                        modifier = Modifier.size(12.dp)
+                        modifier = Modifier.size(11.dp)
                     )
                 }
             } else {
@@ -574,6 +584,7 @@ fun TabletTopLeftBar(
                         modifier = Modifier
                             .widthIn(min = 100.dp, max = 190.dp)
                             .background(MiltonUiTokens.SurfaceInset, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                            .border(1.dp, MiltonUiTokens.BorderFocus, RoundedCornerShape(MiltonUiTokens.RadiusChip))
                             .padding(horizontal = 8.dp, vertical = 5.dp)
                             .focusRequester(focusRequester)
                     )
@@ -616,12 +627,9 @@ fun TabletTopLeftBar(
 
 @Composable
 private fun MenuSectionHeader(title: String) {
-    Text(
-        text = title.uppercase(),
-        fontSize = MiltonUiTokens.TypeCaption,
-        fontWeight = FontWeight.Bold,
-        color = MiltonUiTokens.TextMuted,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+    SectionMicroLabel(
+        text = title,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
     )
 }
 
@@ -638,12 +646,12 @@ private fun CompactMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 38.dp)
             .padding(horizontal = 4.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
             .background(if (isSubmenuOpen) MiltonUiTokens.SurfaceCardSelected else Color.Transparent)
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -651,37 +659,25 @@ private fun CompactMenuItem(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(15.dp)
         )
         Text(
             text = text,
             fontSize = MiltonUiTokens.TypeLabel,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (isSubmenuOpen) FontWeight.SemiBold else FontWeight.Medium,
             color = MiltonUiTokens.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (toggleValue != null) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                    .background(if (toggleValue) MiltonUiTokens.AccentPrimaryContainer else MiltonUiTokens.SurfaceControl)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = if (toggleValue) "ON" else "OFF",
-                    fontSize = MiltonUiTokens.TypeCaption,
-                    fontWeight = FontWeight.Bold,
-                    color = if (toggleValue) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted
-                )
-            }
+            InstrumentToggleSwitch(checked = toggleValue)
         } else if (hasSubmenu) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = if (isSubmenuOpen) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted,
-                modifier = Modifier.size(16.dp)
+                tint = if (isSubmenuOpen) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextMuted,
+                modifier = Modifier.size(15.dp)
             )
         }
     }
@@ -728,8 +724,9 @@ private fun SavedProjectItemRow(
             )
             Text(
                 text = "$timeStr · ${project.layerCount}L · $sizeStr",
-                fontSize = MiltonUiTokens.TypeCaption,
+                fontSize = MiltonUiTokens.TypeMicro,
                 color = MiltonUiTokens.TextMuted,
+                style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

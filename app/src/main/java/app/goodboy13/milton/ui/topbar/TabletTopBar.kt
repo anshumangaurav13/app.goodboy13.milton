@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,7 +36,27 @@ import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
 import kotlin.math.roundToInt
 
 @Composable
-private fun Divider() = VerticalDivider(Modifier.height(21.dp), color = Style.DividerSubtle)
+private fun BarDivider() = VerticalDivider(Modifier.height(18.dp).padding(horizontal = 2.dp), color = Style.DividerSubtle)
+
+@Composable
+private fun TopBarToggle(
+    active: Boolean,
+    onClick: () -> Unit,
+    contentDescription: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    val bg = if (active) Style.SelectionFill else Color.Transparent
+    val tint = if (active) Style.OnSelectionFill else Style.TextPrimary
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(Style.RadiusControl))
+            .background(bg)
+    ) {
+        Icon(icon, contentDescription, Modifier.size(19.dp), tint = tint)
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -52,31 +73,49 @@ fun TabletTopBar(
 ) {
     FloatingSurface {
         Row(
-            Modifier.height(Style.DockHeight).padding(horizontal = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.height(Style.DockHeight).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            IconButton(actions.onUndo, Modifier.size(44.dp), enabled = view.canUndo) {
-                Icon(Icons.AutoMirrored.Outlined.Undo, "Undo", tint = if (view.canUndo) Style.TextPrimary else Style.TextDisabled)
+            IconButton(
+                onClick = actions.onUndo,
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(Style.RadiusControl)),
+                enabled = view.canUndo
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.Undo,
+                    "Undo",
+                    Modifier.size(19.dp),
+                    tint = if (view.canUndo) Style.TextPrimary else Style.TextDisabled
+                )
             }
-            IconButton(actions.onRedo, Modifier.size(44.dp), enabled = view.canRedo) {
-                Icon(Icons.AutoMirrored.Outlined.Redo, "Redo", tint = if (view.canRedo) Style.TextPrimary else Style.TextDisabled)
+            IconButton(
+                onClick = actions.onRedo,
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(Style.RadiusControl)),
+                enabled = view.canRedo
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.Redo,
+                    "Redo",
+                    Modifier.size(19.dp),
+                    tint = if (view.canRedo) Style.TextPrimary else Style.TextDisabled
+                )
             }
-            Divider()
-            IconButton(actions.onToggleFlipCanvas, Modifier.size(44.dp)) {
-                Icon(Icons.Outlined.Flip, "Flip canvas", tint = if (view.isCanvasFlipped) Style.AccentPrimary else Style.TextPrimary)
-            }
-            IconButton(onToggleLayers, Modifier.size(44.dp)) {
-                Icon(Icons.Outlined.Layers, "Layers", tint = if (isLayersOpen) Style.AccentPrimary else Style.TextPrimary)
-            }
-            IconButton({ actions.onToggleZenMode(true) }, Modifier.size(44.dp)) {
-                Icon(Icons.Outlined.Fullscreen, "Zen mode", tint = Style.TextPrimary)
-            }
+            BarDivider()
+            TopBarToggle(view.isCanvasFlipped, actions.onToggleFlipCanvas, "Flip canvas", Icons.Outlined.Flip)
+            TopBarToggle(isLayersOpen, onToggleLayers, "Layers", Icons.Outlined.Layers)
+            TopBarToggle(false, { actions.onToggleZenMode(true) }, "Zen mode", Icons.Outlined.Fullscreen)
             val haptic = LocalHapticFeedback.current
             Box(
-                modifier = Modifier.size(44.dp).clip(CircleShape)
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(Style.RadiusControl))
+                    .background(if (eyedropper) Style.SelectionFill else Color.Transparent)
                     .semantics { contentDescription = "Brush color" }
                     .combinedClickable(
-                        role = Role.Button, onClick = onPickColor, onLongClickLabel = "Eyedropper",
+                        role = Role.Button,
+                        onClick = onPickColor,
+                        onLongClickLabel = "Eyedropper",
                         onLongClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onEyedropper()
@@ -84,15 +123,29 @@ fun TabletTopBar(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Box(Modifier.size(29.dp).background(Color(colorRgb), CircleShape)
-                    .border(1.dp, Style.BorderStrong, CircleShape))
-                if (recentColor != null) {
-                    Box(Modifier.offset(10.dp, 10.dp).size(13.dp).background(Color(recentColor), CircleShape)
-                        .border(2.dp, Style.SurfaceDock, CircleShape))
-                }
                 if (eyedropper) {
-                    Icon(Icons.Outlined.Colorize, "Sampling color", Modifier.size(30.dp)
-                        .background(Style.AccentPrimaryContainer, CircleShape).padding(5.dp), tint = Style.AccentPrimary)
+                    Icon(
+                        Icons.Outlined.Colorize,
+                        "Sampling color",
+                        Modifier.size(18.dp),
+                        tint = Style.OnSelectionFill
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .background(Color(colorRgb), CircleShape)
+                            .border(1.dp, Style.BorderStrong, CircleShape)
+                    )
+                    if (recentColor != null) {
+                        Box(
+                            Modifier
+                                .offset(9.dp, 9.dp)
+                                .size(11.dp)
+                                .background(Color(recentColor), CircleShape)
+                                .border(1.5.dp, Style.SurfaceDock, CircleShape)
+                        )
+                    }
                 }
             }
         }
@@ -101,13 +154,27 @@ fun TabletTopBar(
 
 @Composable
 fun ViewportControls(view: ViewportUiState, actions: ViewportActions) {
-    FloatingSurface(radius = 24.dp) {
-        Row(Modifier.height(44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            CycleValue("Zoom", "${(view.zoomLevel * 100f).roundToInt()}%", view.isZoomLocked,
-                actions.onToggleZoom50or100, actions.onToggleZoomLock)
-            Divider()
-            CycleValue("Rotation", "${view.rotationDegrees.roundToInt().mod(360)}°", view.isRotationLocked,
-                actions.onCycleRotation90, actions.onToggleRotationLock)
+    FloatingSurface(radius = Style.RadiusDock) {
+        Row(
+            Modifier.height(38.dp).padding(horizontal = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            CycleValue(
+                "Zoom",
+                "${(view.zoomLevel * 100f).roundToInt()}%",
+                view.isZoomLocked,
+                actions.onToggleZoom50or100,
+                actions.onToggleZoomLock
+            )
+            VerticalDivider(Modifier.height(16.dp), color = Style.DividerSubtle)
+            CycleValue(
+                "Rotation",
+                "${view.rotationDegrees.roundToInt().mod(360)}°",
+                view.isRotationLocked,
+                actions.onCycleRotation90,
+                actions.onToggleRotationLock
+            )
         }
     }
 }
@@ -116,21 +183,36 @@ fun ViewportControls(view: ViewportUiState, actions: ViewportActions) {
 @Composable
 private fun CycleValue(name: String, label: String, locked: Boolean, cycle: () -> Unit, toggle: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val tint = if (locked) Style.AccentPrimary else Style.TextPrimary
+    val bg = if (locked) Style.SelectionFill else Color.Transparent
+    val tint = if (locked) Style.OnSelectionFill else Style.TextPrimary
     Row(
-        modifier = Modifier.widthIn(min = 62.dp).fillMaxHeight().clip(RoundedCornerShape(20.dp))
+        modifier = Modifier
+            .widthIn(min = 56.dp)
+            .fillMaxHeight()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(Style.RadiusControl))
+            .background(bg)
             .semantics { contentDescription = "$name $label" }
             .combinedClickable(
-                role = Role.Button, onClick = cycle, onLongClickLabel = if (locked) "Unlock" else "Lock",
+                role = Role.Button,
+                onClick = cycle,
+                onLongClickLabel = if (locked) "Unlock" else "Lock",
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     toggle()
                 }
-            ).padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.Center,
+            )
+            .padding(horizontal = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (locked) Icon(Icons.Outlined.Lock, "Locked", Modifier.size(15.dp), tint = tint)
-        Text(label, color = tint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        if (locked) Icon(Icons.Outlined.Lock, "Locked", Modifier.size(12.dp), tint = tint)
+        Text(
+            label,
+            color = tint,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontFeatureSettings = Style.TabularNums)
+        )
     }
 }

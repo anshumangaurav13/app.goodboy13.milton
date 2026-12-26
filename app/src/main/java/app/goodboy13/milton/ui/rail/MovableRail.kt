@@ -2,7 +2,8 @@ package app.goodboy13.milton.ui.rail
 
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -44,7 +45,7 @@ internal fun MovableRail(
         val position by key(travelX, travelY) {
             animateOffsetAsState(
                 drag ?: destination,
-                if (drag != null) snap() else spring(dampingRatio = 1f, stiffness = 500f),
+                if (drag != null) snap() else tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing),
                 label = "Rail position"
             )
         }

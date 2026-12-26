@@ -72,7 +72,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -119,7 +118,7 @@ fun ValueDragControl(
     fillColor: Color = MiltonUiTokens.AccentPrimary,
     customValueText: String? = null,
     displaySuffix: String? = null,
-    height: Dp = 34.dp,
+    height: Dp = 32.dp,
     onDragStateChanged: (Boolean) -> Unit = {},
     onTextInputActiveChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -172,7 +171,7 @@ fun ValueDragControl(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .background(MiltonUiTokens.SurfaceControl)
             .border(
-                width = if (isDragging || isEditingText) 1.5.dp else 1.dp,
+                width = if (isDragging || isEditingText) 1.dp else 1.dp,
                 color = if (isDragging || isEditingText) fillColor else MiltonUiTokens.BorderSubtle,
                 shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
@@ -256,16 +255,24 @@ fun ValueDragControl(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction)
-                .background(fillColor.copy(alpha = if (isDragging) 0.34f else 0.20f))
+                .background(fillColor.copy(alpha = if (isDragging) 0.14f else 0.07f))
         )
 
-        val tickX = ((maxWidth * fraction) - 2.dp).coerceIn(0.dp, (maxWidth - 2.dp).coerceAtLeast(0.dp))
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(fraction)
+                .height(2.dp)
+                .background(fillColor.copy(alpha = if (isDragging) 1f else 0.72f))
+        )
+
+        val tickX = ((maxWidth * fraction) - 1.5.dp).coerceIn(0.dp, (maxWidth - 1.5.dp).coerceAtLeast(0.dp))
         Box(
             modifier = Modifier
                 .offset(x = tickX)
                 .fillMaxHeight()
-                .width(2.dp)
-                .background(fillColor.copy(alpha = if (isDragging) 0.95f else 0.65f))
+                .width(1.5.dp)
+                .background(fillColor.copy(alpha = if (isDragging) 0.9f else 0.45f))
         )
 
         Row(
@@ -300,8 +307,9 @@ fun ValueDragControl(
                         textStyle = TextStyle(
                             color = MiltonUiTokens.TextPrimary,
                             fontSize = MiltonUiTokens.TypeLabel,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
+                            fontFamily = MiltonUiTokens.FontFamily,
+                            fontFeatureSettings = MiltonUiTokens.TabularNums,
+                            fontWeight = FontWeight.SemiBold
                         ),
                         cursorBrush = SolidColor(fillColor),
                         keyboardOptions = KeyboardOptions(
@@ -331,8 +339,8 @@ fun ValueDragControl(
                 Text(
                     text = customValueText ?: "${formatValue(value)}${displaySuffix.orEmpty()}",
                     fontSize = MiltonUiTokens.TypeLabel,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                    fontWeight = if (isDragging) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (isDragging) fillColor else MiltonUiTokens.TextPrimary,
                     maxLines = 1,
                     softWrap = false
@@ -925,7 +933,7 @@ fun StrokePreviewBox(
     val g = ((effectiveStrokeRgb ushr 8) and 0xFF) / 255f
     val b = (effectiveStrokeRgb and 0xFF) / 255f
     val luminance = 0.2126f * r + 0.7152f * g + 0.0722f * b
-    val previewBgInt = if (luminance > 0.72f) 0xFF14171E.toInt() else 0xFFE9E5DD.toInt()
+    val previewBgInt = if (luminance > 0.72f) 0xFF171615.toInt() else 0xFFEBE8E2.toInt()
 
     val previewScratch = remember { StrokePreviewScratch(width = 224, height = 44) }
     var renderedBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -1045,19 +1053,15 @@ private fun PresetChip(
     height: Dp = 28.dp,
     modifier: Modifier = Modifier
 ) {
+    val bg = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl
+    val border = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle
+    val fg = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary
     Box(
         modifier = modifier
             .height(height)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(
-                if (isSelected) MiltonUiTokens.AccentPrimaryContainer
-                else MiltonUiTokens.SurfaceCard
-            )
-            .border(
-                width = if (isSelected) 1.25.dp else 1.dp,
-                color = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
-                shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
-            )
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(MiltonUiTokens.RadiusControl))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterStart
@@ -1070,8 +1074,8 @@ private fun PresetChip(
             Text(
                 text = label,
                 fontSize = MiltonUiTokens.TypeCaption,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                color = fg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1079,16 +1083,16 @@ private fun PresetChip(
             if (onDelete != null) {
                 Box(
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
-                        .background(MiltonUiTokens.BorderSubtle)
+                        .background(fg.copy(alpha = 0.16f))
                         .clickable(onClick = onDelete),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Delete $label",
-                        tint = MiltonUiTokens.TextPrimary,
+                        tint = fg,
                         modifier = Modifier.size(10.dp)
                     )
                 }
@@ -1236,6 +1240,7 @@ fun BrushStudioPopover(
                 }
             },
             containerColor = MiltonUiTokens.SurfaceDialog,
+            tonalElevation = 0.dp,
             shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
         )
     }
@@ -1298,29 +1303,29 @@ fun BrushStudioPopover(
                         StudioSectionHeader("Presets")
                         Surface(
                             shape = RoundedCornerShape(MiltonUiTokens.RadiusChip),
-                            color = if (isSavingPreset) MiltonUiTokens.AccentPrimaryContainer else MiltonUiTokens.SurfaceControl,
+                            color = if (isSavingPreset) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSavingPreset) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle
+                                if (isSavingPreset) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderDefault
                             ),
                             onClick = { toggleSection(BrushStudioAccordion.SAVE_PRESET) }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Save Preset",
-                                    tint = MiltonUiTokens.AccentPrimarySoft,
+                                    tint = if (isSavingPreset) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
                                     text = "Save",
-                                    fontSize = MiltonUiTokens.TypeCaption,
+                                    fontSize = MiltonUiTokens.TypeMicro,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MiltonUiTokens.TextPrimary
+                                    color = if (isSavingPreset) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary
                                 )
                             }
                         }
@@ -1483,7 +1488,6 @@ fun BrushStudioPopover(
                     valueRange = 1f..100f,
                     unit = "%",
                     displayDecimals = 0,
-                    fillColor = MiltonUiTokens.AccentCaution,
                     isCurveExpanded = expandedSection == BrushStudioAccordion.OPACITY_CURVE,
                     onToggleCurve = { toggleSection(BrushStudioAccordion.OPACITY_CURVE) },
                     curveConfig = if (opacityInputSource == CurveInputSource.PRESSURE) opacityBezierConfig else opacityVelocityBezierConfig,
@@ -1545,12 +1549,12 @@ fun BrushStudioPopover(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(34.dp)
+                            .height(32.dp)
                             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-                            .background(MiltonUiTokens.SurfaceControl)
+                            .background(if (isTextureExpanded) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceControl)
                             .border(
                                 1.dp,
-                                if (isTextureExpanded) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
+                                if (isTextureExpanded) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle,
                                 RoundedCornerShape(MiltonUiTokens.RadiusControl)
                             )
                             .clickable { toggleSection(BrushStudioAccordion.PAPER_TEXTURE) }
@@ -1566,7 +1570,7 @@ fun BrushStudioPopover(
                                 text = "Paper Texture",
                                 fontSize = MiltonUiTokens.TypeLabel,
                                 fontWeight = FontWeight.Medium,
-                                color = MiltonUiTokens.TextSecondary
+                                color = if (isTextureExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1575,13 +1579,13 @@ fun BrushStudioPopover(
                                 Text(
                                     text = currentGrainName,
                                     fontSize = MiltonUiTokens.TypeLabel,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MiltonUiTokens.AccentPrimarySoft
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isTextureExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextPrimary
                                 )
                                 Icon(
                                     imageVector = if (isTextureExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                     contentDescription = null,
-                                    tint = MiltonUiTokens.AccentPrimarySoft,
+                                    tint = if (isTextureExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1821,12 +1825,13 @@ private fun CurveToggleButton(
     onClick: () -> Unit
 ) {
     val curveIconPath = remember { Path() }
-    val tint = if (isExpanded) accentColor else MiltonUiTokens.TextSecondary
+    val bg = if (isExpanded) accentColor else MiltonUiTokens.SurfaceControl
+    val tint = if (isExpanded) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary
     Box(
         modifier = Modifier
-            .size(width = 34.dp, height = 34.dp)
+            .size(width = 32.dp, height = 32.dp)
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(if (isExpanded) accentColor.copy(alpha = 0.20f) else MiltonUiTokens.SurfaceControl)
+            .background(bg)
             .border(
                 width = 1.dp,
                 color = if (isExpanded) accentColor else MiltonUiTokens.BorderSubtle,
@@ -1835,7 +1840,7 @@ private fun CurveToggleButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(16.dp)) {
+        Canvas(modifier = Modifier.size(15.dp)) {
             val w = size.width
             val h = size.height
             curveIconPath.reset()
@@ -1848,21 +1853,18 @@ private fun CurveToggleButton(
             drawPath(
                 path = curveIconPath,
                 color = tint,
-                style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
             )
-            drawCircle(color = tint, radius = 1.6.dp.toPx(), center = Offset(w * 0.14f, h * 0.86f))
-            drawCircle(color = tint, radius = 1.6.dp.toPx(), center = Offset(w * 0.86f, h * 0.14f))
+            drawCircle(color = tint, radius = 1.5.dp.toPx(), center = Offset(w * 0.14f, h * 0.86f))
+            drawCircle(color = tint, radius = 1.5.dp.toPx(), center = Offset(w * 0.86f, h * 0.14f))
         }
     }
 }
 
 @Composable
 private fun StudioSectionHeader(title: String) {
-    Text(
-        text = title.uppercase(),
-        fontSize = MiltonUiTokens.TypeCaption,
-        fontWeight = FontWeight.Bold,
-        color = MiltonUiTokens.TextMuted,
+    SectionMicroLabel(
+        text = title,
         modifier = Modifier.padding(top = 2.dp)
     )
 }
@@ -1878,22 +1880,22 @@ private fun PaperTextureTileCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(if (isSelected) MiltonUiTokens.AccentPrimaryContainer else MiltonUiTokens.SurfaceCard)
+            .background(if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceCard)
             .border(
-                width = if (isSelected) 1.4.dp else 1.dp,
-                color = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle,
+                width = 1.dp,
+                color = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle,
                 shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
             .clickable(onClick = onClick)
-            .padding(3.dp),
+            .padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(30.dp)
-                .clip(RoundedCornerShape(5.dp))
+                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
                 .background(MiltonUiTokens.SurfaceInset)
         ) {
             if (thumbnail != null) {
@@ -1909,8 +1911,8 @@ private fun PaperTextureTileCard(
             text = label,
             fontSize = 9.5.sp,
             lineHeight = 11.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -1926,9 +1928,9 @@ private fun InfoHintCard(message: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(MiltonUiTokens.RadiusControl))
-            .background(MiltonUiTokens.SurfaceControl)
-            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusControl))
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusCard))
+            .background(MiltonUiTokens.SurfaceContainerLow)
+            .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusCard))
             .padding(10.dp)
     ) {
         Text(

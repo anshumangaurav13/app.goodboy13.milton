@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -789,8 +789,7 @@ private fun GradientSliderRow(
         Text(
             text = label,
             fontSize = MiltonUiTokens.TypeCaption,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
             color = MiltonUiTokens.TextMuted,
             modifier = Modifier.width(12.dp)
         )
@@ -832,7 +831,7 @@ private fun GradientSliderRow(
         Text(
             text = valueText,
             fontSize = MiltonUiTokens.TypeCaption,
-            fontFamily = FontFamily.Monospace,
+            style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
             color = MiltonUiTokens.TextSecondary,
             textAlign = TextAlign.End,
             modifier = Modifier.width(38.dp)

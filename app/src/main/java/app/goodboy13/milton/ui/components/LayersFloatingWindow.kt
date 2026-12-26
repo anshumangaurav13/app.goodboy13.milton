@@ -70,7 +70,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -86,7 +85,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,6 +98,7 @@ import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.layer.LayerManager
 import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.ui.palette.SwatchRow
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlinx.coroutines.delay
@@ -198,6 +197,7 @@ fun LayersPopover(
                 }
             },
             containerColor = MiltonUiTokens.SurfaceDialog,
+            tonalElevation = 0.dp,
             shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
         )
     }
@@ -379,8 +379,8 @@ fun LayersPopover(
                     val draggingLayer = reversedLayers.find { it.id == draggingLayerId }
                     androidx.compose.animation.AnimatedVisibility(
                         visible = draggingLayer != null,
-                        enter = fadeIn(),
-                        exit = fadeOut()
+                        enter = fadeIn(androidx.compose.animation.core.tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.DecelerateEasing)),
+                        exit = fadeOut(androidx.compose.animation.core.tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing))
                     ) {
                         if (draggingLayer != null) {
                             val cardY = (dragTouchYInList - dragGrabOffsetInCard)
@@ -390,9 +390,8 @@ fun LayersPopover(
                                     .fillMaxWidth()
                                     .graphicsLayer {
                                         translationY = cardY
-                                        scaleX = 1.02f
-                                        scaleY = 1.02f
-                                        shadowElevation = 16.dp.toPx()
+                                        scaleX = 1.01f
+                                        scaleY = 1.01f
                                     }
                                     .zIndex(25f)
                             ) {
@@ -425,15 +424,8 @@ private fun GlowingInsertionLine(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MiltonUiTokens.AccentPrimary)
-                .shadow(
-                    elevation = 8.dp,
-                    shape = RoundedCornerShape(2.dp),
-                    ambientColor = MiltonUiTokens.AccentPrimary,
-                    spotColor = MiltonUiTokens.AccentPrimary
-                )
+                .height(2.dp)
+                .background(MiltonUiTokens.TextPrimary)
         )
     }
 }
@@ -485,7 +477,7 @@ private fun CanvasBackgroundButton(
                     text = String.format("#%06X", 0xFFFFFF and currentColorRgb),
                     fontSize = MiltonUiTokens.TypeCaption,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace,
+                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                     color = MiltonUiTokens.TextMuted
                 )
                 Icon(
@@ -617,7 +609,7 @@ private fun LayerCard(
     onDragEnd: () -> Unit = {},
     onDragCancel: () -> Unit = {}
 ) {
-    val rowBg = if (isActive) MiltonUiTokens.SurfaceCardSelected else MiltonUiTokens.SurfaceCard.copy(alpha = 0.55f)
+    val rowBg = if (isActive) MiltonUiTokens.SurfaceCardSelected else MiltonUiTokens.SurfaceContainerLow
 
     var showActionsMenu by remember { mutableStateOf(false) }
     var isRenaming by remember { mutableStateOf(false) }
@@ -652,20 +644,19 @@ private fun LayerCard(
             .background(rowBg)
             .border(
                 width = if (isActive) 1.dp else 0.5.dp,
-                color = if (isActive) MiltonUiTokens.AccentPrimary.copy(alpha = 0.55f) else MiltonUiTokens.BorderSubtle,
+                color = if (isActive) MiltonUiTokens.BorderStrong else MiltonUiTokens.BorderSubtle,
                 shape = RoundedCornerShape(MiltonUiTokens.RadiusControl)
             )
             .clickable { onSelect() }
             .padding(top = 6.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Active layer accent strip
+        // Active layer ink indicator strip
         Box(
             modifier = Modifier
-                .width(3.dp)
-                .height(30.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(if (isActive) MiltonUiTokens.AccentPrimary else Color.Transparent)
+                .width(2.dp)
+                .height(28.dp)
+                .background(if (isActive) MiltonUiTokens.TextPrimary else Color.Transparent)
         )
 
         Column(
@@ -682,12 +673,12 @@ private fun LayerCard(
                 if (isTransformMode) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(18.dp)
                             .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                            .background(if (isTransformChecked) MiltonUiTokens.AccentPrimaryContainer else MiltonUiTokens.SurfaceInset)
+                            .background(if (isTransformChecked) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceInset)
                             .border(
                                 1.dp,
-                                if (isTransformChecked) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderDefault,
+                                if (isTransformChecked) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderDefault,
                                 RoundedCornerShape(MiltonUiTokens.RadiusChip)
                             )
                             .clickable { onToggleTransformCheck() },
@@ -697,7 +688,7 @@ private fun LayerCard(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Include in Transform",
-                                tint = MiltonUiTokens.TextPrimary,
+                                tint = MiltonUiTokens.OnSelectionFill,
                                 modifier = Modifier.size(12.dp)
                             )
                         }
@@ -754,9 +745,9 @@ private fun LayerCard(
                     Text(
                         text = "${(layer.opacity.coerceIn(0f, 1f) * 100f).roundToInt()}%",
                         fontSize = MiltonUiTokens.TypeCaption,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isOpacityDragging) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextMuted
+                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                        fontWeight = if (isOpacityDragging) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isOpacityDragging) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextMuted
                     )
                 } else {
                     Row(
@@ -865,6 +856,8 @@ private fun LayerCard(
                         onDismissRequest = { showActionsMenu = false },
                         offset = DpOffset(x = (-130).dp, y = 4.dp),
                         containerColor = MiltonUiTokens.SurfacePopover,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                         border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault),
                         shape = RoundedCornerShape(MiltonUiTokens.RadiusControl),
                         modifier = Modifier.width(164.dp)
@@ -1051,29 +1044,29 @@ private fun LayerOpacityBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MiltonUiTokens.SurfaceInset)
+                .height(2.dp)
+                .background(MiltonUiTokens.BorderDefault)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(frac)
                     .background(
-                        if (isDragging) MiltonUiTokens.AccentPrimary
-                        else MiltonUiTokens.AccentPrimary.copy(alpha = 0.70f)
+                        if (isDragging) MiltonUiTokens.TextPrimary
+                        else MiltonUiTokens.TextPrimary.copy(alpha = 0.78f)
                     )
             )
         }
 
-        val thumbSize = if (isDragging) 10.dp else 8.dp
+        val thumbSize = if (isDragging) 12.dp else 9.dp
         val thumbOffset = ((maxWidth * frac) - (thumbSize / 2)).coerceIn(0.dp, (maxWidth - thumbSize).coerceAtLeast(0.dp))
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .size(thumbSize)
                 .clip(CircleShape)
-                .background(if (isDragging) MiltonUiTokens.TextPrimary else MiltonUiTokens.AccentPrimarySoft)
+                .background(MiltonUiTokens.TextPrimary)
+                .border(1.5.dp, MiltonUiTokens.SurfaceDock, CircleShape)
         )
     }
 }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -94,15 +94,13 @@ fun LiquifyOverlay(
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Deformation Mesh & Boundary Canvas
-        val softAccent = MiltonUiTokens.AccentPrimarySoft
-        val accent = MiltonUiTokens.AccentPrimary
         Canvas(modifier = Modifier.fillMaxSize()) {
             @Suppress("UNUSED_VARIABLE")
             val currentRevision = revision
             @Suppress("UNUSED_VARIABLE")
             val currentVpRev = viewportRevision
 
-            // Batched Wireframe Strain Grid (2 drawPath calls instead of 33k drawLine calls)
+            // Batched Wireframe Strain Grid (2 drawPath calls, dual-tone contrast over any canvas)
             if (session.showMeshGrid) {
                 session.mesh.computeScreenVerts(viewport, screenVerts)
                 val cols = session.mesh.gridCols
@@ -134,13 +132,13 @@ fun LiquifyOverlay(
 
                 drawPath(
                     path = gridPath,
-                    color = Color(0x450C0E12),
-                    style = Stroke(width = 1.8.dp.toPx())
+                    color = Color(0x45121110),
+                    style = Stroke(width = 1.6.dp.toPx())
                 )
                 drawPath(
                     path = gridPath,
-                    color = accent.copy(alpha = 0.65f),
-                    style = Stroke(width = 0.9.dp.toPx())
+                    color = MiltonUiTokens.OverlayLightStroke.copy(alpha = 0.72f),
+                    style = Stroke(width = 0.85.dp.toPx())
                 )
             }
 
@@ -160,13 +158,13 @@ fun LiquifyOverlay(
                 drawPath(
                     path = lassoPath,
                     color = MiltonUiTokens.OverlayDarkCasing,
-                    style = Stroke(width = 2.8.dp.toPx())
+                    style = Stroke(width = 2.6.dp.toPx())
                 )
                 drawPath(
                     path = lassoPath,
-                    color = softAccent,
+                    color = MiltonUiTokens.OverlayLightStroke,
                     style = Stroke(
-                        width = 1.5.dp.toPx(),
+                        width = 1.4.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(dashArray, phasePx)
                     )
                 )
@@ -180,13 +178,13 @@ fun LiquifyOverlay(
                     color = MiltonUiTokens.OverlayDarkCasing,
                     radius = radiusPx,
                     center = center,
-                    style = Stroke(width = 2.8.dp.toPx())
+                    style = Stroke(width = 2.6.dp.toPx())
                 )
                 drawCircle(
-                    color = accent,
+                    color = MiltonUiTokens.OverlayLightStroke,
                     radius = radiusPx,
                     center = center,
-                    style = Stroke(width = 1.5.dp.toPx())
+                    style = Stroke(width = 1.3.dp.toPx())
                 )
             }
         }
@@ -301,18 +299,30 @@ private fun LiquifyValueScrubber(
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, fontSize = MiltonUiTokens.TypeCaption, lineHeight = 14.sp, color = MiltonUiTokens.TextMuted)
-            Text(valueText, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-                color = if (dragging) accent else MiltonUiTokens.TextPrimary)
-            Box(Modifier.padding(top = 2.dp).size(54.dp, 3.dp).clip(CircleShape).background(MiltonUiTokens.DividerSubtle)) {
-                Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(accent))
+            Text(label, fontSize = MiltonUiTokens.TypeMicro, lineHeight = 13.sp, color = MiltonUiTokens.TextMuted)
+            Text(
+                valueText,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                color = MiltonUiTokens.TextPrimary
+            )
+            Box(Modifier.padding(top = 2.dp).size(54.dp, 2.dp).background(MiltonUiTokens.BorderDefault)) {
+                Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(accent))
             }
         }
         if (dragging) {
             Popup(alignment = Alignment.TopCenter, offset = offset) {
-                FloatingSurface(radius = 20.dp) {
-                    Text(valueText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        color = MiltonUiTokens.TextPrimary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                FloatingSurface(radius = MiltonUiTokens.RadiusControl) {
+                    Text(
+                        valueText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                        color = MiltonUiTokens.TextPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
                 }
             }
         }

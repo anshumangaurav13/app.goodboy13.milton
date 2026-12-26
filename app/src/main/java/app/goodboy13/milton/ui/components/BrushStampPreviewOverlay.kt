@@ -30,12 +30,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.ui.state.BrushStampPreviewState
 import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlin.math.roundToInt
 
@@ -62,8 +64,10 @@ fun BrushStampPreviewOverlay(
 
     AnimatedVisibility(
         visible = preview.isActive,
-        enter = fadeIn(tween(100)) + scaleIn(initialScale = 0.92f, animationSpec = tween(120)),
-        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(150)),
+        enter = fadeIn(tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.DecelerateEasing)) +
+            scaleIn(initialScale = 0.96f, animationSpec = tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)),
+        exit = fadeOut(tween(80, easing = MiltonMotion.AccelerateEasing)) +
+            scaleOut(targetScale = 0.96f, animationSpec = tween(80, easing = MiltonMotion.AccelerateEasing)),
         modifier = modifier.fillMaxSize()
     ) {
         Box(
@@ -146,9 +150,9 @@ fun BrushStampPreviewOverlay(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Crisp Value Readout Pill
+                // Crisp Value Readout
                 FloatingSurface(
-                    radius = 22.dp
+                    radius = MiltonUiTokens.RadiusControl
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -157,16 +161,17 @@ fun BrushStampPreviewOverlay(
                     ) {
                         if (preview.activeParameter.isNotEmpty()) {
                             Text(
-                                text = preview.activeParameter,
-                                fontSize = MiltonUiTokens.TypeCaption,
+                                text = preview.activeParameter.uppercase(),
+                                fontSize = MiltonUiTokens.TypeMicro,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MiltonUiTokens.AccentPrimary
+                                color = MiltonUiTokens.TextMuted
                             )
                         }
                         Text(
                             text = "${preview.sizePx.roundToInt()} px",
                             fontSize = MiltonUiTokens.TypeLabel,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                             color = MiltonUiTokens.TextPrimary
                         )
                         Text(
@@ -177,8 +182,9 @@ fun BrushStampPreviewOverlay(
                         Text(
                             text = "${(preview.opacity.coerceIn(0f, 1f) * 100f).roundToInt()}%",
                             fontSize = MiltonUiTokens.TypeLabel,
-                            fontWeight = FontWeight.Bold,
-                            color = MiltonUiTokens.AccentCaution
+                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                            color = MiltonUiTokens.TextPrimary
                         )
                         if (isScaleClamped) {
                             Text(

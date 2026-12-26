@@ -2,7 +2,6 @@ package app.goodboy13.milton.ui
 
 import android.content.Context
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -51,7 +51,7 @@ fun rememberStudioSettings(): StudioSettings {
     return remember(context) { StudioSettings(context) }
 }
 
-/** Delay the return, never the pen. New strokes interrupt a pending return without flashing. */
+/** Delay the return, never the pen. Exit faster than enter with zero overshoot. */
 @Composable
 internal fun rememberChromeVisibility(drawing: StateFlow<Boolean>, enabled: Boolean): State<Float> {
     val visibility = remember { Animatable(1f) }
@@ -62,22 +62,34 @@ internal fun rememberChromeVisibility(drawing: StateFlow<Boolean>, enabled: Bool
         }
         drawing.collectLatest { down ->
             if (down) {
-                if (visibility.value > 0f) launch { visibility.animateTo(0f, tween(115)) }
+                if (visibility.value > 0f) {
+                    launch {
+                        visibility.animateTo(
+                            0f,
+                            tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)
+                        )
+                    }
+                }
             } else {
                 delay(300)
-                if (visibility.value < 1f) visibility.animateTo(1f, spring(dampingRatio = 1f, stiffness = 410f))
+                if (visibility.value < 1f) {
+                    visibility.animateTo(
+                        1f,
+                        tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)
+                    )
+                }
             }
         }
     }
     return visibility.asState()
 }
 
-/** Keep the panel's scroll position and bitmaps alive. Move hidden hit targets off canvas. */
+/** Keep panel scroll position and bitmaps alive. Move hidden hit targets off canvas. */
 internal fun Modifier.studioMotion(visibility: State<Float>, x: Int = 0, y: Int = 0) =
     graphicsLayer {
         val v = visibility.value.coerceIn(0f, 1f)
         alpha = v
-        scaleX = 0.975f + 0.025f * v
+        scaleX = 0.985f + 0.015f * v
         scaleY = scaleX
         translationX = if (v == 0f) -32768f else x.dp.toPx() * (1f - v)
         translationY = y.dp.toPx() * (1f - v)

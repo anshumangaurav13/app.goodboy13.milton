@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.core.model.Vec2
@@ -397,8 +398,6 @@ private fun TransformSessionOverlay(
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(modifier = gestureModifier) {
-            val accent = MiltonUiTokens.AccentPrimary
-            val softAccent = MiltonUiTokens.AccentPrimarySoft
             Canvas(modifier = Modifier.fillMaxSize()) {
                 boxPath.reset()
                 boxPath.moveTo(p0.x, p0.y)
@@ -408,21 +407,21 @@ private fun TransformSessionOverlay(
                 boxPath.close()
 
                 // Dual-tone bounding box casing
-                drawPath(path = boxPath, color = MiltonUiTokens.OverlayDarkCasing, style = Stroke(width = 3.dp.toPx()))
-                drawPath(path = boxPath, color = accent, style = Stroke(width = 1.6.dp.toPx()))
+                drawPath(path = boxPath, color = MiltonUiTokens.OverlayDarkCasing, style = Stroke(width = 2.8.dp.toPx()))
+                drawPath(path = boxPath, color = MiltonUiTokens.OverlayLightStroke, style = Stroke(width = 1.4.dp.toPx()))
 
                 // Rotation stem with dark casing
                 drawLine(
                     color = MiltonUiTokens.OverlayDarkCasing,
                     start = Offset(topCenter.x, topCenter.y),
                     end = Offset(rotHandleScreen.x, rotHandleScreen.y),
-                    strokeWidth = 3.dp.toPx()
+                    strokeWidth = 2.8.dp.toPx()
                 )
                 drawLine(
-                    color = softAccent,
+                    color = MiltonUiTokens.OverlayLightStroke,
                     start = Offset(topCenter.x, topCenter.y),
                     end = Offset(rotHandleScreen.x, rotHandleScreen.y),
-                    strokeWidth = 1.6.dp.toPx()
+                    strokeWidth = 1.4.dp.toPx()
                 )
 
                 // Pivot crosshair indicator
@@ -448,20 +447,20 @@ private fun TransformSessionOverlay(
 
                 // Rotation handle
                 val isRotating = interactionState is GizmoInteractionState.Rotating
-                val rotRadius = if (isRotating) 10.dp.toPx() else 8.5.dp.toPx()
+                val rotRadius = if (isRotating) 9.5.dp.toPx() else 8.dp.toPx()
                 drawCircle(
                     color = MiltonUiTokens.OverlayDarkCasing,
                     radius = rotRadius + 1.2.dp.toPx(),
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )
                 drawCircle(
-                    color = if (isRotating) accent else softAccent,
+                    color = if (isRotating) MiltonUiTokens.OverlayHandleStroke else MiltonUiTokens.OverlayHandleFill,
                     radius = rotRadius,
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )
                 drawCircle(
-                    color = MiltonUiTokens.OverlayHandleFill,
-                    radius = 3.2.dp.toPx(),
+                    color = if (isRotating) MiltonUiTokens.OverlayHandleFill else MiltonUiTokens.OverlayHandleStroke,
+                    radius = 3.dp.toPx(),
                     center = Offset(rotHandleScreen.x, rotHandleScreen.y)
                 )
 
@@ -494,17 +493,18 @@ private fun TransformSessionOverlay(
             val deg = ((Math.toDegrees(session.rotationRad.toDouble()).toFloat() % 360f) + 360f) % 360f
             val scalePct = (session.scaleX * 100f).roundToInt()
             FloatingSurface(
-                radius = 22.dp,
+                radius = MiltonUiTokens.RadiusControl,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
-                    .padding(top = 80.dp)
+                    .padding(top = 72.dp)
             ) {
                 Text(
                     text = "${scalePct}% · ${deg.roundToInt()}°",
                     fontSize = MiltonUiTokens.TypeLabel,
-                    fontWeight = FontWeight.Bold,
-                    color = MiltonUiTokens.AccentPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                    color = MiltonUiTokens.TextPrimary,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }

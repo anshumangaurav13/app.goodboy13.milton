@@ -42,11 +42,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.model.PressureCurveDefaults
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import java.util.Locale
 import kotlin.math.abs
@@ -84,7 +85,7 @@ fun CurveInputSlidingSwitch(
         val halfWidth = maxWidth / 2f
         val thumbOffset by animateDpAsState(
             targetValue = if (selectedSource == CurveInputSource.VELOCITY) halfWidth else 0.dp,
-            animationSpec = tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
             label = "CurveInputSwitchThumb"
         )
 
@@ -95,8 +96,7 @@ fun CurveInputSlidingSwitch(
                 .width(halfWidth)
                 .height(24.dp)
                 .clip(thumbShape)
-                .background(accentColor.copy(alpha = 0.24f))
-                .border(1.dp, accentColor.copy(alpha = 0.85f), thumbShape)
+                .background(accentColor)
         )
 
         Row(
@@ -114,8 +114,8 @@ fun CurveInputSlidingSwitch(
                 Text(
                     text = "Pressure",
                     fontSize = MiltonUiTokens.TypeCaption,
-                    fontWeight = if (selectedSource == CurveInputSource.PRESSURE) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selectedSource == CurveInputSource.PRESSURE) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextMuted,
+                    fontWeight = if (selectedSource == CurveInputSource.PRESSURE) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selectedSource == CurveInputSource.PRESSURE) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextMuted,
                     maxLines = 1
                 )
             }
@@ -130,8 +130,8 @@ fun CurveInputSlidingSwitch(
                 Text(
                     text = "Velocity",
                     fontSize = MiltonUiTokens.TypeCaption,
-                    fontWeight = if (selectedSource == CurveInputSource.VELOCITY) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selectedSource == CurveInputSource.VELOCITY) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextMuted,
+                    fontWeight = if (selectedSource == CurveInputSource.VELOCITY) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selectedSource == CurveInputSource.VELOCITY) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextMuted,
                     maxLines = 1
                 )
             }
@@ -147,11 +147,11 @@ fun BezierCurveGraph(
     inputSource: CurveInputSource? = null,
     onInputSourceChange: ((CurveInputSource) -> Unit)? = null,
     presets: List<Pair<String, BezierControlPoints>> = DEFAULT_PRESSURE_PRESETS,
-    curveColor: Color = MiltonUiTokens.AccentPrimary,
-    handle1Color: Color = Color(0xFF42A5F5),
+    curveColor: Color = MiltonUiTokens.TextPrimary,
+    handle1Color: Color = Color(0xFF3E6E9E),
     handle2Color: Color = MiltonUiTokens.AccentCaution,
-    handleStartColor: Color = Color(0xFF26A69A),
-    handleEndColor: Color = Color(0xFFAB47BC)
+    handleStartColor: Color = Color(0xFF2E7D73),
+    handleEndColor: Color = Color(0xFF7C5A8A)
 ) {
     var activeHandle by remember { mutableIntStateOf(0) } // 0=none, 1=cp1, 2=cp2, 3=start, 4=end
     val currentConfig by rememberUpdatedState(config)
@@ -228,7 +228,7 @@ fun BezierCurveGraph(
                         text = "${(config.minPercent * 100f).roundToInt()}% → ${(config.maxPercent * 100f).roundToInt()}%",
                         fontSize = MiltonUiTokens.TypeCaption,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
+                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
                         color = curveColor,
                         maxLines = 1
                     )
@@ -280,7 +280,7 @@ fun BezierCurveGraph(
 
                 val gridColor = MiltonUiTokens.BorderSubtle
                 val diagonalColor = MiltonUiTokens.BorderDefault
-                val handleCenter = MiltonUiTokens.TextPrimary
+                val handleCenter = MiltonUiTokens.OverlayHandleFill
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -444,10 +444,10 @@ fun BezierCurveGraph(
 
                         Surface(
                             shape = RoundedCornerShape(MiltonUiTokens.RadiusChip),
-                            color = if (isSelected) MiltonUiTokens.AccentPrimaryContainer else MiltonUiTokens.SurfaceCard,
+                            color = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.SurfaceCard,
                             border = BorderStroke(
                                 1.dp,
-                                if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.BorderSubtle
+                                if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.BorderSubtle
                             ),
                             onClick = {
                                 onConfigChange(
@@ -466,7 +466,7 @@ fun BezierCurveGraph(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
                             ) {
-                                val sampleColor = if (isSelected) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary
+                                val sampleColor = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary
                                 Canvas(modifier = Modifier.size(width = 14.dp, height = 10.dp)) {
                                     val w = size.width
                                     val h = size.height
@@ -486,8 +486,8 @@ fun BezierCurveGraph(
                                 Text(
                                     text = label,
                                     fontSize = MiltonUiTokens.TypeCaption,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextSecondary,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary,
                                     maxLines = 1
                                 )
                             }

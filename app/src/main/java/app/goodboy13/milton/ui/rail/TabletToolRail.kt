@@ -1,7 +1,7 @@
 package app.goodboy13.milton.ui.rail
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -22,6 +22,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,6 +33,7 @@ import app.goodboy13.milton.ui.components.LiquifyIcon
 import app.goodboy13.milton.ui.state.ToolActions
 import app.goodboy13.milton.ui.state.ToolUiState
 import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -44,14 +46,17 @@ fun TabletToolRail(
     studioOpen: Boolean,
     onStudio: (Boolean) -> Unit
 ) {
-    FloatingSurface(radius = 22.dp) {
+    FloatingSurface(radius = Style.RadiusDock) {
         Column(
-            Modifier.width(Style.RailWidth).verticalScroll(rememberScrollState()).padding(bottom = 9.dp),
+            Modifier
+                .width(Style.RailWidth)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Box(grip.fillMaxWidth().height(25.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(22.dp, 3.dp).background(Style.BorderStrong, CircleShape))
+            Box(grip.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(18.dp, 2.dp).background(Style.BorderStrong, CircleShape))
             }
             val active = when (tool.brushType) {
                 BrushType.PAINTBRUSH, BrushType.PEN -> BrushType.PENCIL
@@ -68,11 +73,21 @@ fun TabletToolRail(
                 })
             }
             if (active == BrushType.LASSO || active == BrushType.LIQUIFY) return@Column
-            HorizontalDivider(Modifier.width(34.dp).padding(vertical = 2.dp), color = Style.DividerSubtle)
-            Scrubber("Size", Icons.Outlined.Adjust, tool.brushSize, actions.onBrushSizeChange,
-                actions.onBrushAdjustmentActiveChange) { onStudio(!studioOpen) }
-            Scrubber("Opacity", Icons.Outlined.WaterDrop, tool.brushOpacity, actions.onBrushOpacityChange,
-                actions.onBrushAdjustmentActiveChange) { onStudio(!studioOpen) }
+            HorizontalDivider(Modifier.width(32.dp).padding(vertical = 2.dp), color = Style.DividerSubtle)
+            Scrubber(
+                "Size",
+                Icons.Outlined.Adjust,
+                tool.brushSize,
+                actions.onBrushSizeChange,
+                actions.onBrushAdjustmentActiveChange
+            ) { onStudio(!studioOpen) }
+            Scrubber(
+                "Opacity",
+                Icons.Outlined.WaterDrop,
+                tool.brushOpacity,
+                actions.onBrushOpacityChange,
+                actions.onBrushAdjustmentActiveChange
+            ) { onStudio(!studioOpen) }
         }
     }
 }
@@ -84,22 +99,28 @@ private fun ToolButton(brush: BrushType, active: Boolean, onTap: () -> Unit, onH
     val haptic = LocalHapticFeedback.current
     val bg by animateColorAsState(
         if (active) Style.SelectionFill else Color.Transparent,
-        spring(stiffness = 850f), label = "Tool selection"
+        tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
+        label = "Tool selection"
     )
     val tint by animateColorAsState(
-        if (active) Color.White else Style.TextPrimary,
-        spring(stiffness = 850f), label = "Tool icon"
+        if (active) Style.OnSelectionFill else Style.TextPrimary,
+        tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
+        label = "Tool icon"
     )
-    val icon = Modifier.size(25.dp)
+    val icon = Modifier.size(21.dp)
     Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+        Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(Style.RadiusControl))
+            .background(bg)
             .semantics {
                 selected = active
                 contentDescription = brush.displayName
                 role = Role.Button
                 onClick { tap(); true }
                 onLongClick("Brush Studio") { hold(); true }
-            }.pointerInput(Unit) {
+            }
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tap() },
                     onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); hold() }
@@ -118,8 +139,12 @@ private fun ToolButton(brush: BrushType, active: Boolean, onTap: () -> Unit, onH
 
 @Composable
 private fun Scrubber(
-    label: String, icon: ImageVector, value: Float, change: (Float) -> Unit,
-    adjust: (Boolean, String) -> Unit, open: () -> Unit
+    label: String,
+    icon: ImageVector,
+    value: Float,
+    change: (Float) -> Unit,
+    adjust: (Boolean, String) -> Unit,
+    open: () -> Unit
 ) {
     val current by rememberUpdatedState(value)
     val set by rememberUpdatedState(change)
@@ -127,49 +152,63 @@ private fun Scrubber(
     val tap by rememberUpdatedState(open)
     val isSize = label == "Size"
     var dragging by remember { mutableStateOf(false) }
-    val tint = if (dragging) Style.AccentPrimary else Style.TextPrimary
-    val text = if (isSize) "${value.roundToInt()} px" else "${(value * 100).roundToInt()}%"
+    val bg = if (dragging) Style.SelectionFill else Color.Transparent
+    val tint = if (dragging) Style.OnSelectionFill else Style.TextPrimary
+    val text = if (isSize) "${value.roundToInt()}px" else "${(value * 100).roundToInt()}%"
     Column(
-        Modifier.size(52.dp, 52.dp).semantics {
-            contentDescription = "$label $text"
-            onClick { tap(); true }
-        }.pointerInput(label) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
-                var v = current
-                var last = down.position
-                try {
-                    while (true) {
-                        val point = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (!point.pressed) {
-                            if (!dragging && !point.isConsumed) tap()
-                            break
-                        }
-                        if (point.isConsumed) break
-                        if (!dragging && (point.position - down.position).getDistance() >= viewConfiguration.touchSlop) {
-                            dragging = true
-                            preview(true, label)
-                        }
-                        if (dragging) {
-                            val delta = point.position - last
-                            val d = if (abs(delta.y) >= abs(delta.x)) -delta.y else delta.x
-                            v = if (isSize) (v + d * (0.04f + 0.006f * v).coerceIn(0.05f, 3f)).coerceIn(1f, 1000f)
-                                else (v + d * 0.004f).coerceIn(0.01f, 1f)
-                            set(v)
-                        }
-                        point.consume()
-                        last = point.position
-                    }
-                } finally {
-                    if (dragging) preview(false, label)
-                    dragging = false
-                }
+        Modifier
+            .size(46.dp, 46.dp)
+            .clip(RoundedCornerShape(Style.RadiusControl))
+            .background(bg)
+            .semantics {
+                contentDescription = "$label $text"
+                onClick { tap(); true }
             }
-        },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+            .pointerInput(label) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    var v = current
+                    var last = down.position
+                    try {
+                        while (true) {
+                            val point = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!point.pressed) {
+                                if (!dragging && !point.isConsumed) tap()
+                                break
+                            }
+                            if (point.isConsumed) break
+                            if (!dragging && (point.position - down.position).getDistance() >= viewConfiguration.touchSlop) {
+                                dragging = true
+                                preview(true, label)
+                            }
+                            if (dragging) {
+                                val delta = point.position - last
+                                val d = if (abs(delta.y) >= abs(delta.x)) -delta.y else delta.x
+                                v = if (isSize) (v + d * (0.04f + 0.006f * v).coerceIn(0.05f, 3f)).coerceIn(1f, 1000f)
+                                else (v + d * 0.004f).coerceIn(0.01f, 1f)
+                                set(v)
+                            }
+                            point.consume()
+                            last = point.position
+                        }
+                    } finally {
+                        if (dragging) preview(false, label)
+                        dragging = false
+                    }
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint)
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
+        Icon(icon, null, Modifier.size(16.dp), tint)
+        Text(
+            text,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1,
+            style = TextStyle(fontFeatureSettings = Style.TabularNums)
+        )
     }
 }

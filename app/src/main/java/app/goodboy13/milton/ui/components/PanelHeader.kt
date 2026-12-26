@@ -1,17 +1,22 @@
 package app.goodboy13.milton.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
 
 @Composable
@@ -22,26 +27,47 @@ internal fun PanelHeader(
     detail: String? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    Row(
-        Modifier.fillMaxWidth().height(Style.DockHeight).padding(start = 14.dp, end = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxWidth().height(Style.DockHeight).padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            leading?.invoke()
-            Text(title, fontSize = Style.TypeTitle, fontWeight = FontWeight.SemiBold,
-                color = Style.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail != null) {
-                Text(detail, fontSize = Style.TypeCaption, fontWeight = FontWeight.Medium,
-                    color = Style.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                leading?.invoke()
+                Text(
+                    title,
+                    fontSize = Style.TypeTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.14).sp,
+                    color = Style.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (detail != null) {
+                    Text(
+                        detail,
+                        fontSize = Style.TypeMicro,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.5.sp,
+                        color = Style.TextMuted,
+                        style = TextStyle(fontFeatureSettings = Style.TabularNums),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            actions()
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(Style.RadiusControl))
+            ) {
+                Icon(Icons.Outlined.Close, "Close $title", Modifier.size(18.dp), tint = Style.TextSecondary)
             }
         }
-        actions()
-        IconButton(onClose, Modifier.size(40.dp)) {
-            Icon(Icons.Outlined.Close, "Close $title", Modifier.size(20.dp), tint = Style.TextSecondary)
-        }
+        HorizontalDivider(color = Style.DividerSubtle, thickness = 1.dp)
     }
 }

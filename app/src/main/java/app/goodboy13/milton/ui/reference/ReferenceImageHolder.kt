@@ -49,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -180,11 +179,10 @@ fun FloatingReferenceImageBox(
     }
 
     if (item.isMinimized) {
-        val pillShape = RoundedCornerShape(999.dp)
+        val barShape = RoundedCornerShape(MiltonUiTokens.RadiusDock)
         Surface(
             modifier = Modifier
                 .offset { IntOffset(item.offsetX.roundToInt(), item.offsetY.roundToInt()) }
-                .shadow(MiltonUiTokens.ElevationDock, pillShape)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -205,9 +203,10 @@ fun FloatingReferenceImageBox(
                         }
                     }
                 },
-            shape = pillShape,
+            shape = barShape,
             color = MiltonUiTokens.SurfaceWindow,
-            border = BorderStroke(1.dp, MiltonUiTokens.BorderSubtle)
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, MiltonUiTokens.BorderDefault)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -272,10 +271,9 @@ fun FloatingReferenceImageBox(
                 .offset { IntOffset(item.offsetX.roundToInt(), item.offsetY.roundToInt()) }
                 .width(widthDp)
                 .height(heightDp + headerHeightDp)
-                .shadow(MiltonUiTokens.ElevationPopover, windowShape)
                 .clip(windowShape)
                 .background(MiltonUiTokens.SurfaceWindow)
-                .border(1.dp, MiltonUiTokens.BorderSubtle, windowShape)
+                .border(1.dp, MiltonUiTokens.BorderDefault, windowShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null

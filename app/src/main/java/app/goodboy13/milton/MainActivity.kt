@@ -513,6 +513,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 containerColor = MiltonUiTokens.SurfaceDialog,
+                                tonalElevation = 0.dp,
                                 shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
                             )
                         }
@@ -566,6 +567,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 containerColor = MiltonUiTokens.SurfaceDialog,
+                                tonalElevation = 0.dp,
                                 shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
                             )
                         }
@@ -604,6 +606,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 containerColor = MiltonUiTokens.SurfaceDialog,
+                                tonalElevation = 0.dp,
                                 shape = RoundedCornerShape(MiltonUiTokens.RadiusDialog)
                             )
                         }

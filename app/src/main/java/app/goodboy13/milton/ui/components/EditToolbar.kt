@@ -3,7 +3,7 @@ package app.goodboy13.milton.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.ui.theme.FloatingSurface
+import app.goodboy13.milton.ui.theme.MiltonMotion
 import app.goodboy13.milton.ui.theme.MiltonUiTokens as Style
 
 /** Keep the two exit actions reachable even when the tool options need to scroll. */
@@ -50,9 +51,10 @@ internal fun BoxScope.EditToolbar(
         visibleState = entrance,
         modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
             .padding(horizontal = 10.dp, vertical = 12.dp),
-        enter = fadeIn() + slideInVertically(spring(dampingRatio = 1f, stiffness = 550f)) { it / 4 }
+        enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
+            slideInVertically(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DecelerateEasing)) { it / 5 }
     ) {
-        FloatingSurface(radius = 21.dp) {
+        FloatingSurface(radius = Style.RadiusDock) {
             Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (secondRow && modes != null) {
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 6.dp)) { modes() }
@@ -116,14 +118,16 @@ internal fun EditButton(
     val filled = active == true || primary
     val background by animateColorAsState(
         if (filled) Style.SelectionFill else Color.Transparent,
-        spring(stiffness = 850f), label = "Edit button"
+        tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
+        label = "Edit button"
     )
     val tint by animateColorAsState(
-        if (filled) Color.White else Style.TextPrimary,
-        spring(stiffness = 850f), label = "Edit icon"
+        if (filled) Style.OnSelectionFill else Style.TextPrimary,
+        tween(MiltonMotion.MicroDurationMs, easing = MiltonMotion.StandardEasing),
+        label = "Edit icon"
     )
     Box(
-        modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(background)
+        modifier.size(42.dp).clip(RoundedCornerShape(Style.RadiusControl)).background(background)
             .semantics {
                 contentDescription = label
                 if (active != null) selected = active
