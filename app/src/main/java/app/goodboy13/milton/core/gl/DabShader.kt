@@ -885,9 +885,15 @@ $commonDabAlphaEval
                             float trackBreak = smoothstep(0.20, 0.78, (1.0 - rawTooth) * 0.65 + (1.0 - pore) * 0.35);
                             starveMask = 1.0 - clamp(skipF * centerGap * (0.58 + 0.42 * trackBreak), 0.0, 0.92);
                         } else {
-                            float streak = sin(dot(local, perpAxis) * 18.0 + dot(vWorldPos, perpAxis) * 0.45) * 0.5 + 0.5;
-                            float dryBreak = smoothstep(0.15, 0.82, streak * 0.55 + (1.0 - rawTooth) * 0.45);
-                            starveMask = 1.0 - clamp(skipF * dryBreak * 0.82, 0.0, 0.85);
+                            // Organic anisotropic dry-brush breakup tied to world paper tooth (no sine rake stripes).
+                            float across = dot(local, perpAxis) * 2.2;
+                            float along = dot(vWorldPos, fwd) * 0.035;
+                            float sideWorld = dot(vWorldPos, perpAxis) * 0.14;
+                            float n1 = valueNoise(vec2(across + sideWorld, along));
+                            float n2 = valueNoise(vec2(across * 2.3 - sideWorld * 0.6, along * 2.1 + 7.3));
+                            float fiber = n1 * 0.62 + n2 * 0.38;
+                            float dryBreak = smoothstep(0.28, 0.88, fiber * 0.48 + (1.0 - rawTooth) * 0.38 + (1.0 - pore) * 0.14);
+                            starveMask = 1.0 - clamp(skipF * dryBreak * 0.68, 0.0, 0.78);
                         }
                     }
 

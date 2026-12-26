@@ -246,6 +246,18 @@ impl BrushEngine {
     }
 
     #[inline]
+    fn value_noise_1d(stroke_id: u64, x: f32, salt: u64) -> f32 {
+        let cell = x.floor();
+        let f = x - cell;
+        let u = f * f * (3.0 - 2.0 * f);
+        let i0 = cell as i64 as u64;
+        let i1 = i0.wrapping_add(1);
+        let a = Self::hash_signed(stroke_id, i0, salt) * 0.5 + 0.5;
+        let b = Self::hash_signed(stroke_id, i1, salt) * 0.5 + 0.5;
+        a + (b - a) * u
+    }
+
+    #[inline]
     fn compute_alpha(&self, norm_y: f32) -> f32 {
         let max_alpha = (self.properties.opacity * self.properties.opacity_curve.max_percent.clamp(0.0, 1.0)).clamp(0.001, 1.0);
         let min_alpha = self.properties.opacity_curve.min_percent.clamp(0.0, 1.0).min(max_alpha);
@@ -739,11 +751,12 @@ impl BrushEngine {
 
             let skip_factor = if skip_k > 0.001 {
                 let base_starve = (1.0 - self.ball_wetness).clamp(0.0, 1.0);
-                let phase_seed = (self.current_stroke_id as f32) * 17.31;
-                let wave_a = (dab_arc * 0.085 + phase_seed).sin() * 0.5 + 0.5;
-                let wave_b = (dab_arc * 0.23 - phase_seed * 0.63).sin() * 0.5 + 0.5;
-                let burst = wave_a * 0.65 + wave_b * 0.35;
-                let raw_skip = (base_starve * (0.45 + 0.95 * burst)).clamp(0.0, 1.0);
+                // Aperiodic 2-octave value noise over arc length eliminates metronomic bead pulsing.
+                let sid = self.current_stroke_id as u64;
+                let n_coarse = Self::value_noise_1d(sid, dab_arc / 95.0, 0xD1B5_4A32_D192_ED03);
+                let n_fine = Self::value_noise_1d(sid, dab_arc / 37.0, 0x94D0_49BB_1331_11EB);
+                let burst = n_coarse * 0.65 + n_fine * 0.35;
+                let raw_skip = (base_starve * (0.65 + 0.55 * burst)).clamp(0.0, 1.0);
                 (raw_skip * (1.0 - pool_factor * 0.92)).clamp(0.0, 1.0)
             } else {
                 0.0
