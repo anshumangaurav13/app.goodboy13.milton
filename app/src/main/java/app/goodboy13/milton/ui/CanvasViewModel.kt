@@ -98,6 +98,8 @@ class CanvasViewModel : ViewModel() {
     private var timelapseRecorder: app.goodboy13.milton.core.timelapse.TimelapseRecorder? = null
     private var boundCanvasView: MiltonCanvasView? = null
     private var lastTimelapseEnabled: Boolean = false
+    private var idlePboDrainJob: kotlinx.coroutines.Job? = null
+    private val hasPendingTimelapsePbo = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val _pendingLoadProjectTitle = MutableStateFlow<String?>("Project")
     val pendingLoadProjectTitle: StateFlow<String?> = _pendingLoadProjectTitle.asStateFlow()
@@ -153,8 +155,20 @@ class CanvasViewModel : ViewModel() {
         canvasView.renderer.onTimelapseFrameReady = { pixels ->
             timelapseRecorder?.submitCapturedPixels(pixels)
         }
-        canvasView.renderer.onTimelapseActionCommitted = {
-            timelapseRecorder?.notifyActionSettled()
+        canvasView.renderer.onTimelapsePboPending = {
+            hasPendingTimelapsePbo.set(true)
+            viewModelScope.launch(Dispatchers.Main) {
+                scheduleIdleTimelapsePboDrain(canvasView)
+            }
+        }
+        viewModelScope.launch {
+            canvasView.drawing.collect { isDrawing ->
+                if (isDrawing) {
+                    idlePboDrainJob?.cancel()
+                } else if (hasPendingTimelapsePbo.get()) {
+                    scheduleIdleTimelapsePboDrain(canvasView)
+                }
+            }
         }
         canvasView.onViewportSettled = {
             timelapseRecorder?.notifyDebouncedAction(300L)
@@ -1624,20 +1638,37 @@ class CanvasViewModel : ViewModel() {
             store = store,
             onRequestCapture = { rect ->
                 val cv = boundCanvasView ?: return@TimelapseRecorder
-                cv.renderer.requestTimelapseCapture(cv, rect)
+                // Never trigger an extra multi-buffered frame while a stylus stroke is active.
+                cv.renderer.requestTimelapseCapture(cv, rect, triggerRedraw = !cv.drawing.value)
             },
             onFlushPendingPbo = {
+                idlePboDrainJob?.cancel()
+                hasPendingTimelapsePbo.set(false)
                 val cv = boundCanvasView ?: return@TimelapseRecorder
                 cv.renderer.flushTimelapseCaptureSync(cv)
             },
             onCancelPendingGlCapture = {
+                idlePboDrainJob?.cancel()
+                hasPendingTimelapsePbo.set(false)
                 boundCanvasView?.renderer?.cancelPendingTimelapseCapture()
             }
         )
         timelapseRecorder = recorder
         viewModelScope.launch {
             recorder.state.collect { tlState ->
+                boundCanvasView?.renderer?.activeTimelapseCaptureRect =
+                    (tlState as? app.goodboy13.milton.core.timelapse.TimelapseState.Recording)?.captureRect
                 _uiState.update { it.copy(timelapse = tlState) }
+            }
+        }
+    }
+
+    private fun scheduleIdleTimelapsePboDrain(canvasView: MiltonCanvasView) {
+        idlePboDrainJob?.cancel()
+        idlePboDrainJob = viewModelScope.launch(Dispatchers.Main) {
+            kotlinx.coroutines.delay(220L)
+            if (!canvasView.drawing.value && hasPendingTimelapsePbo.compareAndSet(true, false)) {
+                canvasView.renderer.requestTimelapsePboDrain(canvasView)
             }
         }
     }
@@ -1742,6 +1773,7 @@ class CanvasViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        idlePboDrainJob?.cancel()
         timelapseRecorder?.release()
         super.onCleared()
     }

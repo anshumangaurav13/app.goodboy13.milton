@@ -171,15 +171,27 @@ class MiltonCanvasRenderer(
         get() = engine.onTimelapseFrameReady
         set(value) { engine.onTimelapseFrameReady = value }
 
-    var onTimelapseActionCommitted: (() -> Unit)?
-        get() = engine.onTimelapseActionCommitted
-        set(value) { engine.onTimelapseActionCommitted = value }
+    var onTimelapsePboPending: (() -> Unit)?
+        get() = engine.onTimelapsePboPending
+        set(value) { engine.onTimelapsePboPending = value }
+
+    var activeTimelapseCaptureRect: app.goodboy13.milton.core.timelapse.CaptureRectPx?
+        get() = engine.activeTimelapseCaptureRect
+        set(value) { engine.activeTimelapseCaptureRect = value }
 
     fun requestTimelapseCapture(
         canvasView: MiltonCanvasView,
-        rect: app.goodboy13.milton.core.timelapse.CaptureRectPx
+        rect: app.goodboy13.milton.core.timelapse.CaptureRectPx,
+        triggerRedraw: Boolean = true
     ) {
         engine.requestTimelapseCapture(rect)
+        if (triggerRedraw) {
+            canvasView.requestRedraw()
+        }
+    }
+
+    fun requestTimelapsePboDrain(canvasView: MiltonCanvasView) {
+        engine.requestTimelapsePboDrain()
         canvasView.requestRedraw()
     }
 
