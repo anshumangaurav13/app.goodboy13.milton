@@ -21,7 +21,7 @@
 There are no page borders and no fixed canvas sizes. Pick up your pen and draw anywhere — zoom in as close as you want, pan across an endless page, and stay focused on your work.
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Milton Tablet Workspace" width="90%" />
+  <img src="docs/screenshot-v1.0.43.png" alt="Milton Tablet Workspace" width="90%" />
 </p>
 
 ---
