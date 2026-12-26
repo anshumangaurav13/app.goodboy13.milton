@@ -177,6 +177,7 @@ class CanvasEngine(
 
         commitPhase = StrokeCommitPhase.FrontBufferStreaming
         val isEraser = if (count > 0) ringBuffer.isEraser(startHead) else false
+        val isPaintStroke = count > 0 && (ringBuffer.getBrushMode(startHead) and 0xff) == 2
         var hasVisibleAboveLayers = false
         val activeIdx = layerManager.layers.indexOfFirst { it.id == activeLayer.id }
         if (activeIdx >= 0) {
@@ -189,7 +190,8 @@ class CanvasEngine(
             }
         }
         val useLiveComposite = !isEraser && (
-            sceneRenderer.dabShader.wetness > 0.005f ||
+            isPaintStroke ||
+                sceneRenderer.dabShader.wetness > 0.005f ||
                 sceneRenderer.dabShader.multiply > 0.005f ||
                 activeLayer.opacity < 0.999f ||
                 hasVisibleAboveLayers ||

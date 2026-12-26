@@ -278,7 +278,7 @@ impl BrushEngine {
         let hard_v = self.properties.hardness_velocity_curve.solve_y(vel_norm);
         let eff_hardness = (self.properties.hardness * hard_p * hard_v).clamp(0.01, 0.99);
 
-        let eff_flow = if self.properties.engine_mode() == 1 {
+        let eff_flow = if self.properties.engine_mode() == 1 || self.properties.engine_mode() == 2 {
             let flow_p = self.properties.flow_curve.solve_y(raw_p);
             let flow_v = self.properties.flow_velocity_curve.solve_y(vel_norm);
             (self.properties.flow * flow_p * flow_v).clamp(0.0, 1.0)
@@ -287,6 +287,22 @@ impl BrushEngine {
         };
 
         (eff_size, eff_alpha, eff_hardness, eff_flow)
+    }
+
+    #[inline]
+    pub fn paint_dab_flow(flow: f32, spacing: f32) -> f32 {
+        let f = flow.clamp(0.0, 1.0);
+        if f <= 0.0001 {
+            return 0.0;
+        }
+        if f >= 0.98 {
+            return f;
+        }
+        let s = spacing.clamp(0.01, 1.0);
+        let comp = 1.0 - (1.0 - f.min(0.999)).powf(s * 2.0);
+        let t_raw = ((f - 0.82) / 0.16).clamp(0.0, 1.0);
+        let t = t_raw * t_raw * (3.0 - 2.0 * t_raw);
+        (comp * (1.0 - t) + f * t).clamp(0.0, 1.0)
     }
 
     #[inline]
@@ -383,8 +399,9 @@ impl BrushEngine {
         self.raw_vel_x = 0.0;
         self.raw_vel_y = 0.0;
 
-        let skip_k = if self.properties.is_eraser { 0.0 } else { self.properties.skip.clamp(0.0, 1.0) };
-        let pool_k = if self.properties.is_eraser { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
+        let is_paint = self.properties.engine_mode() == 2;
+        let skip_k = if self.properties.is_eraser || is_paint { 0.0 } else { self.properties.skip.clamp(0.0, 1.0) };
+        let pool_k = if self.properties.is_eraser || is_paint { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
         // Cold/dry start: static friction prevents full ink film on the first roll
         self.ball_wetness = if skip_k > 0.001 {
             (1.0 - skip_k * (0.58 * (1.0 - 0.65 * clamped_p))).clamp(0.15, 1.0)
@@ -401,7 +418,15 @@ impl BrushEngine {
         let base_radius = (self.properties.min_radius).max((self.properties.size * 0.5) * self.last_size_p * self.last_tilt_scale);
         let radius = (self.properties.min_radius).max(base_radius * (1.0 + 0.30 * start_pool));
         let alpha = (self.last_alpha + (1.0 - self.last_alpha) * 0.45 * start_pool).clamp(0.001, 1.0);
-        let flow = (self.last_flow * (1.0 + 0.45 * start_pool) * (1.0 - 0.48 * start_skip)).clamp(0.0, 1.0);
+        let flow = if is_paint {
+            if self.last_flow >= 0.95 {
+                self.last_flow
+            } else {
+                (self.last_flow * 0.55).clamp(0.01, 1.0)
+            }
+        } else {
+            (self.last_flow * (1.0 + 0.45 * start_pool) * (1.0 - 0.48 * start_skip)).clamp(0.0, 1.0)
+        };
 
         if capacity == 0 {
             return 0;
@@ -636,8 +661,9 @@ impl BrushEngine {
 
         let dir_x = dx / chord_dist;
         let dir_y = dy / chord_dist;
-        let pool_k = if self.properties.is_eraser { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
-        let skip_k = if self.properties.is_eraser { 0.0 } else { self.properties.skip.clamp(0.0, 1.0) };
+        let is_paint = self.properties.engine_mode() == 2;
+        let pool_k = if self.properties.is_eraser || is_paint { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
+        let skip_k = if self.properties.is_eraser || is_paint { 0.0 } else { self.properties.skip.clamp(0.0, 1.0) };
         let jitter_k = if self.properties.is_eraser { 0.0 } else { self.properties.jitter.clamp(0.0, 1.0) };
 
         // Sharp direction changes & reversals discharge accumulated ink around the ball socket
@@ -778,132 +804,40 @@ impl BrushEngine {
             let final_y = iy + jy;
             let final_r = (self.properties.min_radius).max(ir * j_rad * (1.0 + 0.38 * pool_factor));
             let final_alpha = (dab_alpha + (1.0 - dab_alpha) * 0.52 * pool_factor).clamp(0.001, 1.0);
-            let final_flow = (ip_flow * j_flow * (1.0 + 0.55 * pool_factor) * (1.0 - 0.52 * skip_factor)).clamp(0.0, 1.0);
+            let final_flow = if is_paint {
+                Self::paint_dab_flow(ip_flow * j_flow, self.properties.spacing)
+            } else {
+                (ip_flow * j_flow * (1.0 + 0.55 * pool_factor) * (1.0 - 0.52 * skip_factor)).clamp(0.0, 1.0)
+            };
 
-            if self.properties.engine_mode() == 2 && ir >= 3.0 && seg_dist > 0.001 {
-                let bristle_spread = final_r * 0.45;
-                let filament_r = final_r * 0.65;
-                let fil_alpha = final_alpha * 0.75;
-
-                // Center core dab
-                let slot0 = (head_index as usize + dabs_written) % capacity;
-                let off0 = slot0 * STRIDE_FLOATS;
-                if off0 + STRIDE_FLOATS <= base_slice.len() {
-                    Self::push_dab_to_slice(
-                        base_slice,
-                        off0,
-                        final_x,
-                        final_y,
-                        final_r * 0.85,
-                        final_alpha * 0.85,
-                        self.properties.color_rgb,
-                        ip_hardness,
-                        dab_mode,
-                        ip_raw_p,
-                        clamped_tilt,
-                        self.properties.is_eraser,
-                        final_flow,
-                        dab_arc,
-                        skip_factor,
-                        pool_factor,
-                        udx,
-                        udy,
-                    );
-                    dabs_written += 1;
-                }
-
-                // Left bristle filament
-                if dabs_written < capacity {
-                    let slot1 = (head_index as usize + dabs_written) % capacity;
-                    let off1 = slot1 * STRIDE_FLOATS;
-                    if off1 + STRIDE_FLOATS <= base_slice.len() {
-                        let lx = final_x + norm_x * bristle_spread;
-                        let ly = final_y + norm_y * bristle_spread;
-                        Self::push_dab_to_slice(
-                            base_slice,
-                            off1,
-                            lx,
-                            ly,
-                            filament_r,
-                            fil_alpha,
-                            self.properties.color_rgb,
-                            ip_hardness,
-                            dab_mode,
-                            ip_raw_p,
-                            clamped_tilt,
-                            self.properties.is_eraser,
-                            final_flow,
-                            dab_arc,
-                            skip_factor,
-                            pool_factor,
-                            udx,
-                            udy,
-                        );
-                        dabs_written += 1;
-                    }
-                }
-
-                // Right bristle filament
-                if dabs_written < capacity {
-                    let slot2 = (head_index as usize + dabs_written) % capacity;
-                    let off2 = slot2 * STRIDE_FLOATS;
-                    if off2 + STRIDE_FLOATS <= base_slice.len() {
-                        let rx = final_x - norm_x * bristle_spread;
-                        let ry = final_y - norm_y * bristle_spread;
-                        Self::push_dab_to_slice(
-                            base_slice,
-                            off2,
-                            rx,
-                            ry,
-                            filament_r,
-                            fil_alpha,
-                            self.properties.color_rgb,
-                            ip_hardness,
-                            dab_mode,
-                            ip_raw_p,
-                            clamped_tilt,
-                            self.properties.is_eraser,
-                            final_flow,
-                            dab_arc,
-                            skip_factor,
-                            pool_factor,
-                            udx,
-                            udy,
-                        );
-                        dabs_written += 1;
-                    }
-                }
-
+            // One clean stamp per arc step across all engines (Paint uses smooth sub-pixel tips and flow accumulation).
+            let slot = (head_index as usize + dabs_written) % capacity;
+            let offset = slot * STRIDE_FLOATS;
+            if offset + STRIDE_FLOATS <= base_slice.len() {
+                Self::push_dab_to_slice(
+                    base_slice,
+                    offset,
+                    final_x,
+                    final_y,
+                    final_r,
+                    final_alpha,
+                    self.properties.color_rgb,
+                    ip_hardness,
+                    dab_mode,
+                    ip_raw_p,
+                    clamped_tilt,
+                    self.properties.is_eraser,
+                    final_flow,
+                    dab_arc,
+                    skip_factor,
+                    pool_factor,
+                    udx,
+                    udy,
+                );
+                dabs_written += 1;
                 last_placed_d = d;
             } else {
-                let slot = (head_index as usize + dabs_written) % capacity;
-                let offset = slot * STRIDE_FLOATS;
-                if offset + STRIDE_FLOATS <= base_slice.len() {
-                    Self::push_dab_to_slice(
-                        base_slice,
-                        offset,
-                        final_x,
-                        final_y,
-                        final_r,
-                        final_alpha,
-                        self.properties.color_rgb,
-                        ip_hardness,
-                        dab_mode,
-                        ip_raw_p,
-                        clamped_tilt,
-                        self.properties.is_eraser,
-                        final_flow,
-                        dab_arc,
-                        skip_factor,
-                        pool_factor,
-                        udx,
-                        udy,
-                    );
-                    dabs_written += 1;
-                    last_placed_d = d;
-                } else {
-                    break;
-                }
+                break;
             }
             d += step_size;
         }
@@ -957,7 +891,11 @@ impl BrushEngine {
         }
 
         let mut written = 0;
-        let pool_k = if self.properties.is_eraser { 0.0 } else { self.properties.pooling.clamp(0.0, 1.0) };
+        let pool_k = if self.properties.is_eraser || self.properties.engine_mode() == 2 {
+            0.0
+        } else {
+            self.properties.pooling.clamp(0.0, 1.0)
+        };
         if pool_k > 0.01 && self.last_velocity_norm < 0.25 && self.total_arc_length > 0.5 && capacity > 0 {
             let slowness = ((0.25 - self.last_velocity_norm) / 0.25).clamp(0.0, 1.0);
             let lift_pool = (pool_k * (0.40 + 0.60 * self.edge_accum) * (0.35 + 0.65 * slowness) * 1.15).clamp(0.0, 1.0);
@@ -1044,7 +982,8 @@ impl BrushProperties {
 
     #[inline]
     pub fn brush_mode_is_tilt(&self) -> bool {
-        self.engine_mode() == 1
+        let mode = self.engine_mode();
+        mode == 1 || mode == 2
     }
 }
 
@@ -1262,21 +1201,6 @@ mod tests {
         let mut indices = [0i32; 60];
         let count = bin_ring_dabs_to_tiles(&ring, 10, 0, 2, 512.0, &mut headers, &mut indices);
         assert_eq!(count, 2);
-    }
-    #[test]
-    fn test_paintbrush_bristle_filament_generation() {
-        let mut props = BrushProperties::default();
-        props.brush_mode = 2; // Paintbrush
-        props.size = 20.0;
-        props.spacing = 0.5;
-        let mut engine = BrushEngine::new(props);
-
-        let mut out = [0.0f32; STRIDE_FLOATS * 100];
-        let c1 = engine.start_stroke(0.0, 0.0, 0.5, 1000, 0.0, &mut out);
-        assert_eq!(c1, 1);
-
-        let c2 = engine.add_point(50.0, 0.0, 0.5, 1016, 0.0, &mut out);
-        assert_eq!(c2, 12 * 3, "Expected 3 filaments per dab step for paintbrush");
     }
 
     #[test]
@@ -1510,5 +1434,42 @@ mod tests {
             assert_eq!(eout[i * STRIDE_FLOATS + 12], 0.0);
             assert_eq!(eout[i * STRIDE_FLOATS + 13], 0.0);
         }
+    }
+
+    #[test]
+    fn test_paint_mode_emits_single_clean_dab_with_compensated_flow_and_tilt() {
+        let mut props = BrushProperties::default();
+        props.brush_mode = 2;
+        props.size = 100.0;
+        props.opacity = 0.80;
+        props.flow = 0.35;
+        props.spacing = 0.05;
+        props.tilt = 0.60;
+        props.pooling = 0.9;
+        props.skip = 0.9;
+        let mut engine = BrushEngine::new(props.clone());
+        let mut out = [0.0f32; STRIDE_FLOATS * 512];
+
+        let c0 = engine.start_stroke(0.0, 0.0, 0.8, 0, 0.7, &mut out);
+        assert_eq!(c0, 1);
+        assert_eq!(out[12], 0.0);
+        assert_eq!(out[13], 0.0);
+        // Tilt broadens paint strokes just like sketch strokes.
+        assert!(out[2] > 50.0, "Expected tilt scale > 1.0 for paint mode, got r={}", out[2]);
+        assert!(out[10] > 0.05 && out[10] < 0.35, "Expected softened tap flow, got {}", out[10]);
+
+        let c1 = engine.add_point(100.0, 0.0, 0.8, 25, 0.7, &mut out);
+        assert!(c1 > 5 && c1 < 35, "Expected single dab per step (not 3x filament burst), got {}", c1);
+        for i in 0..c1 {
+            let flow = out[i * STRIDE_FLOATS + 10];
+            assert_eq!(out[i * STRIDE_FLOATS + 12], 0.0);
+            assert_eq!(out[i * STRIDE_FLOATS + 13], 0.0);
+            assert!(flow > 0.01 && flow < 0.12, "Expected spacing-compensated flow, got {}", flow);
+        }
+        assert_eq!(engine.end_stroke(&mut out), 0, "Paint mode should not emit lift pooling bead");
+
+        // Solid flow (>= 0.98) stays 1.0 for instant opaque taps and edges.
+        assert_eq!(BrushEngine::paint_dab_flow(1.0, 0.03), 1.0);
+        assert!(BrushEngine::paint_dab_flow(0.35, 0.03) < BrushEngine::paint_dab_flow(0.35, 0.10));
     }
 }

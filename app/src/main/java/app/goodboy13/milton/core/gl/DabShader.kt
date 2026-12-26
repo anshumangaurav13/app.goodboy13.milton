@@ -257,12 +257,29 @@ class DabShader {
                 if (uBrushMode == 1) {
 $GRAPHITE_PHYSICS_GLSL
                 } else if (uBrushMode == 2) {
-                    // Paintbrush: realistic multi-filament bristle dynamics & wet-edge capillary ridge
-                    float edge = 1.0 - smoothstep(min(uHardness, 1.0 - aa), 1.0 + aa, dist);
-                    float bristleAngle = atan(vLocalCoord.y, vLocalCoord.x);
-                    float bristleNoise = sin(bristleAngle * 16.0 + dist * 10.0) * 0.12 + cos(bristleAngle * 32.0 - dist * 18.0) * 0.08;
-                    float wetEdge = 1.0 + 0.30 * smoothstep(0.65, 0.95, dist);
-                    dabAlpha = clamp(edge * (1.0 + bristleNoise) * wetEdge * uColor.a, 0.0, 1.0);
+                    // Paint engine: smooth sub-pixel anti-aliased tip with Gaussian-curved softness
+                    // and gentle pressure-filled surface tooth (no polar starburst or pixel snapping).
+                    float edge;
+                    if (uHardness < 0.5) {
+                        float soft = 1.0 - smoothstep(0.0, 1.0 + aa, dist);
+                        float gamma = mix(2.4, 1.0, uHardness * 2.0);
+                        edge = pow(max(soft, 0.0), gamma);
+                    } else {
+                        edge = 1.0 - smoothstep(min(uHardness, 1.0 - aa), 1.0 + aa, dist);
+                    }
+                    float grainMask = 1.0;
+                    if (uGrainDepth > 0.005) {
+                        float tooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale, uGrainRotation);
+                        float pressFill = smoothstep(0.15, 0.90, clamp(uPressure, 0.0, 1.0));
+                        float depth = uGrainDepth * (1.0 - 0.55 * pressFill);
+                        grainMask = clamp(mix(1.0, 0.35 + 0.85 * tooth, depth), 0.10, 1.0);
+                    }
+                    // ENVELOPE_PAINT_FLOW (2) keeps uColor.a as the stroke ceiling and accumulates uFlow.
+                    if (uMaxEnvelope == 2) {
+                        dabAlpha = clamp(edge * grainMask * uFlow, 0.0, 1.0);
+                    } else {
+                        dabAlpha = clamp(edge * grainMask * uColor.a, 0.0, 1.0);
+                    }
                 } else {
                     // Pen / Eraser: firm anti-aliased edge
                     dabAlpha = (1.0 - smoothstep(min(uHardness, 1.0 - aa), 1.0 + aa, dist)) * uColor.a;
@@ -303,6 +320,16 @@ $commonDabAlphaEval
                 if (uMaxEnvelope == 1) {
                     float outEnvelopeA = max(dst.a, dabAlpha);
                     fragColor = vec4(srcColor * outEnvelopeA, outEnvelopeA);
+                    return;
+                }
+
+                // Paint flow-ceiling accumulation inside cleared stroke buffer:
+                // builds coverage smoothly via spacing-compensated flow without exceeding stroke opacity.
+                if (uMaxEnvelope == 2) {
+                    float ceiling = max(dst.a, uColor.a);
+                    float nextA = dst.a + dabAlpha * (1.0 - dst.a);
+                    float outA = clamp(min(nextA, ceiling), 0.0, 1.0);
+                    fragColor = vec4(srcColor * outA, outA);
                     return;
                 }
 
@@ -407,8 +434,8 @@ $GRAPHITE_HASH_FUNCTIONS_GLSL
 $commonDabAlphaEval
 
                 vec3 srcColor = uColor.rgb;
-
-                fragColor = vec4(srcColor * dabAlpha, dabAlpha);
+                float outA = (uMaxEnvelope == 2) ? (dabAlpha * uColor.a) : dabAlpha;
+                fragColor = vec4(srcColor * outA, outA);
             }
         """.trimIndent()
 
@@ -496,7 +523,8 @@ $commonDabAlphaEval
         useMaxEnvelope: Boolean = (wetness > 0.005f || multiply > 0.005f),
         useSelfMultiplyMrt: Boolean = (multiply > 0.005f && usesMrtFetch),
         aaScale: Float = 1.0f,
-        quadPadWorld: Float = 2.0f
+        quadPadWorld: Float = 2.0f,
+        envelopeMode: Int = if (useMaxEnvelope) ENVELOPE_MAX else ENVELOPE_NORMAL
     ) {
         val handles = if (useSelfMultiplyMrt && mrtHandles != null) mrtHandles else standardHandles
         activeHandles = handles
@@ -517,7 +545,7 @@ $commonDabAlphaEval
         if (handles.uWetnessLoc != -1) GLES30.glUniform1f(handles.uWetnessLoc, wetness)
         if (handles.uMultiplyLoc != -1) GLES30.glUniform1f(handles.uMultiplyLoc, multiply)
         if (handles.uPaperBiteLoc != -1) GLES30.glUniform1f(handles.uPaperBiteLoc, paperBite)
-        if (handles.uMaxEnvelopeLoc != -1) GLES30.glUniform1i(handles.uMaxEnvelopeLoc, if (useMaxEnvelope) 1 else 0)
+        if (handles.uMaxEnvelopeLoc != -1) GLES30.glUniform1i(handles.uMaxEnvelopeLoc, envelopeMode)
         if (handles.uAaScaleLoc != -1) GLES30.glUniform1f(handles.uAaScaleLoc, aaScale)
         if (handles.uQuadPadLoc != -1) GLES30.glUniform1f(handles.uQuadPadLoc, quadPadWorld)
         GLES30.glBindVertexArray(vaoId)
@@ -696,6 +724,10 @@ $commonDabAlphaEval
     }
 
     companion object {
+        const val ENVELOPE_NORMAL = 0
+        const val ENVELOPE_MAX = 1
+        const val ENVELOPE_PAINT_FLOW = 2
+
         private const val GRAPHITE_HASH_FUNCTIONS_GLSL = """
             // 2D pseudo-random hash generator
             float hash12(vec2 p) {

@@ -16,11 +16,16 @@ enum class BrushTip(val label: String, val axisDegrees: Float = -30f) {
     CHISEL("Chisel"),
     FILBERT("Filbert"),
     BRISTLE("Bristle", 90f),
-    BALLPOINT("Ballpoint", 0f);
+    BALLPOINT("Ballpoint", 0f),
+    // Append new paint tips at the end so existing ordinals remain stable.
+    FLAT_BRUSH("Flat brush", 90f),
+    ROUND_BRISTLE("Round bristle", 0f),
+    PALETTE_KNIFE("Palette knife", 0f);
 
     // Narrow tips need more overlap when travelling across the short axis.
     fun spacing(requested: Float): Float = when (this) {
         CHISEL -> requested.coerceAtMost(0.055f)
+        FLAT_BRUSH, PALETTE_KNIFE -> requested.coerceAtMost(0.045f)
         BRISTLE, BALLPOINT -> requested.coerceAtMost(0.08f)
         else -> requested
     }
@@ -42,7 +47,7 @@ enum class BrushTip(val label: String, val axisDegrees: Float = -30f) {
  * lets hardness soften the silhouette without filling in the bristle gaps.
  */
 object TipMasks {
-    const val SIZE = 128
+    const val SIZE = 256
     const val DISTANCE_RANGE = 1.5f
     private const val STRIDE = SIZE * SIZE * 2
     val layers: ByteArray by lazy {
@@ -134,6 +139,41 @@ object TipMasks {
                 val rimBell = rimBand * (1f - ((r - 0.86f) / 0.22f).coerceIn(0f, 1f))
                 load = (0.90f + 0.12f * rimBell + 0.04f * noise(24f * x, 24f * y)).coerceIn(0f, 1f)
                 r + micro
+            }
+            BrushTip.FLAT_BRUSH -> {
+                // Lush tapered hog-bristle flat aligned on Y axis (bar perpendicular to travel).
+                val sx = abs(x) / 0.42f
+                val sy = abs(y) / 0.90f
+                val a4 = sx * sx * sx * sx
+                val b4 = sy * sy * sy * sy
+                val baseDist = sqrt(sqrt(a4 + b4))
+                val edgeFeather = ((sx - 0.42f) / 0.58f).coerceIn(0f, 1f)
+                val tufts = noise(2.2f * x, 13f * y)
+                val hairs = noise(0.9f * x, 31f * y)
+                // Dense creamy belly; bristle separation stays concentrated at outer feathered ends.
+                load = (0.94f + 0.14f * edgeFeather * tufts + 0.10f * edgeFeather * hairs).coerceIn(0.68f, 1f)
+                baseDist + (0.045f * tufts + 0.03f * hairs) * (0.35f + 0.65f * edgeFeather)
+            }
+            BrushTip.ROUND_BRISTLE -> {
+                // Full round oil/acrylic bristle bundle with clustered organic tufts at the rim.
+                val r = length(x, y)
+                val ang = kotlin.math.atan2(y, x)
+                val cluster = noise(kotlin.math.cos(ang) * 4.5f + x * 2f, kotlin.math.sin(ang) * 4.5f + y * 2f)
+                val fine = noise(x * 16f, y * 16f)
+                val rim = ((r - 0.40f) / 0.55f).coerceIn(0f, 1f)
+                load = (0.92f + 0.14f * rim * cluster + 0.07f * fine).coerceIn(0.70f, 1f)
+                r / 0.93f + (0.08f * cluster + 0.025f * fine) * rim
+            }
+            BrushTip.PALETTE_KNIFE -> {
+                // Crisp beveled steel wedge for sharp block-ins and clean sculptural planes.
+                val wx = abs(x) / 0.24f
+                val wy = abs(y) / 0.94f
+                val taper = (1f - 0.16f * wy).coerceAtLeast(0.4f)
+                val edgeX = wx / taper
+                val body = max(edgeX, wy)
+                val micro = noise(5f * x, 12f * y) * 0.012f
+                load = (0.96f + 0.04f * noise(2f * x, 18f * y)).coerceIn(0.88f, 1f)
+                body + micro
             }
         }
         val bounded = max(distance, length(x, y) / 0.98f)
