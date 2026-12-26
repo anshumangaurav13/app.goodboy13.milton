@@ -157,6 +157,17 @@ sealed interface TimelapseState {
         val diskSizeBytes: Long
     ) : TimelapseState
 
+    /**
+     * Repositioning a locked-size capture rectangle without changing its pixel dimensions.
+     * Confirm (tick) commits the new top-left; cancel (cross) restores [originalRect].
+     */
+    data class MovingArea(
+        val previousState: TimelapseState,
+        val originalRect: CaptureRectPx,
+        val draftRect: CaptureRectPx,
+        val resumeAfterMove: Boolean = false
+    ) : TimelapseState
+
     data class Exporting(
         val previousState: TimelapseState,
         val currentFrame: Int,
@@ -177,6 +188,7 @@ val TimelapseState.activeCaptureRect: CaptureRectPx?
         is TimelapseState.Recording -> captureRect
         is TimelapseState.Paused -> captureRect
         is TimelapseState.Stopped -> captureRect
+        is TimelapseState.MovingArea -> draftRect
         is TimelapseState.Exporting -> captureRect
     }
 
@@ -186,6 +198,7 @@ val TimelapseState.recordedFrameCount: Int
         is TimelapseState.Recording -> frameCount
         is TimelapseState.Paused -> frameCount
         is TimelapseState.Stopped -> frameCount
+        is TimelapseState.MovingArea -> previousState.recordedFrameCount
         is TimelapseState.Exporting -> frameCount
     }
 
@@ -195,6 +208,7 @@ val TimelapseState.recordedDiskBytes: Long
         is TimelapseState.Recording -> diskSizeBytes
         is TimelapseState.Paused -> diskSizeBytes
         is TimelapseState.Stopped -> diskSizeBytes
+        is TimelapseState.MovingArea -> previousState.recordedDiskBytes
         is TimelapseState.Exporting -> diskSizeBytes
     }
 
@@ -203,6 +217,7 @@ val TimelapseState.isBoxLocked: Boolean
         is TimelapseState.Recording,
         is TimelapseState.Paused,
         is TimelapseState.Stopped,
+        is TimelapseState.MovingArea,
         is TimelapseState.Exporting -> true
         is TimelapseState.Off,
         is TimelapseState.IdleEmpty -> false

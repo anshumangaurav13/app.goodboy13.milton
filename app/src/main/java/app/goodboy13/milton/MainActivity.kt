@@ -452,6 +452,14 @@ class MainActivity : ComponentActivity() {
                         onToggleAdjustArea = { viewModel.toggleTimelapseAdjustArea() },
                         onUpdateCaptureRect = { rect -> viewModel.updateTimelapseCaptureRect(rect) },
                         onDoneAdjusting = { viewModel.setTimelapseAdjustingArea(false) },
+                        onBeginMoveArea = {
+                            if (!viewModel.beginTimelapseMoveArea(canvasView)) {
+                                Toast.makeText(this@MainActivity, "Capture frame is larger than current window", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onUpdateMovePosition = { l, t -> viewModel.updateTimelapseMovePosition(l, t) },
+                        onConfirmMoveArea = { viewModel.confirmTimelapseMoveArea() },
+                        onCancelMoveArea = { viewModel.cancelTimelapseMoveArea() },
                         onRequestStartDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseStart) },
                         onStart = { quality ->
                             viewModel.dismissModalDialog()

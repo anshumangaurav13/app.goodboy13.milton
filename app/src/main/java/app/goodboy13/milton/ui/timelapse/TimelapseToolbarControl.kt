@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
@@ -68,8 +70,13 @@ import java.util.Locale
 fun TimelapseToolbarControl(
     state: TimelapseState,
     showBorder: Boolean,
+    surfaceWidthPx: Int = Int.MAX_VALUE,
+    surfaceHeightPx: Int = Int.MAX_VALUE,
     onToggleShowBorder: () -> Unit,
     onToggleAdjustArea: () -> Unit,
+    onBeginMoveArea: () -> Unit = {},
+    onConfirmMoveArea: () -> Unit = {},
+    onCancelMoveArea: () -> Unit = {},
     onRequestStartDialog: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -86,6 +93,7 @@ fun TimelapseToolbarControl(
         is TimelapseState.Recording -> MiltonUiTokens.AccentDestructive
         is TimelapseState.Paused -> MiltonUiTokens.AccentCaution
         is TimelapseState.Stopped -> MiltonUiTokens.AccentSuccess
+        is TimelapseState.MovingArea -> MiltonUiTokens.AccentPrimary
         else -> null
     }
 
@@ -151,13 +159,14 @@ fun TimelapseToolbarControl(
                             is TimelapseState.Recording -> "Recording"
                             is TimelapseState.Paused -> state.reason.label
                             is TimelapseState.Stopped -> "Stopped"
+                            is TimelapseState.MovingArea -> "Moving Frame"
                             is TimelapseState.Exporting -> "Exporting ${state.currentFrame}/${state.totalFrames}"
                         }
                         val statusColor = when (state) {
                             is TimelapseState.Recording -> MiltonUiTokens.AccentDestructive
                             is TimelapseState.Paused -> MiltonUiTokens.AccentCaution
                             is TimelapseState.Stopped -> MiltonUiTokens.AccentSuccess
-                            is TimelapseState.Exporting -> MiltonUiTokens.AccentPrimary
+                            is TimelapseState.MovingArea, is TimelapseState.Exporting -> MiltonUiTokens.AccentPrimary
                             else -> MiltonUiTokens.TextMuted
                         }
 
@@ -241,6 +250,7 @@ fun TimelapseToolbarControl(
                                 )
                             }
                             is TimelapseState.Recording -> {
+                                val canMove = state.captureRect.width <= surfaceWidthPx && state.captureRect.height <= surfaceHeightPx
                                 TimelapseMenuRow(
                                     icon = Icons.Outlined.Pause,
                                     tint = MiltonUiTokens.AccentCaution,
@@ -248,6 +258,16 @@ fun TimelapseToolbarControl(
                                     onClick = {
                                         expanded = false
                                         onPause()
+                                    }
+                                )
+                                TimelapseMenuRow(
+                                    icon = Icons.Outlined.OpenWith,
+                                    tint = MiltonUiTokens.TextSecondary,
+                                    label = "Move Frame",
+                                    enabled = canMove,
+                                    onClick = {
+                                        expanded = false
+                                        onBeginMoveArea()
                                     }
                                 )
                                 TimelapseMenuRow(
@@ -272,13 +292,25 @@ fun TimelapseToolbarControl(
                                 BorderVisibilityRow(showBorder, onToggleShowBorder)
                             }
                             is TimelapseState.Paused -> {
+                                val canMove = state.captureRect.width <= surfaceWidthPx && state.captureRect.height <= surfaceHeightPx
                                 TimelapseMenuRow(
                                     icon = Icons.Outlined.PlayArrow,
                                     tint = MiltonUiTokens.AccentSuccess,
                                     label = "Resume",
+                                    enabled = canMove,
                                     onClick = {
                                         expanded = false
                                         onResume()
+                                    }
+                                )
+                                TimelapseMenuRow(
+                                    icon = Icons.Outlined.OpenWith,
+                                    tint = MiltonUiTokens.TextSecondary,
+                                    label = "Move Frame",
+                                    enabled = canMove,
+                                    onClick = {
+                                        expanded = false
+                                        onBeginMoveArea()
                                     }
                                 )
                                 TimelapseMenuRow(
@@ -303,6 +335,7 @@ fun TimelapseToolbarControl(
                                 BorderVisibilityRow(showBorder, onToggleShowBorder)
                             }
                             is TimelapseState.Stopped -> {
+                                val canMove = state.captureRect.width <= surfaceWidthPx && state.captureRect.height <= surfaceHeightPx
                                 TimelapseMenuRow(
                                     icon = Icons.Outlined.FileDownload,
                                     tint = MiltonUiTokens.AccentPrimary,
@@ -311,6 +344,16 @@ fun TimelapseToolbarControl(
                                     onClick = {
                                         expanded = false
                                         onRequestExportDialog()
+                                    }
+                                )
+                                TimelapseMenuRow(
+                                    icon = Icons.Outlined.OpenWith,
+                                    tint = MiltonUiTokens.TextSecondary,
+                                    label = "Move Frame",
+                                    enabled = canMove,
+                                    onClick = {
+                                        expanded = false
+                                        onBeginMoveArea()
                                     }
                                 )
                                 TimelapseMenuRow(
@@ -332,6 +375,26 @@ fun TimelapseToolbarControl(
                                     }
                                 )
                                 BorderVisibilityRow(showBorder, onToggleShowBorder)
+                            }
+                            is TimelapseState.MovingArea -> {
+                                TimelapseMenuRow(
+                                    icon = Icons.Outlined.Check,
+                                    tint = MiltonUiTokens.AccentPrimary,
+                                    label = "Save Position",
+                                    onClick = {
+                                        expanded = false
+                                        onConfirmMoveArea()
+                                    }
+                                )
+                                TimelapseMenuRow(
+                                    icon = Icons.Outlined.Close,
+                                    tint = MiltonUiTokens.AccentDestructive,
+                                    label = "Cancel Move",
+                                    onClick = {
+                                        expanded = false
+                                        onCancelMoveArea()
+                                    }
+                                )
                             }
                             is TimelapseState.Exporting -> {
                                 TimelapseMenuRow(

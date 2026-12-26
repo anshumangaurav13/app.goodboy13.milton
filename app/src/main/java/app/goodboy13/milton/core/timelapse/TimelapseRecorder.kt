@@ -203,6 +203,9 @@ class TimelapseRecorder(
         if (!enabled) {
             debounceJob?.cancel()
             onCancelPendingGlCapture()
+            if (_state.value is TimelapseState.MovingArea) {
+                cancelMoveArea()
+            }
             if (_state.value is TimelapseState.Recording) {
                 pause(TimelapsePauseReason.DISABLED_IN_MENU)
             }
@@ -226,17 +229,26 @@ class TimelapseRecorder(
                 )
             }
             is TimelapseState.Recording -> {
-                if (width != cur.surfaceWidth || height != cur.surfaceHeight || !cur.captureRect.fitsWithin(width, height)) {
+                if (!cur.captureRect.fitsWithin(width, height)) {
                     pause(TimelapsePauseReason.SCREEN_SIZE_CHANGED)
                 }
             }
             is TimelapseState.Paused -> {
                 if (cur.reason == TimelapsePauseReason.SCREEN_SIZE_CHANGED &&
-                    width == cur.surfaceWidth &&
-                    height == cur.surfaceHeight &&
                     cur.captureRect.fitsWithin(width, height)
                 ) {
-                    _state.value = cur.copy(reason = TimelapsePauseReason.USER_PAUSED)
+                    _state.value = cur.copy(
+                        surfaceWidth = width,
+                        surfaceHeight = height,
+                        reason = TimelapsePauseReason.USER_PAUSED
+                    )
+                }
+            }
+            is TimelapseState.MovingArea -> {
+                if (cur.draftRect.width <= width && cur.draftRect.height <= height) {
+                    _state.value = cur.copy(draftRect = cur.draftRect.clampedTo(width, height))
+                } else {
+                    cancelMoveArea()
                 }
             }
             else -> {}
@@ -254,6 +266,123 @@ class TimelapseRecorder(
         val cur = _state.value
         if (cur !is TimelapseState.IdleEmpty) return
         _state.value = cur.copy(captureRect = rect.clampedTo(lastSurfaceWidth, lastSurfaceHeight))
+    }
+
+    /**
+     * Enters locked-size reposition mode (no resizing) so the frame can be moved after split-screen/resize.
+     */
+    fun beginMoveArea(): Boolean {
+        val cur = _state.value
+        val wasRecording = cur is TimelapseState.Recording
+        val baseState = when (cur) {
+            is TimelapseState.Recording -> {
+                pause(TimelapsePauseReason.USER_PAUSED)
+                _state.value
+            }
+            is TimelapseState.Paused,
+            is TimelapseState.Stopped -> cur
+            else -> return false
+        }
+        val original = baseState.activeCaptureRect ?: return false
+        if (original.width > lastSurfaceWidth || original.height > lastSurfaceHeight) {
+            if (wasRecording) {
+                // Keep paused if the locked frame cannot physically fit on the current window.
+                return false
+            }
+            return false
+        }
+        val clampedDraft = original.clampedTo(lastSurfaceWidth, lastSurfaceHeight)
+        _state.value = TimelapseState.MovingArea(
+            previousState = baseState,
+            originalRect = original,
+            draftRect = clampedDraft,
+            resumeAfterMove = wasRecording
+        )
+        return true
+    }
+
+    /**
+     * Moves the draft capture rectangle while strictly preserving its locked width and height.
+     */
+    fun updateMovePosition(left: Int, top: Int) {
+        val cur = _state.value
+        if (cur !is TimelapseState.MovingArea) return
+        val moved = CaptureRectPx(
+            left = left,
+            top = top,
+            width = cur.originalRect.width,
+            height = cur.originalRect.height
+        ).clampedTo(lastSurfaceWidth, lastSurfaceHeight)
+        _state.value = cur.copy(draftRect = moved)
+    }
+
+    fun confirmMoveArea() {
+        val cur = _state.value
+        if (cur !is TimelapseState.MovingArea) return
+        val lockedRect = CaptureRectPx(
+            left = cur.draftRect.left,
+            top = cur.draftRect.top,
+            width = cur.originalRect.width,
+            height = cur.originalRect.height
+        ).clampedTo(lastSurfaceWidth, lastSurfaceHeight)
+
+        val updated = when (val prev = cur.previousState) {
+            is TimelapseState.Paused -> {
+                if (cur.resumeAfterMove && lockedRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)) {
+                    TimelapseState.Recording(
+                        captureRect = lockedRect,
+                        surfaceWidth = lastSurfaceWidth,
+                        surfaceHeight = lastSurfaceHeight,
+                        quality = prev.quality,
+                        frameCount = prev.frameCount,
+                        diskSizeBytes = prev.diskSizeBytes
+                    )
+                } else {
+                    prev.copy(
+                        captureRect = lockedRect,
+                        surfaceWidth = lastSurfaceWidth,
+                        surfaceHeight = lastSurfaceHeight,
+                        reason = if (prev.reason == TimelapsePauseReason.SCREEN_SIZE_CHANGED &&
+                            lockedRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)
+                        ) TimelapsePauseReason.USER_PAUSED else prev.reason
+                    )
+                }
+            }
+            is TimelapseState.Stopped -> prev.copy(
+                captureRect = lockedRect,
+                surfaceWidth = lastSurfaceWidth,
+                surfaceHeight = lastSurfaceHeight
+            )
+            else -> cur.previousState
+        }
+        _state.value = updated
+        persistManifestFromState(updated)
+        if (updated is TimelapseState.Recording) {
+            onRequestCapture(lockedRect)
+        }
+    }
+
+    fun cancelMoveArea() {
+        val cur = _state.value
+        if (cur !is TimelapseState.MovingArea) return
+        val restored = when (val prev = cur.previousState) {
+            is TimelapseState.Paused -> {
+                if (cur.resumeAfterMove && prev.captureRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)) {
+                    TimelapseState.Recording(
+                        captureRect = prev.captureRect,
+                        surfaceWidth = prev.surfaceWidth,
+                        surfaceHeight = prev.surfaceHeight,
+                        quality = prev.quality,
+                        frameCount = prev.frameCount,
+                        diskSizeBytes = prev.diskSizeBytes
+                    )
+                } else {
+                    prev
+                }
+            }
+            else -> prev
+        }
+        _state.value = restored
     }
 
     fun start(
@@ -316,18 +445,15 @@ class TimelapseRecorder(
     fun resume() {
         val cur = _state.value
         if (cur !is TimelapseState.Paused) return
-        if (lastSurfaceWidth != cur.surfaceWidth ||
-            lastSurfaceHeight != cur.surfaceHeight ||
-            !cur.captureRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)
-        ) {
+        if (!cur.captureRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)) {
             _state.value = cur.copy(reason = TimelapsePauseReason.SCREEN_SIZE_CHANGED)
             return
         }
 
         val recording = TimelapseState.Recording(
             captureRect = cur.captureRect,
-            surfaceWidth = cur.surfaceWidth,
-            surfaceHeight = cur.surfaceHeight,
+            surfaceWidth = lastSurfaceWidth,
+            surfaceHeight = lastSurfaceHeight,
             quality = cur.quality,
             frameCount = cur.frameCount,
             diskSizeBytes = cur.diskSizeBytes
@@ -609,6 +735,9 @@ class TimelapseRecorder(
 
     suspend fun onProjectChanged(newProjectId: String?, clearAutosaveFirst: Boolean = false) {
         debounceJob?.cancel()
+        if (_state.value is TimelapseState.MovingArea) {
+            cancelMoveArea()
+        }
         if (_state.value is TimelapseState.Recording) {
             pause(TimelapsePauseReason.PROJECT_SWITCHED)
         } else {

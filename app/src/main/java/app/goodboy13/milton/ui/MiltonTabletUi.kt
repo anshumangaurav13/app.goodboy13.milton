@@ -196,6 +196,8 @@ fun MiltonTabletUi(
 
         // 0b. Timelapse screen-space capture box overlay (locked border is touch-transparent)
         if (options.timelapseEnabled) {
+            val interactiveFrame = (state.timelapse is app.goodboy13.milton.core.timelapse.TimelapseState.IdleEmpty && state.timelapse.isAdjustingArea) ||
+                state.timelapse is app.goodboy13.milton.core.timelapse.TimelapseState.MovingArea
             app.goodboy13.milton.ui.timelapse.TimelapseOverlay(
                 state = state.timelapse,
                 showBorderWhenLocked = options.timelapseShowBorder,
@@ -203,7 +205,10 @@ fun MiltonTabletUi(
                 surfaceHeightPx = containerH,
                 onUpdateRect = actions.timelapse.onUpdateCaptureRect,
                 onDoneAdjusting = actions.timelapse.onDoneAdjusting,
-                modifier = Modifier.zIndex(if (state.timelapse is app.goodboy13.milton.core.timelapse.TimelapseState.IdleEmpty && state.timelapse.isAdjustingArea) 18f else 4f)
+                onUpdateMovePosition = actions.timelapse.onUpdateMovePosition,
+                onConfirmMove = actions.timelapse.onConfirmMoveArea,
+                onCancelMove = actions.timelapse.onCancelMoveArea,
+                modifier = Modifier.zIndex(if (interactiveFrame) 18f else 4f)
             )
         }
 
@@ -314,10 +319,15 @@ fun MiltonTabletUi(
                         app.goodboy13.milton.ui.timelapse.TimelapseToolbarControl(
                             state = state.timelapse,
                             showBorder = options.timelapseShowBorder,
+                            surfaceWidthPx = containerW,
+                            surfaceHeightPx = containerH,
                             onToggleShowBorder = {
                                 studio.update(options.copy(timelapseShowBorder = !options.timelapseShowBorder))
                             },
                             onToggleAdjustArea = actions.timelapse.onToggleAdjustArea,
+                            onBeginMoveArea = actions.timelapse.onBeginMoveArea,
+                            onConfirmMoveArea = actions.timelapse.onConfirmMoveArea,
+                            onCancelMoveArea = actions.timelapse.onCancelMoveArea,
                             onRequestStartDialog = actions.timelapse.onRequestStartDialog,
                             onPause = actions.timelapse.onPause,
                             onResume = actions.timelapse.onResume,

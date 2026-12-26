@@ -149,4 +149,58 @@ class TimelapseIsolationTest {
             recorder.release()
         }
     }
+
+    @Test
+    fun moveAreaKeepsLockedSizeAndSupportsCancelAndConfirm() = runBlocking {
+        val store = TimelapseStore(tempFolder.newFolder("tl_root_5"))
+        seedProject(store, "proj_move", frameCount = 2, markerByte = 3)
+
+        val recorder = TimelapseRecorder(
+            store = store,
+            onRequestCapture = {},
+            onFlushPendingPbo = {},
+            onCancelPendingGlCapture = {}
+        )
+        try {
+            // Start in split-screen-like width (800x800), then expand to full screen (1920x1200).
+            recorder.initializeForProject(enabled = true, projectKey = "proj_move", surfaceW = 800, surfaceH = 800)
+            recorder.onSurfaceSizeChanged(1920, 1200)
+
+            assertTrue(recorder.beginMoveArea())
+            assertTrue(recorder.state.value is TimelapseState.MovingArea)
+            recorder.updateMovePosition(left = 500, top = 400)
+            val moving = recorder.state.value as TimelapseState.MovingArea
+            assertEquals(128, moving.draftRect.width)
+            assertEquals(128, moving.draftRect.height)
+            assertEquals(500, moving.draftRect.left)
+            assertEquals(400, moving.draftRect.top)
+
+            // Cancel restores original coordinates.
+            recorder.cancelMoveArea()
+            val afterCancel = recorder.state.value as TimelapseState.Paused
+            assertEquals(0, afterCancel.captureRect.left)
+            assertEquals(0, afterCancel.captureRect.top)
+
+            // Confirm persists new coordinates and updates surface bounds while preserving pixel dimensions.
+            assertTrue(recorder.beginMoveArea())
+            recorder.updateMovePosition(left = 600, top = 300)
+            recorder.confirmMoveArea()
+            recorder.awaitPendingEncodes()
+
+            val afterConfirm = recorder.state.value as TimelapseState.Paused
+            assertEquals(600, afterConfirm.captureRect.left)
+            assertEquals(300, afterConfirm.captureRect.top)
+            assertEquals(128, afterConfirm.captureRect.width)
+            assertEquals(128, afterConfirm.captureRect.height)
+            assertEquals(1920, afterConfirm.surfaceWidth)
+            assertEquals(1200, afterConfirm.surfaceHeight)
+
+            val saved = store.loadManifest("proj_move")
+            assertNotNull(saved)
+            assertEquals(600, saved!!.captureRect.left)
+            assertEquals(300, saved.captureRect.top)
+        } finally {
+            recorder.release()
+        }
+    }
 }

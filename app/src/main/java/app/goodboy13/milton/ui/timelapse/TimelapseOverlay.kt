@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,12 +59,17 @@ fun TimelapseOverlay(
     surfaceHeightPx: Int,
     onUpdateRect: (CaptureRectPx) -> Unit,
     onDoneAdjusting: () -> Unit,
+    onUpdateMovePosition: (left: Int, top: Int) -> Unit = { _, _ -> },
+    onConfirmMove: () -> Unit = {},
+    onCancelMove: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val rect = state.activeCaptureRect ?: return
     val isAdjusting = state is TimelapseState.IdleEmpty && state.isAdjustingArea
-    val shouldDrawLockedBorder = !isAdjusting && showBorderWhenLocked && state !is TimelapseState.Off && state !is TimelapseState.IdleEmpty
-    if (!isAdjusting && !shouldDrawLockedBorder) return
+    val isMoving = state is TimelapseState.MovingArea
+    val isInteractive = isAdjusting || isMoving
+    val shouldDrawLockedBorder = !isInteractive && showBorderWhenLocked && state !is TimelapseState.Off && state !is TimelapseState.IdleEmpty
+    if (!isInteractive && !shouldDrawLockedBorder) return
 
     val density = LocalDensity.current
     val sw = surfaceWidthPx.coerceAtLeast(CaptureRectPx.MIN_CAPTURE_SIZE_PX)
@@ -69,22 +78,23 @@ fun TimelapseOverlay(
     val borderAccent = when (state) {
         is TimelapseState.Recording -> MiltonUiTokens.AccentDestructive
         is TimelapseState.Paused -> MiltonUiTokens.AccentCaution
-        is TimelapseState.IdleEmpty -> MiltonUiTokens.AccentPrimary
+        is TimelapseState.IdleEmpty, is TimelapseState.MovingArea -> MiltonUiTokens.AccentPrimary
         else -> MiltonUiTokens.OverlayLightStroke
     }
 
     val currentRect by rememberUpdatedState(rect)
     val latestOnUpdate by rememberUpdatedState(onUpdateRect)
+    val latestOnMove by rememberUpdatedState(onUpdateMovePosition)
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Non-interactive dual-tone hairline outline visible in locked & adjusting states.
+        // Non-interactive dual-tone hairline outline visible in locked, adjusting, and moving states.
         val darkCasing = MiltonUiTokens.OverlayDarkCasing
-        val lightStroke = if (isAdjusting) MiltonUiTokens.AccentPrimary else borderAccent
+        val lightStroke = if (isInteractive) MiltonUiTokens.AccentPrimary else borderAccent
         Canvas(modifier = Modifier.fillMaxSize()) {
             val topLeft = Offset(rect.left.toFloat(), rect.top.toFloat())
             val size = Size(rect.width.toFloat(), rect.height.toFloat())
-            val dash = if (isAdjusting) null else PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-            if (isAdjusting) {
+            val dash = if (isInteractive) null else PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+            if (isInteractive) {
                 // Dim outside region subtly so framing reads immediately.
                 val scrimColor = Color(0x520C0B0A)
                 val l = rect.left.toFloat()
@@ -97,20 +107,20 @@ fun TimelapseOverlay(
                 drawRect(scrimColor, Offset(r, t), Size((this.size.width - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
             }
             drawRect(
-                color = darkCasing.copy(alpha = if (isAdjusting) 0.8f else 0.45f),
+                color = darkCasing.copy(alpha = if (isInteractive) 0.8f else 0.45f),
                 topLeft = topLeft,
                 size = size,
-                style = Stroke(width = if (isAdjusting) 3f else 2.2f, pathEffect = dash)
+                style = Stroke(width = if (isInteractive) 3f else 2.2f, pathEffect = dash)
             )
             drawRect(
-                color = lightStroke.copy(alpha = if (isAdjusting) 0.95f else 0.72f),
+                color = lightStroke.copy(alpha = if (isInteractive) 0.95f else 0.72f),
                 topLeft = topLeft,
                 size = size,
-                style = Stroke(width = if (isAdjusting) 1.5f else 1.2f, pathEffect = dash)
+                style = Stroke(width = if (isInteractive) 1.5f else 1.2f, pathEffect = dash)
             )
         }
 
-        if (isAdjusting) {
+        if (isInteractive) {
             // Track fractional drag accumulation so small movements never quantize away.
             var dragLeft by remember { mutableStateOf(0f) }
             var dragTop by remember { mutableStateOf(0f) }
@@ -125,7 +135,7 @@ fun TimelapseOverlay(
                         width = with(density) { rect.width.toDp() },
                         height = with(density) { rect.height.toDp() }
                     )
-                    .pointerInput(sw, sh) {
+                    .pointerInput(isMoving, sw, sh) {
                         detectDragGestures(
                             onDragStart = {
                                 dragLeft = currentRect.left.toFloat()
@@ -141,12 +151,16 @@ fun TimelapseOverlay(
                                     width = currentRect.width,
                                     height = currentRect.height
                                 ).clampedTo(sw, sh)
-                                latestOnUpdate(next)
+                                if (isMoving) {
+                                    latestOnMove(next.left, next.top)
+                                } else {
+                                    latestOnUpdate(next)
+                                }
                             }
                         )
                     }
             ) {
-                // Compact dimension readout & Done button pinned inside top-center of frame.
+                // Compact dimension readout + action button(s) pinned inside top-center of frame.
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -156,33 +170,68 @@ fun TimelapseOverlay(
                         .border(1.dp, MiltonUiTokens.BorderDefault, RoundedCornerShape(MiltonUiTokens.RadiusControl))
                         .padding(start = 10.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "${rect.width} × ${rect.height} px",
+                        text = if (isMoving) "${rect.width} × ${rect.height} · Move" else "${rect.width} × ${rect.height} px",
                         color = MiltonUiTokens.TextPrimary,
                         fontSize = MiltonUiTokens.TypeCaption,
                         fontWeight = FontWeight.SemiBold,
                         style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
                     )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
-                            .background(MiltonUiTokens.SelectionFill)
-                            .clickable(onClick = onDoneAdjusting)
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Done",
-                            color = MiltonUiTokens.OnSelectionFill,
-                            fontSize = MiltonUiTokens.TypeCaption,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    if (isMoving) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                                .background(MiltonUiTokens.SurfaceControl)
+                                .border(1.dp, MiltonUiTokens.BorderSubtle, RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                                .clickable(onClick = onCancelMove)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Cancel move",
+                                tint = MiltonUiTokens.AccentDestructive,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                                .background(MiltonUiTokens.SelectionFill)
+                                .clickable(onClick = onConfirmMove)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = "Confirm move",
+                                tint = MiltonUiTokens.OnSelectionFill,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusChip))
+                                .background(MiltonUiTokens.SelectionFill)
+                                .clickable(onClick = onDoneAdjusting)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "Done",
+                                color = MiltonUiTokens.OnSelectionFill,
+                                fontSize = MiltonUiTokens.TypeCaption,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
 
-            // Corner resize handles (44dp generous hit area, crisp 12dp visual square).
+            // Corner resize handles only when adjusting before Start (size is locked while MovingArea).
+            if (isAdjusting) {
             val handleHitPx = with(density) { 44.dp.roundToPx() }
             val halfHit = handleHitPx / 2
             val minSize = CaptureRectPx.MIN_CAPTURE_SIZE_PX
@@ -249,6 +298,7 @@ fun TimelapseOverlay(
                             .border(1.5.dp, MiltonUiTokens.AccentPrimary, RoundedCornerShape(MiltonUiTokens.RadiusChip))
                     )
                 }
+            }
             }
         }
     }

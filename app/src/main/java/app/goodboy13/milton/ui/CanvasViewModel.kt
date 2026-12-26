@@ -1703,6 +1703,25 @@ class CanvasViewModel : ViewModel() {
         timelapseRecorder?.updateCaptureRect(rect)
     }
 
+    fun beginTimelapseMoveArea(canvasView: MiltonCanvasView): Boolean {
+        val w = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth
+        val h = canvasView.height.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenHeight
+        timelapseRecorder?.onSurfaceSizeChanged(w, h)
+        return timelapseRecorder?.beginMoveArea() ?: false
+    }
+
+    fun updateTimelapseMovePosition(left: Int, top: Int) {
+        timelapseRecorder?.updateMovePosition(left, top)
+    }
+
+    fun confirmTimelapseMoveArea() {
+        timelapseRecorder?.confirmMoveArea()
+    }
+
+    fun cancelTimelapseMoveArea() {
+        timelapseRecorder?.cancelMoveArea()
+    }
+
     fun startTimelapse(quality: app.goodboy13.milton.core.timelapse.TimelapseFrameQuality, canvasView: MiltonCanvasView) {
         ensureTimelapseRecorder(canvasView)
         val w = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth
