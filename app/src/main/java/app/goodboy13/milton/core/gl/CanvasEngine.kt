@@ -67,6 +67,9 @@ class CanvasEngine(
 
     var onLayerThumbnailUpdated: ((layerId: Long, bitmap: Bitmap?) -> Unit)? = null
     var onColorPicked: ((Int) -> Unit)? = null
+    var onTimelapseFrameReady: ((app.goodboy13.milton.core.timelapse.CapturedFramePixels) -> Unit)? = null
+    var onTimelapseActionCommitted: (() -> Unit)? = null
+    private val pendingTimelapseCaptureRect = java.util.concurrent.atomic.AtomicReference<app.goodboy13.milton.core.timelapse.CaptureRectPx?>(null)
     var isThumbnailCaptureEnabled: Boolean = true
     @Volatile
     var isLayersPanelVisible: Boolean = true
@@ -242,6 +245,7 @@ class CanvasEngine(
 
         var hadUndo = false
         var hadRedo = false
+        var hadLayerMutation = false
         dabsToCommit.clear()
         ringDabsToCommit.clear()
         syncFenceCallbacks.clear()
@@ -290,17 +294,20 @@ class CanvasEngine(
                 }
                 is GlRenderCommand.DeleteLayer -> {
                     executeDeleteLayerInternal(cmd.layerId)
+                    hadLayerMutation = true
                     cmd.onDone()
                 }
                 is GlRenderCommand.MergeDown -> {
                     val targetId = executeMergeDownInternal(cmd.layerId)
                     if (targetId != 0L) {
                         hadUndo = true // trigger fresh thumbnail capture of merged target layer
+                        hadLayerMutation = true
                     }
                     cmd.onDone()
                 }
                 is GlRenderCommand.ClearLayer -> {
                     executeClearLayerInternal(cmd.layerId)
+                    hadLayerMutation = true
                     cmd.onDone()
                 }
                 is GlRenderCommand.SyncFence -> {
@@ -410,6 +417,37 @@ class CanvasEngine(
         // schedule next frame to progressively stream them in without stalling gestures.
         if (layerManager.hasPendingRestores) {
             onRequestProgressiveRedraw?.invoke()
+        }
+
+        // 4b. Timelapse screen-space PBO capture (strictly after settled blitLayers, zero front-buffer cost)
+        if (hadUndo || hadRedo || isStrokeDone || hadLayerMutation) {
+            onTimelapseActionCommitted?.invoke()
+        }
+        val frameCb = onTimelapseFrameReady
+        if (frameCb != null) {
+            val captureRect = pendingTimelapseCaptureRect.get()
+            if (captureRect != null && !layerManager.hasPendingRestores) {
+                if (pendingTimelapseCaptureRect.compareAndSet(captureRect, null)) {
+                    sceneRenderer.captureTimelapseSubRect(
+                        captureRect = captureRect,
+                        layers = layerManager.layers,
+                        viewport = viewport,
+                        backgroundColorRgb = backgroundColorRgb,
+                        selectionState = selState,
+                        restoreFboId = bufferInfo.frameBufferId,
+                        restoreWidth = bufferInfo.width,
+                        restoreHeight = bufferInfo.height,
+                        onFrameReady = frameCb
+                    )
+                    // Schedule one quiet follow-up frame to harvest the async PBO without stalling.
+                    onRequestProgressiveRedraw?.invoke()
+                }
+            } else if (captureRect == null && sceneRenderer.timelapseCapture.hasPendingPbo) {
+                sceneRenderer.timelapseCapture.drainOldestPending(frameCb)
+                if (sceneRenderer.timelapseCapture.hasPendingPbo) {
+                    onRequestProgressiveRedraw?.invoke()
+                }
+            }
         }
 
         // 5. Capture thumbnail when stroke commits or on undo/redo (deferred while Layers drawer is closed)
@@ -662,5 +700,18 @@ class CanvasEngine(
 
     fun requestTrimBudget() {
         pendingTrimBudget.set(true)
+    }
+
+    fun requestTimelapseCapture(rect: app.goodboy13.milton.core.timelapse.CaptureRectPx) {
+        pendingTimelapseCaptureRect.set(rect)
+    }
+
+    fun cancelPendingTimelapseCapture() {
+        pendingTimelapseCaptureRect.set(null)
+    }
+
+    fun flushPendingTimelapsePbo() {
+        val cb = onTimelapseFrameReady ?: return
+        sceneRenderer.timelapseCapture.flushAllPending(cb)
     }
 }

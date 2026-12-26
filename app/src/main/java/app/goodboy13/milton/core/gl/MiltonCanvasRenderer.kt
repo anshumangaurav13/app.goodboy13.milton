@@ -167,6 +167,44 @@ class MiltonCanvasRenderer(
         engine.requestTrimBudget()
     }
 
+    var onTimelapseFrameReady: ((app.goodboy13.milton.core.timelapse.CapturedFramePixels) -> Unit)?
+        get() = engine.onTimelapseFrameReady
+        set(value) { engine.onTimelapseFrameReady = value }
+
+    var onTimelapseActionCommitted: (() -> Unit)?
+        get() = engine.onTimelapseActionCommitted
+        set(value) { engine.onTimelapseActionCommitted = value }
+
+    fun requestTimelapseCapture(
+        canvasView: MiltonCanvasView,
+        rect: app.goodboy13.milton.core.timelapse.CaptureRectPx
+    ) {
+        engine.requestTimelapseCapture(rect)
+        canvasView.requestRedraw()
+    }
+
+    fun cancelPendingTimelapseCapture() {
+        engine.cancelPendingTimelapseCapture()
+    }
+
+    fun flushTimelapseCaptureSync(canvasView: MiltonCanvasView, timeoutMs: Long = 1500L) {
+        if (!sceneRenderer.timelapseCapture.hasPendingPbo && onTimelapseFrameReady == null) return
+        val latch = CountDownLatch(1)
+        runOnGlThread {
+            try {
+                engine.flushPendingTimelapsePbo()
+            } finally {
+                latch.countDown()
+            }
+        }
+        canvasView.requestRedraw()
+        try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+    }
+
     fun setGrainParams(type: Int, scale: Float, depth: Float, rotationDeg: Float = 0.0f) {
         engine.setGrainParams(type, scale, depth, rotationDeg)
     }

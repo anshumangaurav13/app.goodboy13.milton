@@ -1,0 +1,679 @@
+package app.goodboy13.milton.core.timelapse
+
+import android.graphics.Bitmap
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Coordinates the explicit [TimelapseState] state machine, debounced action triggers,
+ * background JPEG encoding queue, duplicate-frame hash suppression, and disk persistence.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TimelapseRecorder(
+    private val store: TimelapseStore,
+    private val onRequestCapture: (CaptureRectPx) -> Unit,
+    private val onFlushPendingPbo: () -> Unit,
+    private val onCancelPendingGlCapture: () -> Unit
+) {
+    companion object {
+        private const val TAG = "TimelapseRecorder"
+        private const val DEFAULT_DEBOUNCE_MS = 280L
+        private const val MAX_QUEUED_FRAMES = 8
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val debounceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _state = MutableStateFlow<TimelapseState>(TimelapseState.Off)
+    val state: StateFlow<TimelapseState> = _state.asStateFlow()
+
+    @Volatile
+    var currentProjectKey: String = TimelapseStore.AUTOSAVE_KEY
+        private set
+
+    @Volatile
+    private var lastSurfaceWidth: Int = 1920
+    @Volatile
+    private var lastSurfaceHeight: Int = 1200
+    @Volatile
+    private var lastFrameHash: Long? = null
+    @Volatile
+    private var isEnabledInMenu: Boolean = false
+
+    private var debounceJob: Job? = null
+    private val encodeChannel = Channel<EncodeMessage>(capacity = Channel.UNLIMITED)
+    private val isReleased = AtomicBoolean(false)
+    private val activeExportJob = AtomicReference<Job?>(null)
+
+    private sealed interface EncodeMessage {
+        data class Frame(
+            val projectKey: String,
+            val pixels: CapturedFramePixels,
+            val quality: TimelapseFrameQuality,
+            val captureRect: CaptureRectPx,
+            val isInitialFrame: Boolean
+        ) : EncodeMessage
+
+        data class Barrier(val done: kotlinx.coroutines.CompletableDeferred<Unit>) : EncodeMessage
+
+        data class Promote(val newProjectId: String, val done: kotlinx.coroutines.CompletableDeferred<Unit>) : EncodeMessage
+    }
+
+    init {
+        scope.launch {
+            for (msg in encodeChannel) {
+                when (msg) {
+                    is EncodeMessage.Frame -> encodeAndPersistFrame(msg)
+                    is EncodeMessage.Barrier -> msg.done.complete(Unit)
+                    is EncodeMessage.Promote -> {
+                        store.promoteAutosaveToProject(msg.newProjectId)
+                        msg.done.complete(Unit)
+                    }
+                }
+            }
+        }
+    }
+
+    private val pendingQueueCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    fun getLastSurfaceSize(): Pair<Int, Int> = lastSurfaceWidth to lastSurfaceHeight
+
+    fun initializeForProject(enabled: Boolean, projectKey: String?, surfaceW: Int, surfaceH: Int) {
+        isEnabledInMenu = enabled
+        if (surfaceW > 1 && surfaceH > 1) {
+            lastSurfaceWidth = surfaceW
+            lastSurfaceHeight = surfaceH
+        }
+        currentProjectKey = projectKey?.takeIf { it.isNotBlank() } ?: TimelapseStore.AUTOSAVE_KEY
+        if (!enabled) {
+            _state.value = TimelapseState.Off
+            return
+        }
+        restoreStateForCurrentProject()
+    }
+
+    private fun restoreStateForCurrentProject() {
+        val manifest = store.loadManifest(currentProjectKey)
+        if (manifest == null) {
+            lastFrameHash = null
+            _state.value = TimelapseState.IdleEmpty(
+                captureRect = CaptureRectPx.defaultForSurface(lastSurfaceWidth, lastSurfaceHeight),
+                isAdjustingArea = false
+            )
+            return
+        }
+
+        lastFrameHash = manifest.lastFrameHash
+        _state.value = if (manifest.isStopped) {
+            TimelapseState.Stopped(
+                captureRect = manifest.captureRect,
+                surfaceWidth = manifest.surfaceWidth,
+                surfaceHeight = manifest.surfaceHeight,
+                quality = manifest.quality,
+                frameCount = manifest.frameCount,
+                diskSizeBytes = manifest.diskSizeBytes
+            )
+        } else {
+            // Always restore active sessions as Paused so user explicitly resumes.
+            val reason = if (lastSurfaceWidth > 1 && lastSurfaceHeight > 1 &&
+                !manifest.captureRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)
+            ) {
+                TimelapsePauseReason.SCREEN_SIZE_CHANGED
+            } else {
+                TimelapsePauseReason.USER_PAUSED
+            }
+            TimelapseState.Paused(
+                captureRect = manifest.captureRect,
+                surfaceWidth = manifest.surfaceWidth,
+                surfaceHeight = manifest.surfaceHeight,
+                quality = manifest.quality,
+                frameCount = manifest.frameCount,
+                diskSizeBytes = manifest.diskSizeBytes,
+                reason = reason
+            )
+        }
+    }
+
+    fun setEnabled(enabled: Boolean) {
+        if (isEnabledInMenu == enabled) return
+        isEnabledInMenu = enabled
+        if (!enabled) {
+            debounceJob?.cancel()
+            onCancelPendingGlCapture()
+            if (_state.value is TimelapseState.Recording) {
+                pause(TimelapsePauseReason.DISABLED_IN_MENU)
+            }
+            _state.value = TimelapseState.Off
+        } else {
+            restoreStateForCurrentProject()
+        }
+    }
+
+    fun onSurfaceSizeChanged(width: Int, height: Int) {
+        if (width <= 1 || height <= 1) return
+        val changed = width != lastSurfaceWidth || height != lastSurfaceHeight
+        lastSurfaceWidth = width
+        lastSurfaceHeight = height
+        if (!changed) return
+
+        when (val cur = _state.value) {
+            is TimelapseState.IdleEmpty -> {
+                _state.value = cur.copy(
+                    captureRect = cur.captureRect.clampedTo(width, height)
+                )
+            }
+            is TimelapseState.Recording -> {
+                if (width != cur.surfaceWidth || height != cur.surfaceHeight || !cur.captureRect.fitsWithin(width, height)) {
+                    pause(TimelapsePauseReason.SCREEN_SIZE_CHANGED)
+                }
+            }
+            is TimelapseState.Paused -> {
+                if (cur.reason == TimelapsePauseReason.SCREEN_SIZE_CHANGED &&
+                    width == cur.surfaceWidth &&
+                    height == cur.surfaceHeight &&
+                    cur.captureRect.fitsWithin(width, height)
+                ) {
+                    _state.value = cur.copy(reason = TimelapsePauseReason.USER_PAUSED)
+                }
+            }
+            else -> {}
+        }
+    }
+
+    fun setAdjustingArea(adjusting: Boolean) {
+        val cur = _state.value
+        if (cur is TimelapseState.IdleEmpty) {
+            _state.value = cur.copy(isAdjustingArea = adjusting)
+        }
+    }
+
+    fun updateCaptureRect(rect: CaptureRectPx) {
+        val cur = _state.value
+        if (cur !is TimelapseState.IdleEmpty) return
+        _state.value = cur.copy(captureRect = rect.clampedTo(lastSurfaceWidth, lastSurfaceHeight))
+    }
+
+    fun start(
+        quality: TimelapseFrameQuality,
+        replaceExisting: Boolean = false
+    ) {
+        val cur = _state.value
+        val rect = when (cur) {
+            is TimelapseState.IdleEmpty -> cur.captureRect.clampedTo(lastSurfaceWidth, lastSurfaceHeight)
+            is TimelapseState.Stopped -> cur.captureRect.clampedTo(lastSurfaceWidth, lastSurfaceHeight)
+            is TimelapseState.Paused -> cur.captureRect.clampedTo(lastSurfaceWidth, lastSurfaceHeight)
+            else -> return
+        }
+
+        if (replaceExisting || cur is TimelapseState.Stopped || cur is TimelapseState.Paused) {
+            debounceJob?.cancel()
+            onCancelPendingGlCapture()
+            store.clearProjectData(currentProjectKey)
+            lastFrameHash = null
+        }
+
+        val recording = TimelapseState.Recording(
+            captureRect = rect,
+            surfaceWidth = lastSurfaceWidth,
+            surfaceHeight = lastSurfaceHeight,
+            quality = quality,
+            frameCount = 0,
+            diskSizeBytes = 0L
+        )
+        _state.value = recording
+        persistManifestFromState(recording)
+
+        // Capture opening frame immediately
+        onRequestCapture(rect)
+    }
+
+    fun pause(reason: TimelapsePauseReason = TimelapsePauseReason.USER_PAUSED) {
+        debounceJob?.cancel()
+        val cur = _state.value
+        if (cur !is TimelapseState.Recording) return
+
+        // Harvest any in-flight GPU PBO so the last stroke is not stranded while paused.
+        onFlushPendingPbo()
+        onCancelPendingGlCapture()
+
+        val paused = TimelapseState.Paused(
+            captureRect = cur.captureRect,
+            surfaceWidth = cur.surfaceWidth,
+            surfaceHeight = cur.surfaceHeight,
+            quality = cur.quality,
+            frameCount = cur.frameCount,
+            diskSizeBytes = cur.diskSizeBytes,
+            reason = reason
+        )
+        _state.value = paused
+        persistManifestFromState(paused)
+    }
+
+    fun resume() {
+        val cur = _state.value
+        if (cur !is TimelapseState.Paused) return
+        if (lastSurfaceWidth != cur.surfaceWidth ||
+            lastSurfaceHeight != cur.surfaceHeight ||
+            !cur.captureRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)
+        ) {
+            _state.value = cur.copy(reason = TimelapsePauseReason.SCREEN_SIZE_CHANGED)
+            return
+        }
+
+        val recording = TimelapseState.Recording(
+            captureRect = cur.captureRect,
+            surfaceWidth = cur.surfaceWidth,
+            surfaceHeight = cur.surfaceHeight,
+            quality = cur.quality,
+            frameCount = cur.frameCount,
+            diskSizeBytes = cur.diskSizeBytes
+        )
+        _state.value = recording
+        persistManifestFromState(recording)
+        // Capture post-resume state in case anything changed while paused.
+        onRequestCapture(cur.captureRect)
+    }
+
+    fun stop() {
+        debounceJob?.cancel()
+        val cur = _state.value
+        val stopped = when (cur) {
+            is TimelapseState.Recording -> {
+                onFlushPendingPbo()
+                onCancelPendingGlCapture()
+                TimelapseState.Stopped(
+                    captureRect = cur.captureRect,
+                    surfaceWidth = cur.surfaceWidth,
+                    surfaceHeight = cur.surfaceHeight,
+                    quality = cur.quality,
+                    frameCount = cur.frameCount,
+                    diskSizeBytes = cur.diskSizeBytes
+                )
+            }
+            is TimelapseState.Paused -> {
+                onFlushPendingPbo()
+                onCancelPendingGlCapture()
+                TimelapseState.Stopped(
+                    captureRect = cur.captureRect,
+                    surfaceWidth = cur.surfaceWidth,
+                    surfaceHeight = cur.surfaceHeight,
+                    quality = cur.quality,
+                    frameCount = cur.frameCount,
+                    diskSizeBytes = cur.diskSizeBytes
+                )
+            }
+            else -> return
+        }
+
+        if (stopped.frameCount <= 0) {
+            // Nothing recorded — return cleanly to unlocked IdleEmpty.
+            store.clearProjectData(currentProjectKey)
+            lastFrameHash = null
+            _state.value = TimelapseState.IdleEmpty(
+                captureRect = stopped.captureRect.clampedTo(lastSurfaceWidth, lastSurfaceHeight),
+                isAdjustingArea = false
+            )
+            return
+        }
+
+        _state.value = stopped
+        persistManifestFromState(stopped)
+    }
+
+    fun clear() {
+        debounceJob?.cancel()
+        onCancelPendingGlCapture()
+        val rect = _state.value.activeCaptureRect
+            ?: CaptureRectPx.defaultForSurface(lastSurfaceWidth, lastSurfaceHeight)
+        store.clearProjectData(currentProjectKey)
+        lastFrameHash = null
+        _state.value = TimelapseState.IdleEmpty(
+            captureRect = rect.clampedTo(lastSurfaceWidth, lastSurfaceHeight),
+            isAdjustingArea = false
+        )
+    }
+
+    /**
+     * Triggers a frame capture on the next settled multi-buffered GL frame (no debounce).
+     */
+    fun notifyActionSettled() {
+        val cur = _state.value
+        if (cur is TimelapseState.Recording) {
+            debounceJob?.cancel()
+            onRequestCapture(cur.captureRect)
+        }
+    }
+
+    /**
+     * Coalesces continuous interactions (pan/zoom/rotate/layer opacity drag) into one frame after idle settle.
+     */
+    fun notifyDebouncedAction(delayMs: Long = DEFAULT_DEBOUNCE_MS) {
+        val cur = _state.value
+        if (cur !is TimelapseState.Recording) return
+        debounceJob?.cancel()
+        debounceJob = debounceScope.launch {
+            delay(delayMs)
+            val latest = _state.value
+            if (latest is TimelapseState.Recording) {
+                onRequestCapture(latest.captureRect)
+            }
+        }
+    }
+
+    /**
+     * Receives captured top-down RGBA bytes harvested from the GL thread PBO.
+     * Immediately enqueues onto the single-threaded background IO encoder.
+     */
+    fun submitCapturedPixels(pixels: CapturedFramePixels) {
+        val cur = _state.value
+        val quality = when (cur) {
+            is TimelapseState.Recording -> cur.quality
+            is TimelapseState.Paused -> cur.quality
+            is TimelapseState.Stopped -> cur.quality
+            else -> return
+        }
+        val captureRect = cur.activeCaptureRect ?: return
+        val isInitial = cur.recordedFrameCount == 0
+
+        if (pendingQueueCount.get() >= MAX_QUEUED_FRAMES) {
+            Log.w(TAG, "Timelapse encode queue full; dropping frame to protect memory")
+            return
+        }
+        pendingQueueCount.incrementAndGet()
+        val job = EncodeMessage.Frame(
+            projectKey = currentProjectKey,
+            pixels = pixels,
+            quality = quality,
+            captureRect = captureRect,
+            isInitialFrame = isInitial
+        )
+        if (!encodeChannel.trySend(job).isSuccess) {
+            pendingQueueCount.decrementAndGet()
+        }
+    }
+
+    suspend fun awaitPendingEncodes() {
+        if (isReleased.get()) return
+        val deferred = kotlinx.coroutines.CompletableDeferred<Unit>()
+        if (encodeChannel.trySend(EncodeMessage.Barrier(deferred)).isSuccess) {
+            deferred.await()
+        }
+    }
+
+    private fun encodeAndPersistFrame(job: EncodeMessage.Frame) {
+        try {
+            val px = job.pixels
+            val expectedBytes = px.width * px.height * 4
+            if (px.rgbaBytes.size < expectedBytes) return
+
+            val hash = TimelapseMath.computeFrameHash(px.rgbaBytes, expectedBytes)
+            if (!job.isInitialFrame && lastFrameHash != null && hash == lastFrameHash) {
+                return
+            }
+
+            val bitmap = Bitmap.createBitmap(px.width, px.height, Bitmap.Config.ARGB_8888)
+            try {
+                val buf = ByteBuffer.wrap(px.rgbaBytes, 0, expectedBytes)
+                buf.position(0)
+                bitmap.copyPixelsFromBuffer(buf)
+
+                val existing = store.listFrameFiles(job.projectKey)
+                val nextIndex = existing.size + 1
+                val outFile = store.createFrameFile(job.projectKey, nextIndex)
+                val tmpFile = File(outFile.parentFile, "${outFile.name}.tmp")
+
+                FileOutputStream(tmpFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, job.quality.jpegQuality, out)
+                }
+                if (!tmpFile.renameTo(outFile)) {
+                    tmpFile.copyTo(outFile, overwrite = true)
+                    tmpFile.delete()
+                }
+
+                val addedBytes = outFile.length()
+                val updatedCount = nextIndex
+                val updatedBytes = existing.sumOf { it.length() } + addedBytes
+                lastFrameHash = hash
+
+                if (job.projectKey == currentProjectKey) {
+                    store.saveManifest(
+                        job.projectKey,
+                        TimelapseManifest(
+                            captureRect = job.captureRect,
+                            surfaceWidth = px.surfaceWidth,
+                            surfaceHeight = px.surfaceHeight,
+                            quality = job.quality,
+                            frameCount = updatedCount,
+                            diskSizeBytes = updatedBytes,
+                            lastFrameHash = hash,
+                            isStopped = _state.value is TimelapseState.Stopped
+                        )
+                    )
+                    updateFrameStatsOnState(updatedCount, updatedBytes)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to encode/write timelapse JPEG frame", e)
+            } finally {
+                bitmap.recycle()
+            }
+        } finally {
+            pendingQueueCount.decrementAndGet()
+        }
+    }
+
+    private fun updateFrameStatsOnState(frameCount: Int, diskBytes: Long) {
+        when (val cur = _state.value) {
+            is TimelapseState.Recording -> {
+                _state.value = cur.copy(frameCount = frameCount, diskSizeBytes = diskBytes)
+            }
+            is TimelapseState.Paused -> {
+                _state.value = cur.copy(frameCount = frameCount, diskSizeBytes = diskBytes)
+            }
+            is TimelapseState.Stopped -> {
+                _state.value = cur.copy(frameCount = frameCount, diskSizeBytes = diskBytes)
+            }
+            is TimelapseState.Exporting -> {
+                _state.value = cur.copy(frameCount = frameCount, diskSizeBytes = diskBytes)
+            }
+            else -> {}
+        }
+    }
+
+    private fun persistManifestFromState(st: TimelapseState) {
+        val (rect, sw, sh, q, count, bytes, stopped) = when (st) {
+            is TimelapseState.Recording -> ManifestTuple(st.captureRect, st.surfaceWidth, st.surfaceHeight, st.quality, st.frameCount, st.diskSizeBytes, false)
+            is TimelapseState.Paused -> ManifestTuple(st.captureRect, st.surfaceWidth, st.surfaceHeight, st.quality, st.frameCount, st.diskSizeBytes, false)
+            is TimelapseState.Stopped -> ManifestTuple(st.captureRect, st.surfaceWidth, st.surfaceHeight, st.quality, st.frameCount, st.diskSizeBytes, true)
+            else -> return
+        }
+        val key = currentProjectKey
+        val hash = lastFrameHash
+        scope.launch {
+            if (count > 0 || !stopped) {
+                store.saveManifest(
+                    key,
+                    TimelapseManifest(
+                        captureRect = rect,
+                        surfaceWidth = sw,
+                        surfaceHeight = sh,
+                        quality = q,
+                        frameCount = count,
+                        diskSizeBytes = bytes,
+                        lastFrameHash = hash,
+                        isStopped = stopped
+                    )
+                )
+            }
+        }
+    }
+
+    private data class ManifestTuple(
+        val rect: CaptureRectPx,
+        val sw: Int,
+        val sh: Int,
+        val q: TimelapseFrameQuality,
+        val count: Int,
+        val bytes: Long,
+        val stopped: Boolean
+    )
+
+    fun onProjectChanged(newProjectId: String?) {
+        debounceJob?.cancel()
+        if (_state.value is TimelapseState.Recording) {
+            pause(TimelapsePauseReason.PROJECT_SWITCHED)
+        } else {
+            onFlushPendingPbo()
+            onCancelPendingGlCapture()
+        }
+        currentProjectKey = newProjectId?.takeIf { it.isNotBlank() } ?: TimelapseStore.AUTOSAVE_KEY
+        if (isEnabledInMenu) {
+            restoreStateForCurrentProject()
+        }
+    }
+
+    fun promoteAutosaveToProject(newProjectId: String) {
+        if (currentProjectKey == TimelapseStore.AUTOSAVE_KEY && newProjectId.isNotBlank()) {
+            val prevKey = currentProjectKey
+            currentProjectKey = newProjectId
+            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+            if (prevKey == TimelapseStore.AUTOSAVE_KEY) {
+                encodeChannel.trySend(EncodeMessage.Promote(newProjectId, done))
+            }
+        }
+    }
+
+    fun deleteProjectData(projectId: String) {
+        scope.launch {
+            store.clearProjectData(projectId)
+        }
+        if (currentProjectKey == projectId && isEnabledInMenu) {
+            lastFrameHash = null
+            _state.value = TimelapseState.IdleEmpty(
+                captureRect = CaptureRectPx.defaultForSurface(lastSurfaceWidth, lastSurfaceHeight),
+                isAdjustingArea = false
+            )
+        }
+    }
+
+    fun listCurrentFrames(): List<File> = store.listFrameFiles(currentProjectKey)
+
+    fun exportToMp4(
+        scopeForExport: CoroutineScope,
+        config: TimelapseExportConfig,
+        backgroundColorRgb: Int,
+        outputFile: File,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
+        onSuccess: (File) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val cur = _state.value
+        if (cur is TimelapseState.Exporting) return
+
+        val previousBeforeExport = if (cur is TimelapseState.Recording) {
+            pause(TimelapsePauseReason.EXPORTING)
+            _state.value
+        } else {
+            cur
+        }
+
+        val captureRect = previousBeforeExport.activeCaptureRect
+            ?: run {
+                onError("No timelapse area configured")
+                return
+            }
+
+        val exportJob = scopeForExport.launch(Dispatchers.IO) {
+            // Ensure any in-flight GPU PBO frames finish encoding before reading disk frames.
+            onFlushPendingPbo()
+            awaitPendingEncodes()
+            val frames = store.listFrameFiles(currentProjectKey)
+            if (frames.isEmpty()) {
+                withContext(Dispatchers.Main) {
+                    _state.value = previousBeforeExport
+                    onError("No frames recorded yet")
+                }
+                return@launch
+            }
+
+            val schedule = TimelapseMath.computeFrameSchedule(frames.size, config)
+            _state.value = TimelapseState.Exporting(
+                previousState = previousBeforeExport,
+                currentFrame = 0,
+                totalFrames = schedule.size,
+                captureRect = captureRect,
+                frameCount = frames.size,
+                diskSizeBytes = frames.sumOf { it.length() }
+            )
+
+            val result = TimelapseVideoExporter.export(
+                frameFiles = frames,
+                captureRect = captureRect,
+                config = config,
+                backgroundColorRgb = backgroundColorRgb,
+                outputFile = outputFile,
+                onProgress = { done, total ->
+                    val curExp = _state.value
+                    if (curExp is TimelapseState.Exporting) {
+                        _state.value = curExp.copy(currentFrame = done, totalFrames = total)
+                    }
+                    onProgress(done, total)
+                }
+            )
+
+            activeExportJob.set(null)
+            withContext(Dispatchers.Main) {
+                val restored = when (previousBeforeExport) {
+                    is TimelapseState.Paused -> {
+                        if (previousBeforeExport.reason == TimelapsePauseReason.EXPORTING) {
+                            previousBeforeExport.copy(reason = TimelapsePauseReason.USER_PAUSED)
+                        } else {
+                            previousBeforeExport
+                        }
+                    }
+                    else -> previousBeforeExport
+                }
+                _state.value = restored
+                result.fold(
+                    onSuccess = { onSuccess(it) },
+                    onFailure = { err ->
+                        if (err !is kotlinx.coroutines.CancellationException) {
+                            onError(err.message ?: "Export failed")
+                        }
+                    }
+                )
+            }
+        }
+        activeExportJob.set(exportJob)
+    }
+
+    fun cancelExport() {
+        activeExportJob.getAndSet(null)?.cancel()
+    }
+
+    fun release() {
+        if (isReleased.compareAndSet(false, true)) {
+            cancelExport()
+            debounceJob?.cancel()
+            encodeChannel.close()
+            debounceScope.cancel()
+            scope.cancel()
+        }
+    }
+}

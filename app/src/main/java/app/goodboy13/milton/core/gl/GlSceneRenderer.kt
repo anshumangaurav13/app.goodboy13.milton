@@ -51,6 +51,7 @@ class GlSceneRenderer {
     val strokeCompositeShader = StrokeCompositeShader()
     val liveWetCompositeShader = LiveWetCompositeShader()
     val patchBlitShader = PatchBlitShader()
+    val timelapseCapture = app.goodboy13.milton.core.timelapse.TimelapseGlCapture()
 
     private var scratchFboId: Int = 0
     private var scratchTextureId: Int = 0
@@ -1482,6 +1483,38 @@ class GlSceneRenderer {
         }
     }
 
+    /**
+     * Captures a screen-space sub-rectangle into the timelapse PBO pipeline in upright coordinates.
+     * Must be executed on the GL thread after layers are ready.
+     */
+    fun captureTimelapseSubRect(
+        captureRect: app.goodboy13.milton.core.timelapse.CaptureRectPx,
+        layers: List<Layer>,
+        viewport: Viewport,
+        backgroundColorRgb: Int,
+        selectionState: app.goodboy13.milton.core.selection.SelectionState?,
+        restoreFboId: Int,
+        restoreWidth: Int,
+        restoreHeight: Int,
+        onFrameReady: (app.goodboy13.milton.core.timelapse.CapturedFramePixels) -> Unit
+    ) {
+        ensureGlInitialized()
+        timelapseCapture.captureSubRect(
+            captureRect = captureRect,
+            layers = layers,
+            viewport = viewport,
+            backgroundColorRgb = backgroundColorRgb,
+            selectionState = selectionState,
+            tileBlitShader = tileBlitShader,
+            tileArrayBlitShader = tileArrayBlitShader,
+            patchBlitShader = patchBlitShader,
+            restoreFboId = restoreFboId,
+            restoreWidth = restoreWidth,
+            restoreHeight = restoreHeight,
+            onFrameReady = onFrameReady
+        )
+    }
+
     fun releaseGl() {
         if (isGlInitialized) {
             val scratchTexs = intArrayOf(scratchTextureId, scratchBaseTexId, scratchStateTexId).filter { it != 0 }.toIntArray()
@@ -1501,6 +1534,7 @@ class GlSceneRenderer {
             tileArrayBlitShader.releaseGl()
             thumbnailRenderer.releaseGl()
             patchBlitShader.releaseGl()
+            timelapseCapture.releaseGl()
             isGlInitialized = false
         }
     }
