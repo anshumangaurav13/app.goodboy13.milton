@@ -464,6 +464,18 @@ class TimelapseRecorder(
         onRequestCapture(cur.captureRect)
     }
 
+    /**
+     * Automatically resumes recording only when it was paused by an Activity lifecycle pause
+     * (never overrides manual user pause, stop, project switch, or resize pause).
+     */
+    fun resumeIfAppPaused() {
+        val cur = _state.value
+        if (cur is TimelapseState.Paused && cur.reason == TimelapsePauseReason.APP_PAUSED) {
+            Log.i(TAG, "Auto-resuming timelapse after APP_PAUSED (frames=${cur.frameCount})")
+            resume()
+        }
+    }
+
     fun stop() {
         debounceJob?.cancel()
         val cur = _state.value
@@ -861,7 +873,22 @@ class TimelapseRecorder(
                 val restored = when (previousBeforeExport) {
                     is TimelapseState.Paused -> {
                         if (previousBeforeExport.reason == TimelapsePauseReason.EXPORTING) {
-                            previousBeforeExport.copy(reason = TimelapsePauseReason.USER_PAUSED)
+                            if (previousBeforeExport.captureRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)) {
+                                TimelapseState.Recording(
+                                    captureRect = previousBeforeExport.captureRect,
+                                    surfaceWidth = lastSurfaceWidth,
+                                    surfaceHeight = lastSurfaceHeight,
+                                    quality = previousBeforeExport.quality,
+                                    frameCount = frames.size,
+                                    diskSizeBytes = frames.sumOf { it.length() }
+                                )
+                            } else {
+                                previousBeforeExport.copy(
+                                    frameCount = frames.size,
+                                    diskSizeBytes = frames.sumOf { it.length() },
+                                    reason = TimelapsePauseReason.SCREEN_SIZE_CHANGED
+                                )
+                            }
                         } else {
                             previousBeforeExport
                         }
@@ -869,6 +896,9 @@ class TimelapseRecorder(
                     else -> previousBeforeExport
                 }
                 _state.value = restored
+                if (restored is TimelapseState.Recording) {
+                    persistManifestFromState(restored)
+                }
                 result.fold(
                     onSuccess = { onSuccess(it) },
                     onFailure = { err ->

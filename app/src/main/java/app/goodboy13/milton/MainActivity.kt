@@ -737,6 +737,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::canvasView.isInitialized && ::viewModel.isInitialized) {
+            viewModel.resumeTimelapseForLifecycle(canvasView)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         if (::shortcutHandler.isInitialized) {

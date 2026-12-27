@@ -3,6 +3,7 @@ package app.goodboy13.milton
 import app.goodboy13.milton.core.timelapse.CaptureRectPx
 import app.goodboy13.milton.core.timelapse.TimelapseFrameQuality
 import app.goodboy13.milton.core.timelapse.TimelapseManifest
+import app.goodboy13.milton.core.timelapse.TimelapsePauseReason
 import app.goodboy13.milton.core.timelapse.TimelapseRecorder
 import app.goodboy13.milton.core.timelapse.TimelapseState
 import app.goodboy13.milton.core.timelapse.TimelapseStore
@@ -199,6 +200,46 @@ class TimelapseIsolationTest {
             assertNotNull(saved)
             assertEquals(600, saved!!.captureRect.left)
             assertEquals(300, saved.captureRect.top)
+        } finally {
+            recorder.release()
+        }
+    }
+
+    @Test
+    fun resumeIfAppPausedResumesOnlyAppPausedState() = runBlocking {
+        val store = TimelapseStore(tempFolder.newFolder("tl_root_lifecycle"))
+        var captureRequests = 0
+        val recorder = TimelapseRecorder(
+            store = store,
+            onRequestCapture = { captureRequests++ },
+            onFlushPendingPbo = {},
+            onCancelPendingGlCapture = {}
+        )
+        try {
+            recorder.initializeForProject(enabled = true, projectKey = "proj_lc", surfaceW = 1280, surfaceH = 800)
+            recorder.start(TimelapseFrameQuality.HIGH)
+            assertTrue(recorder.state.value is TimelapseState.Recording)
+            val afterStart = captureRequests
+
+            // Activity pause -> resume auto-resumes Recording and requests a fresh capture.
+            recorder.pause(TimelapsePauseReason.APP_PAUSED)
+            assertEquals(TimelapsePauseReason.APP_PAUSED, (recorder.state.value as TimelapseState.Paused).reason)
+            recorder.resumeIfAppPaused()
+            assertTrue(recorder.state.value is TimelapseState.Recording)
+            assertEquals(afterStart + 1, captureRequests)
+
+            // Manual user pause must NOT be overridden by lifecycle resume.
+            recorder.pause(TimelapsePauseReason.USER_PAUSED)
+            recorder.resumeIfAppPaused()
+            assertEquals(TimelapsePauseReason.USER_PAUSED, (recorder.state.value as TimelapseState.Paused).reason)
+
+            // If the window shrank while APP_PAUSED so the locked box no longer fits, stay paused with SCREEN_SIZE_CHANGED.
+            recorder.resume()
+            recorder.pause(TimelapsePauseReason.APP_PAUSED)
+            val rect = (recorder.state.value as TimelapseState.Paused).captureRect
+            recorder.onSurfaceSizeChanged(rect.width - 10, rect.height - 10)
+            recorder.resumeIfAppPaused()
+            assertEquals(TimelapsePauseReason.SCREEN_SIZE_CHANGED, (recorder.state.value as TimelapseState.Paused).reason)
         } finally {
             recorder.release()
         }

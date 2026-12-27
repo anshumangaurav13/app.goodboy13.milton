@@ -1860,6 +1860,13 @@ class CanvasViewModel : ViewModel() {
         timelapseRecorder?.awaitPendingEncodes()
     }
 
+    fun resumeTimelapseForLifecycle(canvasView: MiltonCanvasView) {
+        val w = canvasView.width.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenWidth
+        val h = canvasView.height.takeIf { it > 1 } ?: canvasView.renderer.viewport.screenHeight
+        timelapseRecorder?.onSurfaceSizeChanged(w, h)
+        timelapseRecorder?.resumeIfAppPaused()
+    }
+
     fun exportTimelapseMp4(
         context: Context,
         config: app.goodboy13.milton.core.timelapse.TimelapseExportConfig,

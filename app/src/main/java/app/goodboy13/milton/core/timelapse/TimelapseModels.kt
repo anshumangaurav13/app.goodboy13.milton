@@ -114,7 +114,7 @@ enum class TimelapsePauseReason(val label: String) {
     SCREEN_SIZE_CHANGED("Paused · Screen resized"),
     DISABLED_IN_MENU("Paused"),
     PROJECT_SWITCHED("Paused"),
-    APP_PAUSED("Paused"),
+    APP_PAUSED("Paused · App inactive"),
     EXPORTING("Paused · Exporting")
 }
 
