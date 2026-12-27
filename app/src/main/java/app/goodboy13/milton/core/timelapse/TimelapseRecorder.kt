@@ -30,12 +30,21 @@ class TimelapseRecorder(
     private val store: TimelapseStore,
     private val onRequestCapture: (CaptureRectPx) -> Unit,
     private val onFlushPendingPbo: () -> Unit,
-    private val onCancelPendingGlCapture: () -> Unit
+    private val onCancelPendingGlCapture: () -> Unit,
+    private val onRecycleBuffer: (ByteArray) -> Unit = {}
 ) {
     companion object {
         private const val TAG = "TimelapseRecorder"
         private const val DEFAULT_DEBOUNCE_MS = 280L
         private const val MAX_QUEUED_FRAMES = 8
+
+        // Process-scoped export supervisor so Activity minimize/recreation never kills an MP4 export.
+        private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val globalActiveExportJob = AtomicReference<Job?>(null)
+
+        fun cancelActiveExport() {
+            globalActiveExportJob.getAndSet(null)?.cancel()
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -55,14 +64,15 @@ class TimelapseRecorder(
     @Volatile
     private var isEnabledInMenu: Boolean = false
 
-    // Accessed strictly on the single-threaded encodeChannel actor so cross-project frames never mix hashes.
+    // Accessed strictly on the single-threaded encodeChannel actor so cross-project frames never mix hashes or indices.
     private val lastFrameHashByProject = mutableMapOf<String, Long?>()
+    private val frameIndexByProject = mutableMapOf<String, TimelapseStore.FrameIndexSnapshot>()
+    private var reusableEncodeBitmap: Bitmap? = null
     private val projectGeneration = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private var debounceJob: Job? = null
     private val encodeChannel = Channel<EncodeMessage>(capacity = Channel.UNLIMITED)
     private val isReleased = AtomicBoolean(false)
-    private val activeExportJob = AtomicReference<Job?>(null)
 
     private sealed interface EncodeMessage {
         data class Frame(
@@ -103,27 +113,37 @@ class TimelapseRecorder(
 
     init {
         scope.launch {
-            for (msg in encodeChannel) {
-                when (msg) {
-                    is EncodeMessage.Frame -> encodeAndPersistFrame(msg)
-                    is EncodeMessage.PersistManifest -> persistManifestOnActor(msg)
-                    is EncodeMessage.Clear -> {
-                        store.clearProjectData(msg.projectKey)
-                        lastFrameHashByProject.remove(msg.projectKey)
-                        msg.done?.complete(Unit)
-                    }
-                    is EncodeMessage.Promote -> {
-                        if (msg.fromKey == TimelapseStore.AUTOSAVE_KEY && msg.newProjectId.isNotBlank()) {
-                            store.promoteAutosaveToProject(msg.newProjectId)
-                            val movedHash = lastFrameHashByProject.remove(msg.fromKey)
-                            if (movedHash != null) {
-                                lastFrameHashByProject[msg.newProjectId] = movedHash
-                            }
+            try {
+                for (msg in encodeChannel) {
+                    when (msg) {
+                        is EncodeMessage.Frame -> encodeAndPersistFrame(msg)
+                        is EncodeMessage.PersistManifest -> persistManifestOnActor(msg)
+                        is EncodeMessage.Clear -> {
+                            store.clearProjectData(msg.projectKey)
+                            lastFrameHashByProject.remove(msg.projectKey)
+                            frameIndexByProject.remove(msg.projectKey)
+                            msg.done?.complete(Unit)
                         }
-                        msg.done.complete(Unit)
+                        is EncodeMessage.Promote -> {
+                            if (msg.fromKey == TimelapseStore.AUTOSAVE_KEY && msg.newProjectId.isNotBlank()) {
+                                store.promoteAutosaveToProject(msg.newProjectId)
+                                val movedHash = lastFrameHashByProject.remove(msg.fromKey)
+                                if (movedHash != null) {
+                                    lastFrameHashByProject[msg.newProjectId] = movedHash
+                                }
+                                val movedIdx = frameIndexByProject.remove(msg.fromKey)
+                                if (movedIdx != null) {
+                                    frameIndexByProject[msg.newProjectId] = movedIdx
+                                }
+                            }
+                            msg.done.complete(Unit)
+                        }
+                        is EncodeMessage.Barrier -> msg.done.complete(Unit)
                     }
-                    is EncodeMessage.Barrier -> msg.done.complete(Unit)
                 }
+            } finally {
+                reusableEncodeBitmap?.recycle()
+                reusableEncodeBitmap = null
             }
         }
     }
@@ -581,6 +601,7 @@ class TimelapseRecorder(
 
         if (pendingQueueCount.get() >= MAX_QUEUED_FRAMES) {
             Log.w(TAG, "Timelapse encode queue full; dropping frame to protect memory")
+            onRecycleBuffer(pixels.rgbaBytes)
             return
         }
         pendingQueueCount.incrementAndGet()
@@ -597,6 +618,7 @@ class TimelapseRecorder(
         )
         if (!encodeChannel.trySend(job).isSuccess) {
             pendingQueueCount.decrementAndGet()
+            onRecycleBuffer(pixels.rgbaBytes)
         }
     }
 
@@ -608,14 +630,25 @@ class TimelapseRecorder(
         }
     }
 
+    private fun obtainReusableBitmap(width: Int, height: Int): Bitmap? {
+        val existing = reusableEncodeBitmap
+        if (existing != null && !existing.isRecycled && existing.width == width && existing.height == height) {
+            return existing
+        }
+        existing?.recycle()
+        val created: Bitmap? = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        reusableEncodeBitmap = created
+        return created
+    }
+
     private fun encodeAndPersistFrame(job: EncodeMessage.Frame) {
+        val px = job.pixels
         try {
             // Drop stale frames queued before a Clear / Start New / Delete on the same project.
             if (job.generation != currentGeneration(job.projectKey)) {
                 return
             }
 
-            val px = job.pixels
             val expectedBytes = px.width * px.height * 4
             if (px.rgbaBytes.size < expectedBytes) return
 
@@ -625,14 +658,23 @@ class TimelapseRecorder(
                 return
             }
 
-            val bitmap = Bitmap.createBitmap(px.width, px.height, Bitmap.Config.ARGB_8888)
-            try {
+            val bitmap = try {
+                val bmp = obtainReusableBitmap(px.width, px.height) ?: return
                 val buf = ByteBuffer.wrap(px.rgbaBytes, 0, expectedBytes)
                 buf.position(0)
-                bitmap.copyPixelsFromBuffer(buf)
+                bmp.copyPixelsFromBuffer(buf)
+                // Pixels are now copied into the native Bitmap; return RGBA buffer immediately.
+                bmp
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to copy timelapse pixels to bitmap", e)
+                return
+            }
 
-                val existing = store.listFrameFiles(job.projectKey)
-                val nextIndex = existing.size + 1
+            try {
+                val currentIdx = frameIndexByProject.getOrPut(job.projectKey) {
+                    store.loadFrameIndex(job.projectKey)
+                }
+                val nextIndex = currentIdx.nextIndex
                 val outFile = store.createFrameFile(job.projectKey, nextIndex)
                 val tmpFile = File(outFile.parentFile, "${outFile.name}.tmp")
 
@@ -645,8 +687,13 @@ class TimelapseRecorder(
                 }
 
                 val addedBytes = outFile.length()
-                val updatedCount = nextIndex
-                val updatedBytes = existing.sumOf { it.length() } + addedBytes
+                val updatedCount = currentIdx.count + 1
+                val updatedBytes = currentIdx.diskSizeBytes + addedBytes
+                frameIndexByProject[job.projectKey] = TimelapseStore.FrameIndexSnapshot(
+                    nextIndex = nextIndex + 1,
+                    count = updatedCount,
+                    diskSizeBytes = updatedBytes
+                )
                 lastFrameHashByProject[job.projectKey] = hash
 
                 store.saveManifest(
@@ -667,10 +714,9 @@ class TimelapseRecorder(
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to encode/write timelapse JPEG frame", e)
-            } finally {
-                bitmap.recycle()
             }
         } finally {
+            onRecycleBuffer(px.rgbaBytes)
             pendingQueueCount.decrementAndGet()
         }
     }
@@ -806,13 +852,14 @@ class TimelapseRecorder(
     fun listCurrentFrames(): List<File> = store.listFrameFiles(currentProjectKey)
 
     fun exportToMp4(
-        scopeForExport: CoroutineScope,
         config: TimelapseExportConfig,
         backgroundColorRgb: Int,
         outputFile: File,
+        onPostProcessFile: ((File) -> Unit)? = null,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
         onSuccess: (File) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        onCancelled: () -> Unit = {}
     ) {
         val cur = _state.value
         if (cur is TimelapseState.Exporting) return
@@ -830,12 +877,16 @@ class TimelapseRecorder(
                 return
             }
 
-        val exportJob = scopeForExport.launch(Dispatchers.IO) {
+        val projectKey = currentProjectKey
+        val storeRef = store
+
+        val job = exportScope.launch {
             // Ensure any in-flight GPU PBO frames finish encoding before reading disk frames.
             onFlushPendingPbo()
             awaitPendingEncodes()
-            val frames = store.listFrameFiles(currentProjectKey)
+            val frames = storeRef.listFrameFiles(projectKey)
             if (frames.isEmpty()) {
+                globalActiveExportJob.set(null)
                 withContext(Dispatchers.Main) {
                     _state.value = previousBeforeExport
                     onError("No frames recorded yet")
@@ -844,13 +895,14 @@ class TimelapseRecorder(
             }
 
             val schedule = TimelapseMath.computeFrameSchedule(frames.size, config)
+            val totalDiskBytes = frames.sumOf { it.length() }
             _state.value = TimelapseState.Exporting(
                 previousState = previousBeforeExport,
                 currentFrame = 0,
                 totalFrames = schedule.size,
                 captureRect = captureRect,
                 frameCount = frames.size,
-                diskSizeBytes = frames.sumOf { it.length() }
+                diskSizeBytes = totalDiskBytes
             )
 
             val result = TimelapseVideoExporter.export(
@@ -868,7 +920,15 @@ class TimelapseRecorder(
                 }
             )
 
-            activeExportJob.set(null)
+            if (result.isSuccess && onPostProcessFile != null) {
+                try {
+                    onPostProcessFile(result.getOrThrow())
+                } catch (e: Exception) {
+                    Log.e(TAG, "Post-export processing failed", e)
+                }
+            }
+
+            globalActiveExportJob.set(null)
             withContext(Dispatchers.Main) {
                 val restored = when (previousBeforeExport) {
                     is TimelapseState.Paused -> {
@@ -880,12 +940,12 @@ class TimelapseRecorder(
                                     surfaceHeight = lastSurfaceHeight,
                                     quality = previousBeforeExport.quality,
                                     frameCount = frames.size,
-                                    diskSizeBytes = frames.sumOf { it.length() }
+                                    diskSizeBytes = totalDiskBytes
                                 )
                             } else {
                                 previousBeforeExport.copy(
                                     frameCount = frames.size,
-                                    diskSizeBytes = frames.sumOf { it.length() },
+                                    diskSizeBytes = totalDiskBytes,
                                     reason = TimelapsePauseReason.SCREEN_SIZE_CHANGED
                                 )
                             }
@@ -896,29 +956,30 @@ class TimelapseRecorder(
                     else -> previousBeforeExport
                 }
                 _state.value = restored
-                if (restored is TimelapseState.Recording) {
+                if (restored is TimelapseState.Recording && !isReleased.get()) {
                     persistManifestFromState(restored)
                 }
                 result.fold(
                     onSuccess = { onSuccess(it) },
                     onFailure = { err ->
-                        if (err !is kotlinx.coroutines.CancellationException) {
+                        if (err is kotlinx.coroutines.CancellationException) {
+                            onCancelled()
+                        } else {
                             onError(err.message ?: "Export failed")
                         }
                     }
                 )
             }
         }
-        activeExportJob.set(exportJob)
+        globalActiveExportJob.set(job)
     }
 
     fun cancelExport() {
-        activeExportJob.getAndSet(null)?.cancel()
+        cancelActiveExport()
     }
 
     fun release() {
         if (isReleased.compareAndSet(false, true)) {
-            cancelExport()
             debounceJob?.cancel()
             encodeChannel.close()
             debounceScope.cancel()

@@ -476,17 +476,21 @@ class MainActivity : ComponentActivity() {
                                 context = this@MainActivity,
                                 config = cfg,
                                 onReadyToShare = { mp4File, title ->
-                                    try {
-                                        val shareIntent = CanvasExportEngine.createShareIntent(
-                                            this@MainActivity,
-                                            mp4File,
-                                            "video/mp4",
-                                            "$title Timelapse"
-                                        )
-                                        startActivity(Intent.createChooser(shareIntent, "Share Timelapse"))
-                                        viewModel.showToast("Saved MP4 to Movies/Milton")
-                                    } catch (e: Exception) {
-                                        Log.e(TAG, "Failed to share timelapse MP4", e)
+                                    if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                        try {
+                                            val shareIntent = CanvasExportEngine.createShareIntent(
+                                                this@MainActivity,
+                                                mp4File,
+                                                "video/mp4",
+                                                "$title Timelapse"
+                                            )
+                                            startActivity(Intent.createChooser(shareIntent, "Share Timelapse"))
+                                            viewModel.showToast("Saved MP4 to Movies/Milton")
+                                        } catch (e: Exception) {
+                                            Log.e(TAG, "Failed to share timelapse MP4", e)
+                                            viewModel.showToast("Saved MP4 to Movies/Milton")
+                                        }
+                                    } else {
                                         viewModel.showToast("Saved MP4 to Movies/Milton")
                                     }
                                 },

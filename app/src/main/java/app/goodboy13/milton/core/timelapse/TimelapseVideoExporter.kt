@@ -2,6 +2,7 @@ package app.goodboy13.milton.core.timelapse
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaCodec
@@ -23,6 +24,9 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import android.view.Surface
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -38,7 +42,9 @@ object TimelapseVideoExporter {
 
     private const val TAG = "TimelapseVideoExporter"
     private const val MIME_AVC = MediaFormat.MIMETYPE_VIDEO_AVC
-    private const val TIMEOUT_US = 10_000L
+    private const val EOS_TIMEOUT_US = 10_000L
+    private const val MAX_EOS_ATTEMPTS = 600 // Up to 6s drain for slow/4K hardware encoders
+    private const val COPY_BUFFER_BYTES = 64 * 1024
 
     data class CodecLimits(
         val maxWidth: Int,
@@ -50,9 +56,17 @@ object TimelapseVideoExporter {
     fun queryAvcLimits(): CodecLimits {
         return try {
             val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-            val info = list.codecInfos.firstOrNull { ci ->
+            val candidates = list.codecInfos.filter { ci ->
                 ci.isEncoder && ci.supportedTypes.any { it.equals(MIME_AVC, ignoreCase = true) }
             }
+            // Prefer hardware-accelerated encoders so queried caps match createEncoderByType.
+            val info = candidates.firstOrNull { ci ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ci.isHardwareAccelerated
+                } else {
+                    !ci.name.startsWith("OMX.google.", ignoreCase = true)
+                }
+            } ?: candidates.firstOrNull()
             val caps = info?.getCapabilitiesForType(MIME_AVC)?.videoCapabilities
             if (caps != null) {
                 CodecLimits(
@@ -153,39 +167,85 @@ object TimelapseVideoExporter {
             var lastSrcH = captureRect.height
             val frameDurationNs = 1_000_000_000L / fps.toLong()
 
-            for (outIdx in schedule.indices) {
-                currentCoroutineContext().ensureActive()
+            // Double-buffered Bitmap reuse + 1-frame lookahead decode overlaps CPU JPEG decode
+            // with GPU texture upload & hardware MediaCodec encoding.
+            val reusableBitmaps = arrayOfNulls<Bitmap>(2)
+            var activeBitmapSlot = 0
 
-                val srcIdx = schedule[outIdx]
-                if (srcIdx != lastDecodedIdx) {
-                    val file = frameFiles[srcIdx]
-                    val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-                        ?: return Result.failure(IllegalStateException("Failed to decode frame ${file.name}"))
-                    lastSrcW = bitmap.width
-                    lastSrcH = bitmap.height
-                    quadRenderer.uploadBitmap(bitmap)
-                    bitmap.recycle()
-                    lastDecodedIdx = srcIdx
+            // Build deduplicated sequence of unique source frame indices to prefetch cleanly.
+            val uniqueSrcIndices = ArrayList<Int>(schedule.size)
+            for (idx in schedule) {
+                if (uniqueSrcIndices.isEmpty() || uniqueSrcIndices.last() != idx) {
+                    uniqueSrcIndices.add(idx)
                 }
+            }
+            var nextUniquePos = 0
 
-                quadRenderer.draw(
-                    srcWidth = lastSrcW,
-                    srcHeight = lastSrcH,
-                    dstWidth = outW,
-                    dstHeight = outH,
-                    aspectMode = config.aspectMode,
-                    bgR = bgR,
-                    bgG = bgG,
-                    bgB = bgB
-                )
-                eglState.setPresentationTime(outIdx.toLong() * frameDurationNs)
-                eglState.swapBuffers()
+            try {
+                coroutineScope {
+                    var prefetchedJob = if (uniqueSrcIndices.isNotEmpty()) {
+                        val firstIdx = uniqueSrcIndices[nextUniquePos++]
+                        val slot = activeBitmapSlot
+                        async(Dispatchers.IO) {
+                            decodeWithReuse(frameFiles[firstIdx], reusableBitmaps[slot])
+                        }
+                    } else null
 
-                val muxState = drainEncoder(codec, muxer, bufferInfo, endOfStream = false, trackIndex, muxerStarted)
-                trackIndex = muxState.first
-                muxerStarted = muxState.second
+                    for (outIdx in schedule.indices) {
+                        currentCoroutineContext().ensureActive()
 
-                onProgress(outIdx + 1, schedule.size)
+                        val srcIdx = schedule[outIdx]
+                        if (srcIdx != lastDecodedIdx) {
+                            val currentSlot = activeBitmapSlot
+                            val decoded = prefetchedJob?.await()
+                                ?: return@coroutineScope Result.failure(
+                                    IllegalStateException("Failed to decode frame ${frameFiles[srcIdx].name}")
+                                )
+                            reusableBitmaps[currentSlot] = decoded
+                            lastSrcW = decoded.width
+                            lastSrcH = decoded.height
+                            quadRenderer.uploadBitmap(decoded)
+                            lastDecodedIdx = srcIdx
+
+                            // Kick off decode for the next unique frame into the alternate slot while we draw/encode.
+                            val nextSlot = currentSlot xor 1
+                            activeBitmapSlot = nextSlot
+                            prefetchedJob = if (nextUniquePos < uniqueSrcIndices.size) {
+                                val nextIdx = uniqueSrcIndices[nextUniquePos++]
+                                async(Dispatchers.IO) {
+                                    decodeWithReuse(frameFiles[nextIdx], reusableBitmaps[nextSlot])
+                                }
+                            } else null
+                        }
+
+                        quadRenderer.draw(
+                            srcWidth = lastSrcW,
+                            srcHeight = lastSrcH,
+                            dstWidth = outW,
+                            dstHeight = outH,
+                            aspectMode = config.aspectMode,
+                            bgR = bgR,
+                            bgG = bgG,
+                            bgB = bgB
+                        )
+                        eglState.setPresentationTime(outIdx.toLong() * frameDurationNs)
+                        eglState.swapBuffers()
+
+                        val muxState = drainEncoder(codec, muxer, bufferInfo, endOfStream = false, trackIndex, muxerStarted)
+                        trackIndex = muxState.first
+                        muxerStarted = muxState.second
+
+                        onProgress(outIdx + 1, schedule.size)
+                    }
+                    Result.success(Unit)
+                }.onFailure { err ->
+                    return Result.failure(err)
+                }
+            } finally {
+                for (i in reusableBitmaps.indices) {
+                    reusableBitmaps[i]?.recycle()
+                    reusableBitmaps[i] = null
+                }
             }
 
             codec.signalEndOfInputStream()
@@ -218,6 +278,27 @@ object TimelapseVideoExporter {
         }
     }
 
+    private fun decodeWithReuse(file: File, reuseCandidate: Bitmap?): Bitmap? {
+        if (reuseCandidate != null && !reuseCandidate.isRecycled && reuseCandidate.isMutable) {
+            try {
+                val opts = BitmapFactory.Options().apply {
+                    inMutable = true
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inBitmap = reuseCandidate
+                }
+                val decoded = BitmapFactory.decodeFile(file.absolutePath, opts)
+                if (decoded != null) return decoded
+            } catch (_: IllegalArgumentException) {
+                // Dimensions or format changed; fall through to fresh allocation.
+            }
+        }
+        val fallbackOpts = BitmapFactory.Options().apply {
+            inMutable = true
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, fallbackOpts)
+    }
+
     private fun drainEncoder(
         codec: MediaCodec,
         muxer: MediaMuxer,
@@ -229,14 +310,18 @@ object TimelapseVideoExporter {
         var trackIndex = initialTrackIndex
         var muxerStarted = initialMuxerStarted
         var eosAttempts = 0
+        val timeoutUs = if (endOfStream) EOS_TIMEOUT_US else 0L
 
         while (true) {
-            val status = codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)
+            val status = codec.dequeueOutputBuffer(bufferInfo, timeoutUs)
             when {
                 status == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                     if (!endOfStream) break
                     eosAttempts++
-                    if (eosAttempts > 120) break
+                    if (eosAttempts > MAX_EOS_ATTEMPTS) {
+                        Log.w(TAG, "EOS drain timed out after $eosAttempts attempts")
+                        break
+                    }
                 }
                 status == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     if (muxerStarted) {
@@ -301,7 +386,7 @@ object TimelapseVideoExporter {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 resolver.openOutputStream(uri)?.use { out ->
-                    videoFile.inputStream().use { it.copyTo(out) }
+                    videoFile.inputStream().use { it.copyTo(out, COPY_BUFFER_BYTES) }
                 }
                 values.clear()
                 values.put(MediaStore.Video.Media.IS_PENDING, 0)
@@ -392,6 +477,8 @@ object TimelapseVideoExporter {
     private class VideoFrameQuadRenderer {
         private var programId: Int = 0
         private var texId: Int = 0
+        private var texWidth: Int = 0
+        private var texHeight: Int = 0
         private var aPosLoc: Int = -1
         private var aUvLoc: Int = -1
         private var uTexLoc: Int = -1
@@ -446,7 +533,13 @@ object TimelapseVideoExporter {
 
         fun uploadBitmap(bitmap: android.graphics.Bitmap) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+            if (bitmap.width == texWidth && bitmap.height == texHeight) {
+                GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bitmap)
+            } else {
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+                texWidth = bitmap.width
+                texHeight = bitmap.height
+            }
         }
 
         fun draw(

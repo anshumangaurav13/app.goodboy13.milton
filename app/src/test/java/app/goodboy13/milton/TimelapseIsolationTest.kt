@@ -244,4 +244,51 @@ class TimelapseIsolationTest {
             recorder.release()
         }
     }
+
+    @Test
+    fun loadFrameIndexAvoidsOverwritingAfterGap() {
+        val store = TimelapseStore(tempFolder.newFolder("tl_root_idx"))
+        val f1 = store.createFrameFile("proj_gap", 1).apply { writeBytes(ByteArray(10)) }
+        val f5 = store.createFrameFile("proj_gap", 5).apply { writeBytes(ByteArray(25)) }
+
+        val idx = store.loadFrameIndex("proj_gap")
+        assertEquals(2, idx.count)
+        assertEquals(6, idx.nextIndex)
+        assertEquals(f1.length() + f5.length(), idx.diskSizeBytes)
+    }
+
+    @Test
+    fun submitCapturedPixelsRecyclesBufferWhenQueueFull() = runBlocking {
+        val store = TimelapseStore(tempFolder.newFolder("tl_root_pool"))
+        var recycled = 0
+        val recorder = TimelapseRecorder(
+            store = store,
+            onRequestCapture = {},
+            onFlushPendingPbo = {},
+            onCancelPendingGlCapture = {},
+            onRecycleBuffer = { recycled++ }
+        )
+        try {
+            recorder.initializeForProject(enabled = true, projectKey = "proj_pool", surfaceW = 128, surfaceH = 128)
+            recorder.start(TimelapseFrameQuality.HIGH)
+            // Submit a burst of frames; every submitted buffer must eventually be recycled (whether encoded or dropped).
+            val burst = 12
+            repeat(burst) { i ->
+                val bytes = ByteArray(64 * 64 * 4) { i.toByte() }
+                recorder.submitCapturedPixels(
+                    app.goodboy13.milton.core.timelapse.CapturedFramePixels(
+                        width = 64,
+                        height = 64,
+                        rgbaBytes = bytes,
+                        surfaceWidth = 128,
+                        surfaceHeight = 128
+                    )
+                )
+            }
+            recorder.awaitPendingEncodes()
+            assertEquals(burst, recycled)
+        } finally {
+            recorder.release()
+        }
+    }
 }

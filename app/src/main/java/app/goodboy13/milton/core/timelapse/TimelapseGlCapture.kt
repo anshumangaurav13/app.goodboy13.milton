@@ -39,6 +39,43 @@ class TimelapseGlCapture {
     companion object {
         private const val TAG = "TimelapseGlCapture"
         private const val PBO_COUNT = 2
+        private const val MAX_POOLED_BUFFERS = 3
+    }
+
+    private val bufferPoolLock = Any()
+    private val pixelBufferPool = ArrayDeque<ByteArray>()
+    @Volatile
+    private var pooledByteSize: Int = 0
+
+    private fun obtainBuffer(byteSize: Int): ByteArray {
+        synchronized(bufferPoolLock) {
+            while (pixelBufferPool.isNotEmpty()) {
+                val candidate = pixelBufferPool.removeFirst()
+                if (candidate.size == byteSize) {
+                    return candidate
+                }
+            }
+        }
+        return ByteArray(byteSize)
+    }
+
+    /**
+     * Returns a finished pixel buffer to the bounded pool to avoid per-stroke GC allocations.
+     */
+    fun recycleBuffer(buffer: ByteArray) {
+        synchronized(bufferPoolLock) {
+            if (buffer.size != pooledByteSize || pixelBufferPool.size >= MAX_POOLED_BUFFERS) {
+                return
+            }
+            pixelBufferPool.addLast(buffer)
+        }
+    }
+
+    private fun clearBufferPool(newByteSize: Int) {
+        synchronized(bufferPoolLock) {
+            pooledByteSize = newByteSize
+            pixelBufferPool.clear()
+        }
     }
 
     private var fboId: Int = 0
@@ -106,6 +143,7 @@ class TimelapseGlCapture {
         }
 
         val byteSize = width * height * 4
+        clearBufferPool(byteSize)
         GLES30.glGenBuffers(PBO_COUNT, pboIds, 0)
         for (i in 0 until PBO_COUNT) {
             GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, pboIds[i])
@@ -158,7 +196,7 @@ class TimelapseGlCapture {
 
         var emitted = false
         if (mapped != null) {
-            val copy = ByteArray(byteSize)
+            val copy = obtainBuffer(byteSize)
             mapped.position(0)
             mapped.get(copy, 0, byteSize)
             GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER)
@@ -371,6 +409,7 @@ class TimelapseGlCapture {
         pboPending[1] = false
         allocW = 0
         allocH = 0
+        clearBufferPool(0)
     }
 
     fun releaseGl() {

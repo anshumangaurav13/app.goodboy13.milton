@@ -1757,6 +1757,9 @@ class CanvasViewModel : ViewModel() {
                 idlePboDrainJob?.cancel()
                 hasPendingTimelapsePbo.set(false)
                 boundCanvasView?.renderer?.cancelPendingTimelapseCapture()
+            },
+            onRecycleBuffer = { buffer ->
+                boundCanvasView?.renderer?.sceneRenderer?.timelapseCapture?.recycleBuffer(buffer)
             }
         )
         timelapseRecorder = recorder
@@ -1877,30 +1880,52 @@ class CanvasViewModel : ViewModel() {
             onError("Timelapse is not initialized")
             return
         }
+        val appCtx = context.applicationContext
         val title = _uiState.value.document.documentTitle
         val safeTitle = title.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifEmpty { "artwork" }
         val filename = "${safeTitle}_timelapse_${System.currentTimeMillis()}.mp4"
-        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val exportDir = File(appCtx.cacheDir, "exports").apply { mkdirs() }
         val outputFile = File(exportDir, filename)
 
+        app.goodboy13.milton.core.timelapse.TimelapseExportService.setCancelHandler {
+            app.goodboy13.milton.core.timelapse.TimelapseRecorder.cancelActiveExport()
+        }
+        app.goodboy13.milton.core.timelapse.TimelapseExportService.start(appCtx, title)
+
+        var savedPublicUri: android.net.Uri? = null
         recorder.exportToMp4(
-            scopeForExport = viewModelScope,
             config = config,
             backgroundColorRgb = _uiState.value.document.canvasBackgroundColor,
             outputFile = outputFile,
-            onSuccess = { file ->
-                viewModelScope.launch(Dispatchers.IO) {
-                    app.goodboy13.milton.core.timelapse.TimelapseVideoExporter.saveToPublicMovies(
-                        context.applicationContext,
-                        file,
-                        filename
-                    )
-                    withContext(Dispatchers.Main) {
-                        onReadyToShare(file, title)
-                    }
-                }
+            onPostProcessFile = { file ->
+                savedPublicUri = app.goodboy13.milton.core.timelapse.TimelapseVideoExporter.saveToPublicMovies(
+                    appCtx,
+                    file,
+                    filename
+                )
             },
-            onError = onError
+            onProgress = { done, total ->
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.updateProgress(done, total)
+            },
+            onSuccess = { file ->
+                val msg = if (savedPublicUri != null) {
+                    "Saved $filename to Movies/Milton"
+                } else {
+                    "Export finished ($filename)"
+                }
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = true, message = msg)
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.setCancelHandler(null)
+                onReadyToShare(file, title)
+            },
+            onError = { msg ->
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = false, message = msg)
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.setCancelHandler(null)
+                onError(msg)
+            },
+            onCancelled = {
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = false, message = "")
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.setCancelHandler(null)
+            }
         )
     }
 

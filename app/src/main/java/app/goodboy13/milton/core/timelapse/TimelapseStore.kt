@@ -106,18 +106,42 @@ class TimelapseStore(private val rootDir: File) {
 
     private fun manifestFile(projectKey: String): File = File(projectDir(projectKey), MANIFEST_FILE_NAME)
 
+    data class FrameIndexSnapshot(
+        val nextIndex: Int,
+        val count: Int,
+        val diskSizeBytes: Long
+    )
+
+    fun loadFrameIndex(projectKey: String): FrameIndexSnapshot {
+        val actualFrames = listFrameFiles(projectKey)
+        if (actualFrames.isEmpty()) {
+            return FrameIndexSnapshot(nextIndex = 1, count = 0, diskSizeBytes = 0L)
+        }
+        var maxIdx = actualFrames.size
+        var totalBytes = 0L
+        for (file in actualFrames) {
+            totalBytes += file.length()
+            val idx = file.nameWithoutExtension.toIntOrNull()
+            if (idx != null && idx > maxIdx) maxIdx = idx
+        }
+        return FrameIndexSnapshot(
+            nextIndex = maxIdx + 1,
+            count = actualFrames.size,
+            diskSizeBytes = totalBytes
+        )
+    }
+
     fun loadManifest(projectKey: String): TimelapseManifest? {
         val mf = manifestFile(projectKey)
         if (!mf.exists()) return null
         val parsed = TimelapseManifest.fromJson(mf.readText()) ?: return null
-        val actualFrames = listFrameFiles(projectKey)
-        if (actualFrames.isEmpty()) {
+        val snapshot = loadFrameIndex(projectKey)
+        if (snapshot.count == 0) {
             return null
         }
-        val actualDiskBytes = actualFrames.sumOf { it.length() }
         return parsed.copy(
-            frameCount = actualFrames.size,
-            diskSizeBytes = actualDiskBytes
+            frameCount = snapshot.count,
+            diskSizeBytes = snapshot.diskSizeBytes
         )
     }
 
