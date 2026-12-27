@@ -147,14 +147,17 @@ impl Polygon {
                 let local_x0 = x0 - tile_world_x;
                 let local_x1 = x1 - tile_world_x;
 
-                let start_px = (local_x0 - 0.5).ceil().max(0.0) as usize;
-                let end_px = (local_x1 - 0.5).floor().min((TILE_SIZE - 1) as f32) as usize;
+                let raw_start = (local_x0 - 0.5).ceil() as i32;
+                let raw_end = (local_x1 - 0.5).floor() as i32;
 
-                if start_px <= end_px && start_px < TILE_SIZE {
-                    let end_clamp = end_px.min(TILE_SIZE - 1);
-                    mask[row_offset + start_px..=row_offset + end_clamp].fill(255);
-                    any_inside = true;
+                if raw_end < 0 || raw_start >= TILE_SIZE as i32 || raw_start > raw_end {
+                    continue;
                 }
+
+                let start_px = raw_start.max(0) as usize;
+                let end_px = raw_end.min((TILE_SIZE - 1) as i32) as usize;
+                mask[row_offset + start_px..=row_offset + end_px].fill(255);
+                any_inside = true;
             }
         }
 
@@ -1448,6 +1451,62 @@ mod tests {
         // Smooth with Chaikin
         let smoothed = smooth_polygon_chaikin(&simplified, 2);
         assert!(smoothed.len() > simplified.len());
+    }
+
+    #[test]
+    fn test_rasterize_tile_mask_ignores_spans_outside_tile() {
+        // L-shaped polygon whose bounds span tiles (0, 0) and (1, 0):
+        // - Upper arm (y=100..200) lies strictly left of tile (1, 0): x=100..300
+        // - Lower arm (y=300..400) spans into tile (1, 0): x=100..700
+        let poly = Polygon::new(vec![
+            Point2D { x: 100.0, y: 100.0 },
+            Point2D { x: 300.0, y: 100.0 },
+            Point2D { x: 300.0, y: 300.0 },
+            Point2D { x: 700.0, y: 300.0 },
+            Point2D { x: 700.0, y: 400.0 },
+            Point2D { x: 100.0, y: 400.0 },
+        ]);
+
+        let mask_t1 = poly.rasterize_tile_mask(512.0, 0.0).expect("Tile (1,0) mask expected");
+        for py in 100..200 {
+            assert_eq!(
+                mask_t1[py * TILE_SIZE],
+                0,
+                "Column 0 of tile (1,0) must not be masked on row {py} when span is left of tile"
+            );
+        }
+        assert_eq!(mask_t1[350 * TILE_SIZE], 255);
+        assert_eq!(mask_t1[350 * TILE_SIZE + 187], 255);
+        assert_eq!(mask_t1[350 * TILE_SIZE + 188], 0);
+
+        // Span strictly right of tile (0, 0): x=600..700 on y=100..200
+        let right_only = Polygon::new(vec![
+            Point2D { x: 600.0, y: 100.0 },
+            Point2D { x: 700.0, y: 100.0 },
+            Point2D { x: 700.0, y: 200.0 },
+            Point2D { x: 600.0, y: 200.0 },
+        ]);
+        assert!(right_only.rasterize_tile_mask(0.0, 0.0).is_none());
+
+        // Span ending at local_x1 = 0.4 (< pixel center 0.5) must not mask column 0
+        let edge_left = Polygon::new(vec![
+            Point2D { x: 400.0, y: 100.0 },
+            Point2D { x: 512.4, y: 100.0 },
+            Point2D { x: 512.4, y: 200.0 },
+            Point2D { x: 400.0, y: 200.0 },
+        ]);
+        assert!(edge_left.rasterize_tile_mask(512.0, 0.0).is_none());
+
+        // Span crossing pixel center 512.5 must mask only column 0
+        let edge_cross = Polygon::new(vec![
+            Point2D { x: 400.0, y: 100.0 },
+            Point2D { x: 512.6, y: 100.0 },
+            Point2D { x: 512.6, y: 200.0 },
+            Point2D { x: 400.0, y: 200.0 },
+        ]);
+        let mask_cross = edge_cross.rasterize_tile_mask(512.0, 0.0).expect("Crossing mask expected");
+        assert_eq!(mask_cross[150 * TILE_SIZE], 255);
+        assert_eq!(mask_cross[150 * TILE_SIZE + 1], 0);
     }
 
     #[test]
