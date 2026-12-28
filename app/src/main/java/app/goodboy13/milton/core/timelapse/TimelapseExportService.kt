@@ -155,13 +155,17 @@ class TimelapseExportService : Service() {
                     currentTitle = it
                 }
                 val notification = buildProgressNotification(current = 0, total = 0)
-                val fgsType = if (Build.VERSION.SDK_INT >= 35) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-                } else {
-                    0
-                }
                 try {
-                    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+                    if (Build.VERSION.SDK_INT >= 35) {
+                        // Bypass ServiceCompat 1.15.0 Api34Impl mask (0x40000FFF), which strips MEDIA_PROCESSING (0x2000).
+                        startForeground(
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+                        )
+                    } else {
+                        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, 0)
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "startForeground failed", e)
                     stopSelf()
