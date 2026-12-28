@@ -1653,14 +1653,15 @@ class CanvasViewModel : ViewModel() {
         storageManager: DocumentStorageManager,
         context: Context,
         isPng: Boolean,
-        onReadyToShare: (cacheFile: File, mimeType: String, docTitle: String) -> Unit
+        onComplete: (savedToPictures: Boolean) -> Unit
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            var bitmap: Bitmap? = null
             try {
                 val title = _uiState.value.document.documentTitle
                 storageManager.flushAutosaveNow(title, canvasView)
 
-                val bitmap = canvasView.renderer.renderVisibleAreaGl(
+                val rendered = canvasView.renderer.renderVisibleAreaGl(
                     canvasView = canvasView,
                     maxDimension = 4096
                 ) ?: CanvasExportEngine.renderVisibleAreaToBitmap(
@@ -1670,37 +1671,29 @@ class CanvasViewModel : ViewModel() {
                     storageManager = storageManager,
                     maxDimension = 4096
                 )
+                bitmap = rendered
 
                 val ext = if (isPng) "png" else "jpg"
-                val format = if (isPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-                val quality = if (isPng) 100 else 94
                 val safeTitle = title.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifEmpty { "artwork" }
                 val filename = "${safeTitle}_${System.currentTimeMillis()}.$ext"
 
-                val cacheFile = CanvasExportEngine.saveToExportCache(
+                val savedUri = CanvasExportEngine.saveToPublicPictures(
                     context,
-                    bitmap,
-                    filename,
-                    format,
-                    quality
-                )
-                CanvasExportEngine.saveToPublicPictures(
-                    context,
-                    bitmap,
+                    rendered,
                     filename,
                     isPng
                 )
-                bitmap.recycle()
 
                 withContext(Dispatchers.Main) {
-                    val mimeType = if (isPng) "image/png" else "image/jpeg"
-                    onReadyToShare(cacheFile, mimeType, title)
+                    onComplete(savedUri != null)
                 }
             } catch (e: Throwable) {
                 Log.e("CanvasViewModel", "Failed to export artwork image", e)
                 withContext(Dispatchers.Main) {
                     showToast("Export failed: ${e.message}", isError = true)
                 }
+            } finally {
+                bitmap?.recycle()
             }
         }
     }
@@ -1709,27 +1702,37 @@ class CanvasViewModel : ViewModel() {
         canvasView: MiltonCanvasView,
         storageManager: DocumentStorageManager,
         context: Context,
-        onReadyToShare: (miltonFile: File, docTitle: String) -> Unit
+        onComplete: (filename: String, savedToDownloads: Boolean) -> Unit
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            var miltonFile: File? = null
             try {
                 val title = _uiState.value.document.documentTitle
                 storageManager.flushAutosaveNow(title, canvasView)
 
                 val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
                 val safeTitle = title.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifEmpty { "artwork" }
-                val miltonFile = File(exportDir, "${safeTitle}.milton")
+                val filename = "${safeTitle}.milton"
+                val outFile = File(exportDir, filename)
+                miltonFile = outFile
 
-                storageManager.exportToMiltonZip(title, canvasView, miltonFile)
-                CanvasExportEngine.saveToPublicDownloads(context, miltonFile, "${safeTitle}.milton")
+                storageManager.exportToMiltonZip(title, canvasView, outFile)
+                val savedUri = CanvasExportEngine.saveToPublicDownloads(context, outFile, filename)
+                if (savedUri != null) {
+                    outFile.delete()
+                }
 
                 withContext(Dispatchers.Main) {
-                    onReadyToShare(miltonFile, title)
+                    onComplete(filename, savedUri != null)
                 }
             } catch (e: Throwable) {
                 Log.e("CanvasViewModel", "Failed to export milton project", e)
                 withContext(Dispatchers.Main) {
                     showToast("Milton export failed: ${e.message}", isError = true)
+                }
+            } finally {
+                if (miltonFile != null && miltonFile.exists() && miltonFile.length() == 0L) {
+                    miltonFile.delete()
                 }
             }
         }
@@ -1873,7 +1876,7 @@ class CanvasViewModel : ViewModel() {
     fun exportTimelapseMp4(
         context: Context,
         config: app.goodboy13.milton.core.timelapse.TimelapseExportConfig,
-        onReadyToShare: (cacheFile: File, title: String, savedToMovies: Boolean) -> Unit,
+        onComplete: (savedToMovies: Boolean) -> Unit,
         onError: (String) -> Unit
     ) {
         val recorder = timelapseRecorder ?: run {
@@ -1909,20 +1912,23 @@ class CanvasViewModel : ViewModel() {
                     file,
                     filename
                 )
+                if (savedPublicUri != null) {
+                    file.delete()
+                }
             },
             onProgress = { done, total ->
                 app.goodboy13.milton.core.timelapse.TimelapseExportService.updateProgress(done, total)
             },
-            onSuccess = { file ->
+            onSuccess = {
                 val saved = savedPublicUri != null
                 val msg = if (saved) {
                     "Saved $filename to Movies/Milton"
                 } else {
                     "Export finished ($filename)"
                 }
-                app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = true, message = msg)
+                app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = saved, message = msg)
                 app.goodboy13.milton.core.timelapse.TimelapseExportService.setCancelHandler(null)
-                onReadyToShare(file, title, saved)
+                onComplete(saved)
             },
             onError = { msg ->
                 app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = false, message = msg)

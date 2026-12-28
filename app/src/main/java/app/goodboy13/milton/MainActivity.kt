@@ -1,6 +1,5 @@
 package app.goodboy13.milton
 
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -29,7 +28,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
-import app.goodboy13.milton.core.storage.CanvasExportEngine
 import app.goodboy13.milton.core.storage.DocumentStorageManager
 import app.goodboy13.milton.ui.CanvasViewModel
 import app.goodboy13.milton.ui.MiltonCanvasView
@@ -342,44 +340,29 @@ class MainActivity : ComponentActivity() {
                         },
                         onMenuOpened = { viewModel.refreshProjectMetrics(storageManager) },
                         onExportMilton = {
-                            viewModel.exportMiltonProject(canvasView, storageManager, this@MainActivity) { file, title ->
-                                val shareIntent = CanvasExportEngine.createShareIntent(
-                                    this@MainActivity,
-                                    file,
-                                    "application/octet-stream",
-                                    title
-                                )
-                                startActivity(Intent.createChooser(shareIntent, "Export .milton Project"))
-                                viewModel.showToast("Exported ${file.name}")
+                            viewModel.exportMiltonProject(canvasView, storageManager, this@MainActivity) { filename, saved ->
+                                if (saved) {
+                                    viewModel.showToast("Saved $filename to Downloads/Milton")
+                                } else {
+                                    viewModel.showToast("Could not save $filename to Downloads/Milton", isError = true)
+                                }
                             }
                         },
                         onExportPng = {
-                            viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, true) { cacheFile, mime, title ->
-                                try {
-                                    val shareIntent = CanvasExportEngine.createShareIntent(this@MainActivity, cacheFile, mime, title)
-                                    val chooser = Intent.createChooser(shareIntent, "Export Artwork").apply {
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    startActivity(chooser)
+                            viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, true) { saved ->
+                                if (saved) {
                                     viewModel.showToast("Saved PNG to Pictures/Milton")
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Failed to launch share chooser", e)
-                                    viewModel.showToast("Saved PNG to Pictures/Milton")
+                                } else {
+                                    viewModel.showToast("Could not save PNG to Pictures/Milton", isError = true)
                                 }
                             }
                         },
                         onExportJpg = {
-                            viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, false) { cacheFile, mime, title ->
-                                try {
-                                    val shareIntent = CanvasExportEngine.createShareIntent(this@MainActivity, cacheFile, mime, title)
-                                    val chooser = Intent.createChooser(shareIntent, "Export Artwork").apply {
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    startActivity(chooser)
+                            viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, false) { saved ->
+                                if (saved) {
                                     viewModel.showToast("Saved JPG to Pictures/Milton")
-                                } catch (e: Exception) {
-                                    Log.e(TAG, "Failed to launch share chooser", e)
-                                    viewModel.showToast("Saved JPG to Pictures/Milton")
+                                } else {
+                                    viewModel.showToast("Could not save JPG to Pictures/Milton", isError = true)
                                 }
                             }
                         },
@@ -475,28 +458,11 @@ class MainActivity : ComponentActivity() {
                             viewModel.exportTimelapseMp4(
                                 context = this@MainActivity,
                                 config = cfg,
-                                onReadyToShare = { mp4File, title, savedToMovies ->
-                                    val doneMsg = if (savedToMovies) {
-                                        "Saved MP4 to Movies/Milton"
+                                onComplete = { savedToMovies ->
+                                    if (savedToMovies) {
+                                        viewModel.showToast("Saved MP4 to Movies/Milton")
                                     } else {
-                                        "Exported MP4 (could not save to Movies/Milton)"
-                                    }
-                                    if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                                        try {
-                                            val shareIntent = CanvasExportEngine.createShareIntent(
-                                                this@MainActivity,
-                                                mp4File,
-                                                "video/mp4",
-                                                "$title Timelapse"
-                                            )
-                                            startActivity(Intent.createChooser(shareIntent, "Share Timelapse"))
-                                            viewModel.showToast(doneMsg, isError = !savedToMovies)
-                                        } catch (e: Exception) {
-                                            Log.e(TAG, "Failed to share timelapse MP4", e)
-                                            viewModel.showToast(doneMsg, isError = !savedToMovies)
-                                        }
-                                    } else {
-                                        viewModel.showToast(doneMsg, isError = !savedToMovies)
+                                        viewModel.showToast("Exported MP4 (could not save to Movies/Milton)", isError = true)
                                     }
                                 },
                                 onError = { msg ->

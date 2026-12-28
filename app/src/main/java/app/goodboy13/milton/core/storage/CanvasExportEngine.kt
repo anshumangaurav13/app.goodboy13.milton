@@ -210,8 +210,10 @@ object CanvasExportEngine {
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
 
         try {
-            resolver.openOutputStream(uri)?.use { out ->
-                bitmap.compress(format, quality, out)
+            val out = resolver.openOutputStream(uri)
+                ?: throw IllegalStateException("ContentResolver returned null OutputStream for $uri")
+            out.use { stream ->
+                bitmap.compress(format, quality, stream)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 values.clear()
@@ -256,8 +258,10 @@ object CanvasExportEngine {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
-                resolver.openOutputStream(uri)?.use { out ->
-                    file.inputStream().use { it.copyTo(out) }
+                val out = resolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("ContentResolver returned null OutputStream for $uri")
+                out.use { stream ->
+                    file.inputStream().use { it.copyTo(stream) }
                 }
                 values.clear()
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
