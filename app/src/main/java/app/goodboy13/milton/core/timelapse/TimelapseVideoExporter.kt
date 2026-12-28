@@ -42,7 +42,9 @@ object TimelapseVideoExporter {
 
     private const val TAG = "TimelapseVideoExporter"
     private const val MIME_AVC = MediaFormat.MIMETYPE_VIDEO_AVC
-    private const val EOS_TIMEOUT_US = 10_000L
+    private const val TIMEOUT_US = 10_000L
+    private const val MAX_IN_FLIGHT_FRAMES = 4
+    private const val MAX_BACKPRESSURE_WAIT_ATTEMPTS = 12
     private const val MAX_EOS_ATTEMPTS = 600 // Up to 6s drain for slow/4K hardware encoders
     private const val COPY_BUFFER_BYTES = 64 * 1024
 
@@ -165,6 +167,7 @@ object TimelapseVideoExporter {
             var lastDecodedIdx = -1
             var lastSrcW = captureRect.width
             var lastSrcH = captureRect.height
+            var writtenFrames = 0
             val frameDurationNs = 1_000_000_000L / fps.toLong()
 
             // Double-buffered Bitmap reuse + 1-frame lookahead decode overlaps CPU JPEG decode
@@ -231,9 +234,20 @@ object TimelapseVideoExporter {
                         eglState.setPresentationTime(outIdx.toLong() * frameDurationNs)
                         eglState.swapBuffers()
 
-                        val muxState = drainEncoder(codec, muxer, bufferInfo, endOfStream = false, trackIndex, muxerStarted)
-                        trackIndex = muxState.first
-                        muxerStarted = muxState.second
+                        val submittedFrames = outIdx + 1
+                        val muxState = drainEncoder(
+                            codec = codec,
+                            muxer = muxer,
+                            bufferInfo = bufferInfo,
+                            endOfStream = false,
+                            initialTrackIndex = trackIndex,
+                            initialMuxerStarted = muxerStarted,
+                            submittedFrames = submittedFrames,
+                            initialWrittenFrames = writtenFrames
+                        )
+                        trackIndex = muxState.trackIndex
+                        muxerStarted = muxState.muxerStarted
+                        writtenFrames = muxState.writtenFrames
 
                         onProgress(outIdx + 1, schedule.size)
                     }
@@ -249,9 +263,25 @@ object TimelapseVideoExporter {
             }
 
             codec.signalEndOfInputStream()
-            val finalState = drainEncoder(codec, muxer, bufferInfo, endOfStream = true, trackIndex, muxerStarted)
-            trackIndex = finalState.first
-            muxerStarted = finalState.second
+            val finalState = drainEncoder(
+                codec = codec,
+                muxer = muxer,
+                bufferInfo = bufferInfo,
+                endOfStream = true,
+                initialTrackIndex = trackIndex,
+                initialMuxerStarted = muxerStarted,
+                submittedFrames = schedule.size,
+                initialWrittenFrames = writtenFrames
+            )
+            trackIndex = finalState.trackIndex
+            muxerStarted = finalState.muxerStarted
+            writtenFrames = finalState.writtenFrames
+
+            if (writtenFrames < schedule.size) {
+                Log.w(TAG, "Encoder dropped frames: wrote $writtenFrames/${schedule.size} (src=${frameFiles.size}, fps=$fps, ${outW}x${outH})")
+            } else {
+                Log.i(TAG, "Exported $writtenFrames/${schedule.size} frames (src=${frameFiles.size}, fps=$fps, ${outW}x${outH})")
+            }
 
             if (!muxerStarted || outputFile.length() == 0L) {
                 outputFile.delete()
@@ -299,27 +329,42 @@ object TimelapseVideoExporter {
         return BitmapFactory.decodeFile(file.absolutePath, fallbackOpts)
     }
 
+    private data class DrainResult(
+        val trackIndex: Int,
+        val muxerStarted: Boolean,
+        val writtenFrames: Int
+    )
+
     private fun drainEncoder(
         codec: MediaCodec,
         muxer: MediaMuxer,
         bufferInfo: MediaCodec.BufferInfo,
         endOfStream: Boolean,
         initialTrackIndex: Int,
-        initialMuxerStarted: Boolean
-    ): Pair<Int, Boolean> {
+        initialMuxerStarted: Boolean,
+        submittedFrames: Int,
+        initialWrittenFrames: Int
+    ): DrainResult {
         var trackIndex = initialTrackIndex
         var muxerStarted = initialMuxerStarted
-        var eosAttempts = 0
-        val timeoutUs = if (endOfStream) EOS_TIMEOUT_US else 0L
+        var writtenFrames = initialWrittenFrames
+        var idleAttempts = 0
 
         while (true) {
-            val status = codec.dequeueOutputBuffer(bufferInfo, timeoutUs)
+            val status = codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)
             when {
                 status == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                    if (!endOfStream) break
-                    eosAttempts++
-                    if (eosAttempts > MAX_EOS_ATTEMPTS) {
-                        Log.w(TAG, "EOS drain timed out after $eosAttempts attempts")
+                    if (endOfStream) {
+                        idleAttempts++
+                        if (idleAttempts > MAX_EOS_ATTEMPTS) {
+                            Log.w(TAG, "EOS drain timed out after $idleAttempts attempts (wrote $writtenFrames/$submittedFrames)")
+                            break
+                        }
+                    } else if (muxerStarted && (submittedFrames - writtenFrames) >= MAX_IN_FLIGHT_FRAMES) {
+                        // Back-pressure the EGL surface producer so BufferQueue cannot drop input frames.
+                        idleAttempts++
+                        if (idleAttempts > MAX_BACKPRESSURE_WAIT_ATTEMPTS) break
+                    } else {
                         break
                     }
                 }
@@ -335,7 +380,7 @@ object TimelapseVideoExporter {
                     // Ignore unknown transient statuses.
                 }
                 else -> {
-                    eosAttempts = 0
+                    idleAttempts = 0
                     val encodedData = codec.getOutputBuffer(status)
                         ?: throw IllegalStateException("Null encoder output buffer $status")
                     if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
@@ -348,6 +393,7 @@ object TimelapseVideoExporter {
                         encodedData.position(bufferInfo.offset)
                         encodedData.limit(bufferInfo.offset + bufferInfo.size)
                         muxer.writeSampleData(trackIndex, encodedData, bufferInfo)
+                        writtenFrames++
                     }
                     codec.releaseOutputBuffer(status, false)
                     if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
@@ -356,7 +402,7 @@ object TimelapseVideoExporter {
                 }
             }
         }
-        return trackIndex to muxerStarted
+        return DrainResult(trackIndex, muxerStarted, writtenFrames)
     }
 
     /**

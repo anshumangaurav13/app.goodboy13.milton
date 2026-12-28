@@ -98,13 +98,16 @@ data class TimelapseExportConfig(
     val aspectMode: TimelapseAspectMode = TimelapseAspectMode.FIT,
     val fps: Int = DEFAULT_FPS,
     val targetDurationSeconds: Int? = null,
+    val frameSkip: Int = DEFAULT_FRAME_SKIP,
     val videoQuality: TimelapseVideoQuality = TimelapseVideoQuality.HIGH,
     val finalHoldSeconds: Int = 1
 ) {
     companion object {
         const val DEFAULT_FPS = 24
+        const val DEFAULT_FRAME_SKIP = 0
         val FPS_OPTIONS = listOf(12, 24, 30, 60)
         val DURATION_OPTIONS = listOf<Int?>(null, 15, 30, 60)
+        val FRAME_SKIP_OPTIONS = listOf(0, 1, 2, 3, 4)
         val HOLD_OPTIONS = listOf(0, 1, 2)
     }
 }
@@ -301,7 +304,8 @@ object TimelapseMath {
 
     /**
      * Maps source frame indices `[0..sourceCount-1]` into the output video frame sequence,
-     * honoring either fixed FPS or target duration (minus final hold frames).
+     * applying [TimelapseExportConfig.frameSkip] first (always keeping the first and last frame),
+     * then honoring either fixed FPS (full length) or target duration (minus final hold frames).
      */
     fun computeFrameSchedule(
         sourceCount: Int,
@@ -310,18 +314,36 @@ object TimelapseMath {
         if (sourceCount <= 0) return IntArray(0)
         val fps = config.fps.coerceIn(1, 120)
         val holdFrames = config.finalHoldSeconds.coerceAtLeast(0) * fps
-        val targetSec = config.targetDurationSeconds
+        val step = config.frameSkip.coerceAtLeast(0) + 1
 
-        val bodyIndices = if (targetSec == null || targetSec <= 0) {
+        val sampledIndices = if (step == 1 || sourceCount <= 2) {
             IntArray(sourceCount) { it }
         } else {
+            val list = ArrayList<Int>((sourceCount + step - 1) / step + 1)
+            var idx = 0
+            while (idx < sourceCount) {
+                list.add(idx)
+                idx += step
+            }
+            if (list.last() != sourceCount - 1) {
+                list.add(sourceCount - 1)
+            }
+            list.toIntArray()
+        }
+
+        val targetSec = config.targetDurationSeconds
+        val bodyIndices = if (targetSec == null || targetSec <= 0) {
+            sampledIndices
+        } else {
             val targetBodyFrames = max(1, targetSec * fps - holdFrames)
+            val sampledCount = sampledIndices.size
             if (targetBodyFrames == 1) {
-                intArrayOf(sourceCount - 1)
+                intArrayOf(sampledIndices[sampledCount - 1])
             } else {
                 IntArray(targetBodyFrames) { outIdx ->
                     val frac = outIdx.toDouble() / (targetBodyFrames - 1).toDouble()
-                    (frac * (sourceCount - 1).toDouble()).roundToInt().coerceIn(0, sourceCount - 1)
+                    val pos = (frac * (sampledCount - 1).toDouble()).roundToInt().coerceIn(0, sampledCount - 1)
+                    sampledIndices[pos]
                 }
             }
         }

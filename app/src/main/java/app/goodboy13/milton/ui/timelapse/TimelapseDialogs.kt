@@ -173,8 +173,18 @@ fun TimelapseExportDialog(
     var customHText by remember { mutableStateOf(captureRect.height.toString()) }
 
     val (outW, outH) = TimelapseMath.computeExportDimensions(captureRect, config)
-    val estDuration = TimelapseMath.estimateDurationSeconds(frameCount, config)
-    val estScheduleCount = TimelapseMath.computeFrameSchedule(frameCount, config).size
+    val schedule = TimelapseMath.computeFrameSchedule(frameCount, config)
+    val estDuration = if (frameCount <= 0) 0f else schedule.size.toFloat() / config.fps.coerceAtLeast(1).toFloat()
+    val estScheduleCount = schedule.size
+    val uniqueSourceCount = remember(schedule) {
+        if (schedule.isEmpty()) 0 else {
+            var unique = 1
+            for (i in 1 until schedule.size) {
+                if (schedule[i] != schedule[i - 1]) unique++
+            }
+            unique
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -283,6 +293,18 @@ fun TimelapseExportDialog(
                     }
                 }
 
+                SectionMicroLabel("Frame skip")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TimelapseExportConfig.FRAME_SKIP_OPTIONS.forEach { skip ->
+                        OptionChip(
+                            label = if (skip == 0) "None" else "$skip",
+                            selected = config.frameSkip == skip,
+                            onClick = { config = config.copy(frameSkip = skip) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
                 SectionMicroLabel("Target duration")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TimelapseExportConfig.DURATION_OPTIONS.forEach { sec ->
@@ -318,14 +340,25 @@ fun TimelapseExportDialog(
                 }
 
                 HorizontalDivider(color = MiltonUiTokens.Hairline, thickness = 1.dp)
-                Text(
-                    text = "$outW × $outH · ${config.fps} FPS · $estScheduleCount FR · ${TimelapseMath.formatDuration(estDuration)}",
-                    fontFamily = MiltonUiTokens.MonoFontFamily,
-                    color = MiltonUiTokens.TextSecondary,
-                    fontSize = MiltonUiTokens.TypeMicro,
-                    fontWeight = FontWeight.Medium,
-                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "$outW × $outH · ${config.fps} FPS · $estScheduleCount FR · ${TimelapseMath.formatDuration(estDuration)}",
+                        fontFamily = MiltonUiTokens.MonoFontFamily,
+                        color = MiltonUiTokens.TextSecondary,
+                        fontSize = MiltonUiTokens.TypeMicro,
+                        fontWeight = FontWeight.Medium,
+                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
+                    )
+                    val skipLabel = if (config.frameSkip == 0) "NO SKIP" else "SKIP ${config.frameSkip}"
+                    val durNote = config.targetDurationSeconds?.let { " · CAP ${it}s" } ?: " · FULL"
+                    Text(
+                        text = "SRC $uniqueSourceCount/$frameCount FRAMES · $skipLabel$durNote",
+                        fontFamily = MiltonUiTokens.MonoFontFamily,
+                        color = MiltonUiTokens.TextMuted,
+                        fontSize = MiltonUiTokens.TypeMicro,
+                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums)
+                    )
+                }
             }
         },
         confirmButton = {

@@ -89,6 +89,46 @@ class TimelapseMathTest {
     }
 
     @Test
+    fun frameSkipDefaultsToAllFramesAndScalesDurationByFps() {
+        val defaultCfg = TimelapseExportConfig()
+        assertEquals(24, defaultCfg.fps)
+        assertEquals(0, defaultCfg.frameSkip)
+        assertEquals(null, defaultCfg.targetDurationSeconds)
+
+        val all24 = TimelapseMath.computeFrameSchedule(
+            sourceCount = 240,
+            config = TimelapseExportConfig(fps = 24, targetDurationSeconds = null, frameSkip = 0, finalHoldSeconds = 0)
+        )
+        assertEquals(240, all24.size)
+        assertEquals(10.0f, TimelapseMath.estimateDurationSeconds(240, TimelapseExportConfig(fps = 24, finalHoldSeconds = 0)), 1e-4f)
+        assertEquals(20.0f, TimelapseMath.estimateDurationSeconds(240, TimelapseExportConfig(fps = 12, finalHoldSeconds = 0)), 1e-4f)
+        assertEquals(4.0f, TimelapseMath.estimateDurationSeconds(240, TimelapseExportConfig(fps = 60, finalHoldSeconds = 0)), 1e-4f)
+
+        // frameSkip = 1 -> step 2 -> keep 0, 2, 4, 6, 8, and always preserve last frame 9
+        val skip1 = TimelapseMath.computeFrameSchedule(
+            sourceCount = 10,
+            config = TimelapseExportConfig(fps = 24, targetDurationSeconds = null, frameSkip = 1, finalHoldSeconds = 0)
+        )
+        assertTrue(skip1.contentEquals(intArrayOf(0, 2, 4, 6, 8, 9)))
+
+        // frameSkip = 2 -> step 3 -> keep 0, 3, 6, 9
+        val skip2 = TimelapseMath.computeFrameSchedule(
+            sourceCount = 10,
+            config = TimelapseExportConfig(fps = 24, targetDurationSeconds = null, frameSkip = 2, finalHoldSeconds = 0)
+        )
+        assertTrue(skip2.contentEquals(intArrayOf(0, 3, 6, 9)))
+
+        // frameSkip combined with targetDurationSeconds still hits exact output duration and endpoints
+        val skipAndCap = TimelapseMath.computeFrameSchedule(
+            sourceCount = 300,
+            config = TimelapseExportConfig(fps = 24, targetDurationSeconds = 15, frameSkip = 2, finalHoldSeconds = 1)
+        )
+        assertEquals(15 * 24, skipAndCap.size)
+        assertEquals(0, skipAndCap.first())
+        assertEquals(299, skipAndCap.last())
+    }
+
+    @Test
     fun bitrateOrdersByQualityAndStaysBounded() {
         val std = TimelapseMath.computeBitrateBps(1920, 1080, 24, TimelapseVideoQuality.STANDARD)
         val high = TimelapseMath.computeBitrateBps(1920, 1080, 24, TimelapseVideoQuality.HIGH)
