@@ -475,7 +475,12 @@ class MainActivity : ComponentActivity() {
                             viewModel.exportTimelapseMp4(
                                 context = this@MainActivity,
                                 config = cfg,
-                                onReadyToShare = { mp4File, title ->
+                                onReadyToShare = { mp4File, title, savedToMovies ->
+                                    val doneMsg = if (savedToMovies) {
+                                        "Saved MP4 to Movies/Milton"
+                                    } else {
+                                        "Exported MP4 (could not save to Movies/Milton)"
+                                    }
                                     if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                                         try {
                                             val shareIntent = CanvasExportEngine.createShareIntent(
@@ -485,13 +490,13 @@ class MainActivity : ComponentActivity() {
                                                 "$title Timelapse"
                                             )
                                             startActivity(Intent.createChooser(shareIntent, "Share Timelapse"))
-                                            viewModel.showToast("Saved MP4 to Movies/Milton")
+                                            viewModel.showToast(doneMsg, isError = !savedToMovies)
                                         } catch (e: Exception) {
                                             Log.e(TAG, "Failed to share timelapse MP4", e)
-                                            viewModel.showToast("Saved MP4 to Movies/Milton")
+                                            viewModel.showToast(doneMsg, isError = !savedToMovies)
                                         }
                                     } else {
-                                        viewModel.showToast("Saved MP4 to Movies/Milton")
+                                        viewModel.showToast(doneMsg, isError = !savedToMovies)
                                     }
                                 },
                                 onError = { msg ->

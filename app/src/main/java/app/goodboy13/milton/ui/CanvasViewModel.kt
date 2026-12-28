@@ -1873,11 +1873,17 @@ class CanvasViewModel : ViewModel() {
     fun exportTimelapseMp4(
         context: Context,
         config: app.goodboy13.milton.core.timelapse.TimelapseExportConfig,
-        onReadyToShare: (cacheFile: File, title: String) -> Unit,
+        onReadyToShare: (cacheFile: File, title: String, savedToMovies: Boolean) -> Unit,
         onError: (String) -> Unit
     ) {
         val recorder = timelapseRecorder ?: run {
             onError("Timelapse is not initialized")
+            return
+        }
+        if (recorder.state.value is app.goodboy13.milton.core.timelapse.TimelapseState.Exporting ||
+            app.goodboy13.milton.core.timelapse.TimelapseRecorder.isExportInFlight()
+        ) {
+            onError("An export is already in progress")
             return
         }
         val appCtx = context.applicationContext
@@ -1908,14 +1914,15 @@ class CanvasViewModel : ViewModel() {
                 app.goodboy13.milton.core.timelapse.TimelapseExportService.updateProgress(done, total)
             },
             onSuccess = { file ->
-                val msg = if (savedPublicUri != null) {
+                val saved = savedPublicUri != null
+                val msg = if (saved) {
                     "Saved $filename to Movies/Milton"
                 } else {
                     "Export finished ($filename)"
                 }
                 app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = true, message = msg)
                 app.goodboy13.milton.core.timelapse.TimelapseExportService.setCancelHandler(null)
-                onReadyToShare(file, title)
+                onReadyToShare(file, title, saved)
             },
             onError = { msg ->
                 app.goodboy13.milton.core.timelapse.TimelapseExportService.finish(appCtx, success = false, message = msg)

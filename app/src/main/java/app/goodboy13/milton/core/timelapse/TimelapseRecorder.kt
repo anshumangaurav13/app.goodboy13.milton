@@ -2,10 +2,14 @@ package app.goodboy13.milton.core.timelapse
 
 import android.graphics.Bitmap
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -31,7 +35,8 @@ class TimelapseRecorder(
     private val onRequestCapture: (CaptureRectPx) -> Unit,
     private val onFlushPendingPbo: () -> Unit,
     private val onCancelPendingGlCapture: () -> Unit,
-    private val onRecycleBuffer: (ByteArray) -> Unit = {}
+    private val onRecycleBuffer: (ByteArray) -> Unit = {},
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main
 ) {
     companion object {
         private const val TAG = "TimelapseRecorder"
@@ -40,7 +45,10 @@ class TimelapseRecorder(
 
         // Process-scoped export supervisor so Activity minimize/recreation never kills an MP4 export.
         private val exportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val exportStartLock = Any()
         private val globalActiveExportJob = AtomicReference<Job?>(null)
+
+        fun isExportInFlight(): Boolean = globalActiveExportJob.get()?.isActive == true
 
         fun cancelActiveExport() {
             globalActiveExportJob.getAndSet(null)?.cancel()
@@ -861,117 +869,165 @@ class TimelapseRecorder(
         onError: (String) -> Unit,
         onCancelled: () -> Unit = {}
     ) {
-        val cur = _state.value
-        if (cur is TimelapseState.Exporting) return
+        val previousBeforeExport: TimelapseState
+        val captureRect: CaptureRectPx
+        val projectKey: String
+        val storeRef = store
 
-        val previousBeforeExport = if (cur is TimelapseState.Recording) {
-            pause(TimelapsePauseReason.EXPORTING)
-            _state.value
-        } else {
-            cur
-        }
+        synchronized(exportStartLock) {
+            val cur = _state.value
+            if (cur is TimelapseState.Exporting || globalActiveExportJob.get()?.isActive == true) {
+                onError("An export is already in progress")
+                return
+            }
 
-        val captureRect = previousBeforeExport.activeCaptureRect
-            ?: run {
+            previousBeforeExport = if (cur is TimelapseState.Recording) {
+                pause(TimelapsePauseReason.EXPORTING)
+                _state.value
+            } else {
+                cur
+            }
+
+            captureRect = previousBeforeExport.activeCaptureRect ?: run {
                 onError("No timelapse area configured")
                 return
             }
 
-        val projectKey = currentProjectKey
-        val storeRef = store
-
-        val job = exportScope.launch {
-            // Ensure any in-flight GPU PBO frames finish encoding before reading disk frames.
-            onFlushPendingPbo()
-            awaitPendingEncodes()
-            val frames = storeRef.listFrameFiles(projectKey)
-            if (frames.isEmpty()) {
-                globalActiveExportJob.set(null)
-                withContext(Dispatchers.Main) {
-                    _state.value = previousBeforeExport
-                    onError("No frames recorded yet")
-                }
-                return@launch
-            }
-
-            val schedule = TimelapseMath.computeFrameSchedule(frames.size, config)
-            val totalDiskBytes = frames.sumOf { it.length() }
+            projectKey = currentProjectKey
             _state.value = TimelapseState.Exporting(
                 previousState = previousBeforeExport,
                 currentFrame = 0,
-                totalFrames = schedule.size,
+                totalFrames = 0,
                 captureRect = captureRect,
-                frameCount = frames.size,
-                diskSizeBytes = totalDiskBytes
+                frameCount = previousBeforeExport.recordedFrameCount,
+                diskSizeBytes = previousBeforeExport.recordedDiskBytes
             )
+        }
 
-            val result = TimelapseVideoExporter.export(
-                frameFiles = frames,
-                captureRect = captureRect,
-                config = config,
-                backgroundColorRgb = backgroundColorRgb,
-                outputFile = outputFile,
-                onProgress = { done, total ->
-                    val curExp = _state.value
-                    if (curExp is TimelapseState.Exporting) {
-                        _state.value = curExp.copy(currentFrame = done, totalFrames = total)
-                    }
-                    onProgress(done, total)
+        lateinit var launchedJob: Job
+        launchedJob = exportScope.launch(start = CoroutineStart.LAZY) {
+            var exportResult: Result<File>? = null
+            var restoredFrameCount = previousBeforeExport.recordedFrameCount
+            var restoredDiskBytes = previousBeforeExport.recordedDiskBytes
+            try {
+                // Ensure any in-flight GPU PBO frames finish encoding before reading disk frames.
+                onFlushPendingPbo()
+                awaitPendingEncodes()
+                val frames = storeRef.listFrameFiles(projectKey)
+                if (frames.isEmpty()) {
+                    exportResult = Result.failure(IllegalStateException("No frames recorded yet"))
+                    return@launch
                 }
-            )
 
-            if (result.isSuccess && onPostProcessFile != null) {
-                try {
-                    onPostProcessFile(result.getOrThrow())
-                } catch (e: Exception) {
-                    Log.e(TAG, "Post-export processing failed", e)
-                }
-            }
+                val schedule = TimelapseMath.computeFrameSchedule(frames.size, config)
+                val totalDiskBytes = frames.sumOf { it.length() }
+                restoredFrameCount = frames.size
+                restoredDiskBytes = totalDiskBytes
+                _state.value = TimelapseState.Exporting(
+                    previousState = previousBeforeExport,
+                    currentFrame = 0,
+                    totalFrames = schedule.size,
+                    captureRect = captureRect,
+                    frameCount = frames.size,
+                    diskSizeBytes = totalDiskBytes
+                )
 
-            globalActiveExportJob.set(null)
-            withContext(Dispatchers.Main) {
-                val restored = when (previousBeforeExport) {
-                    is TimelapseState.Paused -> {
-                        if (previousBeforeExport.reason == TimelapsePauseReason.EXPORTING) {
-                            if (previousBeforeExport.captureRect.fitsWithin(lastSurfaceWidth, lastSurfaceHeight)) {
-                                TimelapseState.Recording(
-                                    captureRect = previousBeforeExport.captureRect,
-                                    surfaceWidth = lastSurfaceWidth,
-                                    surfaceHeight = lastSurfaceHeight,
-                                    quality = previousBeforeExport.quality,
-                                    frameCount = frames.size,
-                                    diskSizeBytes = totalDiskBytes
-                                )
-                            } else {
-                                previousBeforeExport.copy(
-                                    frameCount = frames.size,
-                                    diskSizeBytes = totalDiskBytes,
-                                    reason = TimelapsePauseReason.SCREEN_SIZE_CHANGED
-                                )
-                            }
-                        } else {
-                            previousBeforeExport
+                val result = TimelapseVideoExporter.export(
+                    frameFiles = frames,
+                    captureRect = captureRect,
+                    config = config,
+                    backgroundColorRgb = backgroundColorRgb,
+                    outputFile = outputFile,
+                    onProgress = { done, total ->
+                        val curExp = _state.value
+                        if (curExp is TimelapseState.Exporting) {
+                            _state.value = curExp.copy(currentFrame = done, totalFrames = total)
                         }
-                    }
-                    else -> previousBeforeExport
-                }
-                _state.value = restored
-                if (restored is TimelapseState.Recording && !isReleased.get()) {
-                    persistManifestFromState(restored)
-                }
-                result.fold(
-                    onSuccess = { onSuccess(it) },
-                    onFailure = { err ->
-                        if (err is kotlinx.coroutines.CancellationException) {
-                            onCancelled()
-                        } else {
-                            onError(err.message ?: "Export failed")
-                        }
+                        onProgress(done, total)
                     }
                 )
+                exportResult = result
+
+                if (result.isSuccess && onPostProcessFile != null) {
+                    try {
+                        onPostProcessFile(result.getOrThrow())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Post-export processing failed", e)
+                    }
+                }
+            } catch (e: CancellationException) {
+                exportResult = Result.failure(e)
+            } catch (e: Throwable) {
+                Log.e(TAG, "Unexpected timelapse export error", e)
+                exportResult = Result.failure(e)
+            } finally {
+                globalActiveExportJob.compareAndSet(launchedJob, null)
+                val finalResult = exportResult ?: Result.failure(CancellationException("Export cancelled"))
+                withContext(NonCancellable + mainDispatcher) {
+                    val restored = restoreStateAfterExport(
+                        previousBeforeExport = previousBeforeExport,
+                        frameCount = restoredFrameCount,
+                        diskSizeBytes = restoredDiskBytes,
+                        surfaceWidth = lastSurfaceWidth,
+                        surfaceHeight = lastSurfaceHeight
+                    )
+                    _state.value = restored
+                    if (restored is TimelapseState.Recording && !isReleased.get()) {
+                        persistManifestFromState(restored)
+                    }
+                    finalResult.fold(
+                        onSuccess = { onSuccess(it) },
+                        onFailure = { err ->
+                            if (err is CancellationException) {
+                                onCancelled()
+                            } else {
+                                onError(err.message ?: "Export failed")
+                            }
+                        }
+                    )
+                }
             }
         }
-        globalActiveExportJob.set(job)
+        synchronized(exportStartLock) {
+            globalActiveExportJob.set(launchedJob)
+        }
+        launchedJob.start()
+    }
+
+    private fun restoreStateAfterExport(
+        previousBeforeExport: TimelapseState,
+        frameCount: Int,
+        diskSizeBytes: Long,
+        surfaceWidth: Int,
+        surfaceHeight: Int
+    ): TimelapseState {
+        return when (previousBeforeExport) {
+            is TimelapseState.Paused -> {
+                if (previousBeforeExport.reason == TimelapsePauseReason.EXPORTING) {
+                    if (previousBeforeExport.captureRect.fitsWithin(surfaceWidth, surfaceHeight)) {
+                        TimelapseState.Recording(
+                            captureRect = previousBeforeExport.captureRect,
+                            surfaceWidth = surfaceWidth,
+                            surfaceHeight = surfaceHeight,
+                            quality = previousBeforeExport.quality,
+                            frameCount = frameCount,
+                            diskSizeBytes = diskSizeBytes
+                        )
+                    } else {
+                        previousBeforeExport.copy(
+                            frameCount = frameCount,
+                            diskSizeBytes = diskSizeBytes,
+                            reason = TimelapsePauseReason.SCREEN_SIZE_CHANGED
+                        )
+                    }
+                } else {
+                    previousBeforeExport
+                }
+            }
+            else -> previousBeforeExport
+        }
     }
 
     fun cancelExport() {

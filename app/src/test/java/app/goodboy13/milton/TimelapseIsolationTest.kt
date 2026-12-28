@@ -1,14 +1,19 @@
 package app.goodboy13.milton
 
 import app.goodboy13.milton.core.timelapse.CaptureRectPx
+import app.goodboy13.milton.core.timelapse.TimelapseExportConfig
 import app.goodboy13.milton.core.timelapse.TimelapseFrameQuality
 import app.goodboy13.milton.core.timelapse.TimelapseManifest
 import app.goodboy13.milton.core.timelapse.TimelapsePauseReason
 import app.goodboy13.milton.core.timelapse.TimelapseRecorder
 import app.goodboy13.milton.core.timelapse.TimelapseState
 import app.goodboy13.milton.core.timelapse.TimelapseStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -287,6 +292,38 @@ class TimelapseIsolationTest {
             }
             recorder.awaitPendingEncodes()
             assertEquals(burst, recycled)
+        } finally {
+            recorder.release()
+        }
+    }
+
+    @Test
+    fun exportWithNoFramesResumesRecordingAndClearsInFlight() = runBlocking {
+        val store = TimelapseStore(tempFolder.newFolder("tl_root_empty_export"))
+        val recorder = TimelapseRecorder(
+            store = store,
+            onRequestCapture = {},
+            onFlushPendingPbo = {},
+            onCancelPendingGlCapture = {},
+            mainDispatcher = Dispatchers.Unconfined
+        )
+        try {
+            recorder.initializeForProject(enabled = true, projectKey = "proj_empty", surfaceW = 1280, surfaceH = 800)
+            recorder.start(TimelapseFrameQuality.HIGH)
+            assertTrue(recorder.state.value is TimelapseState.Recording)
+
+            val errorReceived = CompletableDeferred<String>()
+            recorder.exportToMp4(
+                config = TimelapseExportConfig(),
+                backgroundColorRgb = 0xFFFFFF,
+                outputFile = tempFolder.newFile("empty.mp4"),
+                onSuccess = { errorReceived.complete("unexpected success") },
+                onError = { errorReceived.complete(it) }
+            )
+
+            assertEquals("No frames recorded yet", withTimeout(3000L) { errorReceived.await() })
+            assertTrue(recorder.state.value is TimelapseState.Recording)
+            assertFalse(TimelapseRecorder.isExportInFlight())
         } finally {
             recorder.release()
         }
