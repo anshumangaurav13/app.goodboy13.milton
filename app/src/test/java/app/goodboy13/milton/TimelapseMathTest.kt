@@ -4,10 +4,13 @@ import app.goodboy13.milton.core.timelapse.CaptureRectPx
 import app.goodboy13.milton.core.timelapse.TimelapseExportConfig
 import app.goodboy13.milton.core.timelapse.TimelapseMath
 import app.goodboy13.milton.core.timelapse.TimelapseResolutionPreset
+import app.goodboy13.milton.core.timelapse.TimelapseVideoExporter
 import app.goodboy13.milton.core.timelapse.TimelapseVideoQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -146,5 +149,65 @@ class TimelapseMathTest {
         assertEquals(TimelapseMath.computeFrameHash(a), TimelapseMath.computeFrameHash(b))
         b[1234] = 0x00
         assertNotEquals(TimelapseMath.computeFrameHash(a), TimelapseMath.computeFrameHash(b))
+    }
+
+    @Test
+    fun exportValidationRejectsEmptyTruncatedAndIncompleteMp4s() {
+        // Exact failure observed on device: 3232-byte container with 0 frames written
+        assertNotNull(
+            TimelapseVideoExporter.validateExportResult(
+                muxerStarted = true,
+                sawEndOfStream = true,
+                writtenFrames = 0,
+                expectedFrames = 85,
+                outputBytes = 3232L
+            )
+        )
+        // Exact failure observed on device: truncated 4/85 or 85/300 frames
+        assertNotNull(
+            TimelapseVideoExporter.validateExportResult(
+                muxerStarted = true,
+                sawEndOfStream = true,
+                writtenFrames = 4,
+                expectedFrames = 85,
+                outputBytes = 9243L
+            )
+        )
+        assertNotNull(
+            TimelapseVideoExporter.validateExportResult(
+                muxerStarted = false,
+                sawEndOfStream = true,
+                writtenFrames = 85,
+                expectedFrames = 85,
+                outputBytes = 95175L
+            )
+        )
+        assertNotNull(
+            TimelapseVideoExporter.validateExportResult(
+                muxerStarted = true,
+                sawEndOfStream = false,
+                writtenFrames = 85,
+                expectedFrames = 85,
+                outputBytes = 95175L
+            )
+        )
+        assertNotNull(
+            TimelapseVideoExporter.validateExportResult(
+                muxerStarted = true,
+                sawEndOfStream = true,
+                writtenFrames = 85,
+                expectedFrames = 85,
+                outputBytes = 0L
+            )
+        )
+        assertNull(
+            TimelapseVideoExporter.validateExportResult(
+                muxerStarted = true,
+                sawEndOfStream = true,
+                writtenFrames = 85,
+                expectedFrames = 85,
+                outputBytes = 95175L
+            )
+        )
     }
 }
