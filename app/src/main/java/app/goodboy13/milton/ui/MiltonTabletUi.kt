@@ -296,12 +296,14 @@ fun MiltonTabletUi(
                 hasReferenceImages = referenceImages.isNotEmpty(),
                 onAddReferenceImage = { imagePickerLauncher.launch("image/*") },
                 onClearReferenceImages = { referenceImages = emptyList() },
+                stabilizer = state.stabilizer,
+                onStabilizerChange = actions.onStabilizerChange,
                 isStrokePredictionEnabled = state.tool.isStrokePredictionEnabled,
                 onToggleStrokePrediction = actions.tool.onToggleStrokePrediction,
                 onToggleTimelapse = actions.timelapse.onEnabledChanged,
                 onResetView = actions.viewport.onResetCanvas,
                 onShowKeyboardShortcuts = actions.document.onShowKeyboardShortcuts,
-                onIsEditingTitleChange = { active -> actions.document.onTextInputActiveChanged("title", active) }
+                onTextInputActiveChanged = actions.document.onTextInputActiveChanged
             )
         }
         val topRightCluster: @Composable () -> Unit = {
@@ -517,8 +519,6 @@ fun MiltonTabletUi(
                     onBrushTiltChange = actions.tool.onBrushTiltChange,
                     brushFlow = state.tool.brushFlow,
                     onBrushFlowChange = actions.tool.onBrushFlowChange,
-                    brushStabilizer = state.tool.brushStabilizer,
-                    onBrushStabilizerChange = actions.tool.onBrushStabilizerChange,
                     brushColorRgb = state.tool.brushColorRgb,
                     sizeBezierConfig = state.tool.sizeBezierConfig,
                     onSizeBezierConfigChange = actions.tool.onSizeBezierConfigChange,

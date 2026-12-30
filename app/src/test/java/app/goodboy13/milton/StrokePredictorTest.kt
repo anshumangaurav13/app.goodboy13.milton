@@ -16,10 +16,10 @@ class StrokePredictorTest {
         val props = BrushProperties(
             size = 24f,
             opacity = 0.8f,
-            stabilizer = 0.65f,
             spacing = 0.2f
         )
         val engine = BrushEngine(props)
+        engine.stabilizer = 0.65f
         val state = FloatArray(12)
 
         engine.startStroke(0f, 0f, 0.8f, 0L)
@@ -32,7 +32,7 @@ class StrokePredictorTest {
 
         val pred = StrokePredictor.buildPrediction(
             state = state,
-            stabilizer = props.stabilizer,
+            stabilizer = engine.stabilizer,
             zoom = 1.0f,
             colorRgb = props.colorRgb,
             brushMode = props.brushMode,
@@ -47,14 +47,15 @@ class StrokePredictorTest {
 
     @Test
     fun testPredictionReturnsNullWhenStationaryAtStart() {
-        val engine = BrushEngine(BrushProperties(size = 20f, stabilizer = 0.5f))
+        val engine = BrushEngine(BrushProperties(size = 20f))
+        engine.stabilizer = 0.5f
         val state = FloatArray(12)
         engine.startStroke(50f, 50f, 0.5f, 0L)
 
         assertTrue(engine.getPredictionState(state))
         val pred = StrokePredictor.buildPrediction(
             state = state,
-            stabilizer = 0.5f,
+            stabilizer = engine.stabilizer,
             zoom = 1.0f,
             colorRgb = 0,
             brushMode = 1,

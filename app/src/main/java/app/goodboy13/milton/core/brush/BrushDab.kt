@@ -48,7 +48,6 @@ data class BrushProperties(
     var flow: Float = BrushDefaults.getDefaultFlow(BrushType.PENCIL),
     var isEraser: Boolean = BrushDefaults.getDefaultIsEraser(BrushType.PENCIL),
     var brushMode: Int = BrushDefaults.getDefaultBrushMode(BrushType.PENCIL),
-    var stabilizer: Float = BrushDefaults.getDefaultStabilizer(BrushType.PENCIL),
     var sizeBezierConfig: BezierControlPoints = BrushDefaults.getDefaultSizeBezier(BrushType.PENCIL),
     var sizeVelocityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultSizeVelocityBezier(BrushType.PENCIL),
     var opacityBezierConfig: BezierControlPoints = BrushDefaults.getDefaultOpacityBezier(BrushType.PENCIL),
@@ -105,7 +104,6 @@ data class BrushProperties(
 
     private val savedSizes = BrushType.values().associateWith { BrushDefaults.getDefaultSize(it) }.toMutableMap()
     private val savedOpacities = BrushType.values().associateWith { BrushDefaults.getDefaultOpacity(it) }.toMutableMap()
-    private val savedStabilizers = BrushType.values().associateWith { BrushDefaults.getDefaultStabilizer(it) }.toMutableMap()
     private val savedTilts = BrushType.values().associateWith { BrushDefaults.getDefaultTilt(it) }.toMutableMap()
     private val savedFlows = BrushType.values().associateWith { BrushDefaults.getDefaultFlow(it) }.toMutableMap()
     private val savedHardnesses = BrushType.values().associateWith { BrushDefaults.getDefaultHardness(it) }.toMutableMap()
@@ -162,7 +160,6 @@ data class BrushProperties(
         paperBite = preset.paperBite
         tilt = preset.tilt
         flow = preset.flow
-        stabilizer = preset.stabilizer
         sizeBezierConfig = preset.sizeBezier
         sizeVelocityBezierConfig = preset.sizeVelocityBezier
         opacityBezierConfig = preset.opacityBezier
@@ -178,7 +175,6 @@ data class BrushProperties(
         if (saveCurrentFirst) {
             savedSizes[brushType] = size
             savedOpacities[brushType] = opacity
-            savedStabilizers[brushType] = stabilizer
             savedTilts[brushType] = tilt
             savedFlows[brushType] = flow
             savedHardnesses[brushType] = hardness
@@ -210,7 +206,6 @@ data class BrushProperties(
         brushType = type
         size = savedSizes[type] ?: BrushDefaults.getDefaultSize(type)
         opacity = savedOpacities[type] ?: BrushDefaults.getDefaultOpacity(type)
-        stabilizer = savedStabilizers[type] ?: BrushDefaults.getDefaultStabilizer(type)
         tilt = savedTilts[type] ?: BrushDefaults.getDefaultTilt(type)
         flow = savedFlows[type] ?: BrushDefaults.getDefaultFlow(type)
         hardness = savedHardnesses[type] ?: BrushDefaults.getDefaultHardness(type)
@@ -251,7 +246,6 @@ data class BrushProperties(
         for (t in BrushType.values()) {
             savedSizes[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSize(context, t, savedSizes[t] ?: BrushDefaults.getDefaultSize(t))
             savedOpacities[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolOpacity(context, t, savedOpacities[t] ?: BrushDefaults.getDefaultOpacity(t))
-            savedStabilizers[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolStabilizer(context, t, savedStabilizers[t] ?: BrushDefaults.getDefaultStabilizer(t))
             savedTilts[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolTilt(context, t, savedTilts[t] ?: BrushDefaults.getDefaultTilt(t))
             savedFlows[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolFlow(context, t, savedFlows[t] ?: BrushDefaults.getDefaultFlow(t))
             savedHardnesses[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolHardness(context, t, savedHardnesses[t] ?: BrushDefaults.getDefaultHardness(t))
@@ -324,7 +318,6 @@ data class BrushProperties(
     fun savePreferences(context: android.content.Context) {
         savedSizes[brushType] = size
         savedOpacities[brushType] = opacity
-        savedStabilizers[brushType] = stabilizer
         savedTilts[brushType] = tilt
         savedFlows[brushType] = flow
         savedHardnesses[brushType] = hardness
@@ -361,7 +354,6 @@ data class BrushProperties(
         for (t in BrushType.values()) {
             savedSizes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSize(context, t, it) }
             savedOpacities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacity(context, t, it) }
-            savedStabilizers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolStabilizer(context, t, it) }
             savedTilts[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTilt(context, t, it) }
             savedFlows[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlow(context, t, it) }
             savedHardnesses[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardness(context, t, it) }

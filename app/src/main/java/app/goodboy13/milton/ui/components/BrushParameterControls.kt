@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -62,11 +64,20 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -121,6 +132,7 @@ fun ValueDragControl(
     modifier: Modifier = Modifier
 ) {
     var isDragging by remember { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
     var isEditingText by remember { mutableStateOf(false) }
     var editText by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
@@ -168,10 +180,32 @@ fun ValueDragControl(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
             .background(if (isEditingText) MiltonUiTokens.Surface0 else MiltonUiTokens.Surface3)
             .then(
-                if (isEditingText) Modifier.border(2.5.dp, MiltonUiTokens.AccentHalo, RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                if (isEditingText || isFocused) Modifier.border(2.5.dp, MiltonUiTokens.AccentHalo, RoundedCornerShape(MiltonUiTokens.RadiusInner))
                 else if (isDragging) Modifier.border(1.dp, fillColor, RoundedCornerShape(MiltonUiTokens.RadiusInner))
                 else Modifier
             )
+            .semantics(mergeDescendants = !isEditingText) {
+                if (!isEditingText) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange)
+                    setProgress {
+                        onValueChange(it.coerceIn(valueRange))
+                        true
+                    }
+                }
+            }
+            .onKeyEvent { event ->
+                if (isEditingText || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val step = if (displayDecimals == 0) 1f else 0.1f
+                val next = when (event.key) {
+                    Key.DirectionLeft -> value - step
+                    Key.DirectionRight -> value + step
+                    else -> return@onKeyEvent false
+                }
+                onValueChange(next.coerceIn(valueRange))
+                true
+            }
+            .onFocusChanged { isFocused = it.isFocused }
+            .focusable(enabled = !isEditingText)
             .pointerInput(valueRange, isEditingText) {
                 if (isEditingText) return@pointerInput
                 val touchSlop = viewConfiguration.touchSlop
@@ -1141,8 +1175,6 @@ fun BrushStudioPopover(
     onBrushTiltChange: (Float) -> Unit = {},
     brushFlow: Float = 1.0f,
     onBrushFlowChange: (Float) -> Unit = {},
-    brushStabilizer: Float = 0.0f,
-    onBrushStabilizerChange: (Float) -> Unit = {},
     brushColorRgb: Int,
     sizeBezierConfig: BezierControlPoints,
     onSizeBezierConfigChange: (BezierControlPoints) -> Unit,
@@ -1813,17 +1845,6 @@ fun BrushStudioPopover(
                         )
                     }
                 }
-
-                ValueDragControl(
-                    label = "StreamLine",
-                    value = brushStabilizer * 100f,
-                    onValueChange = { onBrushStabilizerChange(it / 100f) },
-                    valueRange = 0f..100f,
-                    unit = "%",
-                    displayDecimals = 0,
-                    fillColor = MiltonUiTokens.AccentDynamics,
-                    onTextInputActiveChanged = onTextInputActiveChanged
-                )
             }
         }
     }

@@ -256,6 +256,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val actions = CanvasUiActions(
+                    onStabilizerChange = { viewModel.setStabilizer(it, canvasView) },
                     tool = ToolActions(
                         onBrushTypeChange = { viewModel.setBrushType(it, canvasView) },
                         onBrushSizeChange = { viewModel.setBrushSize(it, canvasView) },
@@ -264,7 +265,6 @@ class MainActivity : ComponentActivity() {
                         onBrushSpacingChange = { viewModel.setBrushSpacing(it, canvasView) },
                         onBrushTiltChange = { viewModel.setBrushTilt(it, canvasView) },
                         onBrushFlowChange = { viewModel.setBrushFlow(it, canvasView) },
-                        onBrushStabilizerChange = { viewModel.setBrushStabilizer(it, canvasView) },
                         onBrushColorChange = { viewModel.setBrushColor(it, canvasView) },
                         onSizeBezierConfigChange = { viewModel.setSizeBezierConfig(it, canvasView) },
                         onSizeVelocityBezierConfigChange = { viewModel.setSizeVelocityBezierConfig(it, canvasView) },

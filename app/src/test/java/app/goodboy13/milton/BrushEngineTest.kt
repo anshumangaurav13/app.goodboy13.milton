@@ -5,7 +5,11 @@ import app.goodboy13.milton.core.brush.BrushEngine
 import app.goodboy13.milton.core.brush.BrushProperties
 import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
+import app.goodboy13.milton.core.constants.BrushDefaults
+import app.goodboy13.milton.core.preferences.ToolPreferences
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,7 +29,7 @@ class BrushEngineTest {
 
     @Test
     fun testStrokeInterpolation() {
-        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.2f, stabilizer = 0f))
+        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.2f))
         engine.startStroke(0f, 0f, 1f)
         val dabs = engine.addPoint(100f, 0f, 1f)
 
@@ -39,7 +43,7 @@ class BrushEngineTest {
     @Test
     fun testMicroMovementInterpolation() {
         // High frequency events (e.g. 240Hz stylus) where each event moves only 0.5px
-        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.15f, stabilizer = 0f))
+        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.15f))
         engine.startStroke(0f, 0f, 1f)
 
         var totalDabs = 0
@@ -117,7 +121,7 @@ class BrushEngineTest {
     @Test
     fun testDirectPressureResponseNoEma() {
         // Without EMA, a pressure step should immediately reflect on the next dab
-        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.5f, stabilizer = 0f))
+        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.5f))
         engine.startStroke(0f, 0f, 0.2f)
         val dabs = engine.addPoint(50f, 0f, 0.9f)
 
@@ -133,7 +137,8 @@ class BrushEngineTest {
 
     @Test
     fun testStabilizerStopsAtSmoothedPositionOnLift() {
-        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.1f, stabilizer = 0.5f))
+        val engine = BrushEngine(BrushProperties(size = 20f, spacing = 0.1f))
+        engine.stabilizer = 0.5f
         engine.startStroke(0f, 0f, 1f, 0L)
 
         // Abrupt jump to (100, 0) over 100ms
@@ -148,28 +153,43 @@ class BrushEngineTest {
     }
 
     @Test
-    fun testDefaultStabilizerValues() {
-        val props = BrushProperties()
-        // Default tool is Pencil: 0%
-        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
+    fun stabilizerSurvivesToolAndPresetChanges() {
+        val engine = BrushEngine()
+        fun strokeLag(): Float {
+            val state = FloatArray(12)
+            engine.startStroke(0f, 0f, 1f, 0L)
+            engine.addPoint(100f, 0f, 1f, 16L)
+            assertTrue(engine.getPredictionState(state))
+            engine.endStroke()
+            return state[2] - state[0] // Raw stylus X minus stabilized X.
+        }
 
-        props.applyPreset(BrushType.PEN)
-        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
+        assertEquals(0f, strokeLag(), 0.001f)
+        engine.stabilizer = 0.62f
+        val lag = strokeLag()
+        assertTrue(lag > 0f)
+        engine.properties.applyPreset(BrushType.PEN)
+        assertEquals(lag, strokeLag(), 0.001f)
+        engine.properties.applyPreset(BrushType.ERASER)
+        assertEquals(lag, strokeLag(), 0.001f)
+        engine.properties.applyPreset(BrushType.PAINTBRUSH)
+        engine.properties.applyGraphitePreset(BrushDefaults.PAINT_PRESETS.first())
+        assertEquals(lag, strokeLag(), 0.001f)
+        engine.properties.applyPreset(BrushType.PENCIL)
+        val legacy = ToolPreferences.deserializePresets("""[{"name":"Old Inker","stabilizer":0.1}]""").single()
+        engine.properties.applyGraphitePreset(legacy)
+        assertEquals(lag, strokeLag(), 0.001f)
 
-        props.applyPreset(BrushType.PENCIL)
-        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
-
-        props.applyPreset(BrushType.PAINTBRUSH)
-        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
-
-        props.applyPreset(BrushType.ERASER)
-        org.junit.Assert.assertEquals(0.0f, props.stabilizer, 0.001f)
+        engine.stabilizer = 0f
+        engine.properties.applyGraphitePreset(BrushDefaults.GRAPHITE_PRESETS.first())
+        assertEquals(0f, strokeLag(), 0.001f)
     }
 
     @Test
     fun testStabilizerRateInvariance() {
         // High polling rate (10 steps of 4ms = 40ms) vs 1 step of 40ms
-        val engineFast = BrushEngine(BrushProperties(size = 20f, spacing = 0.1f, stabilizer = 0.15f))
+        val engineFast = BrushEngine(BrushProperties(size = 20f, spacing = 0.1f))
+        engineFast.stabilizer = 0.15f
         engineFast.startStroke(0f, 0f, 1f, 0L)
         var lastFastX = 0f
         for (i in 1..10) {
@@ -177,7 +197,8 @@ class BrushEngineTest {
             if (dabs.isNotEmpty()) lastFastX = dabs.last().x
         }
 
-        val engineSlow = BrushEngine(BrushProperties(size = 20f, spacing = 0.1f, stabilizer = 0.15f))
+        val engineSlow = BrushEngine(BrushProperties(size = 20f, spacing = 0.1f))
+        engineSlow.stabilizer = 0.15f
         engineSlow.startStroke(0f, 0f, 1f, 0L)
         val dabsSlow = engineSlow.addPoint(100f, 0f, 1f, 40L)
         val lastSlowX = if (dabsSlow.isNotEmpty()) dabsSlow.last().x else 0f
@@ -264,7 +285,6 @@ class BrushEngineTest {
         assertEquals(0.24f, props.minDensity, 0.001f)
         assertEquals(0.80f, props.maxDensity, 0.001f)
         assertEquals(0.70f, props.tilt, 0.001f)
-        assertEquals(0.0f, props.stabilizer, 0.001f)
         assertEquals(0.16f, props.pooling, 0.001f)
         assertEquals(0.28f, props.skip, 0.001f)
         assertEquals(0.14f, props.jitter, 0.001f)
@@ -385,7 +405,6 @@ class BrushEngineTest {
             maxDensity = 0.98f,
             tilt = 0.65f,
             flow = 0.75f,
-            stabilizer = 0.08f,
             wetness = 0.62f,
             multiply = 0.84f,
             pooling = 0.52f,
@@ -404,8 +423,9 @@ class BrushEngineTest {
             isCustom = true
         )
 
-        val serialized = app.goodboy13.milton.core.preferences.ToolPreferences.serializePresets(listOf(custom))
-        val deserialized = app.goodboy13.milton.core.preferences.ToolPreferences.deserializePresets(serialized)
+        val serialized = ToolPreferences.serializePresets(listOf(custom))
+        assertFalse(JSONArray(serialized).getJSONObject(0).has("stabilizer"))
+        val deserialized = ToolPreferences.deserializePresets(serialized)
 
         assertEquals(1, deserialized.size)
         val loaded = deserialized[0]
@@ -422,7 +442,6 @@ class BrushEngineTest {
         assertEquals(0.98f, loaded.maxDensity, 0.001f)
         assertEquals(0.65f, loaded.tilt, 0.001f)
         assertEquals(0.75f, loaded.flow, 0.001f)
-        assertEquals(0.08f, loaded.stabilizer, 0.001f)
         assertEquals(0.62f, loaded.wetness, 0.001f)
         assertEquals(0.84f, loaded.multiply, 0.001f)
         assertEquals(0.52f, loaded.pooling, 0.001f)
@@ -456,7 +475,6 @@ class BrushEngineTest {
             hardness = 0.80f,
             flow = 0.50f,
             spacing = 0.2f,
-            stabilizer = 0f,
             sizeBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,
             sizeVelocityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.25f),
             opacityBezierConfig = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL,

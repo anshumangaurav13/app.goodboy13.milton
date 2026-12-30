@@ -22,6 +22,7 @@ object ToolPreferences {
     private const val KEY_ACTIVE_BRUSH_TYPE = "active_brush_type"
     private const val KEY_BRUSH_COLOR = "brush_color"
     private const val KEY_RECENT_COLORS = "recent_colors"
+    private const val KEY_STABILIZER = "stabilizer"
     private const val KEY_STROKE_PREDICTION = "stroke_prediction_enabled"
     private const val KEY_COLOR_WHEEL_MODE = "color_wheel_mode"
 
@@ -63,29 +64,27 @@ object ToolPreferences {
         return getPrefs(context).getFloat("opacity_${type.name}", defaultOpacity)
     }
 
-    // --- Per-Tool Stabilizer ---
-    fun migrateStabilizerDefaults(context: Context) {
+    // --- Global stroke stabilization ---
+    fun loadStabilizer(context: Context): Float {
         val prefs = getPrefs(context)
-        if (!prefs.getBoolean("migrated_stabilizer_zero_v1", false)) {
-            val editor = prefs.edit()
-            for (type in BrushType.values()) {
-                val legacyVal = prefs.getFloat("stabilizer_${type.name}", -1f)
-                if (legacyVal in listOf(0.10f, 0.08f, 0.05f, 0.06f, 0.03f, -1f)) {
-                    editor.remove("stabilizer_${type.name}")
-                }
-            }
-            editor.putBoolean("migrated_stabilizer_zero_v1", true)
-            editor.apply()
+        if (prefs.contains(KEY_STABILIZER)) {
+            return prefs.getFloat(KEY_STABILIZER, BrushDefaults.DEFAULT_STABILIZER)
         }
+
+        // Carry over the last active tool once, honoring the old zero-default migration.
+        val active = loadActiveBrushType(context)
+        val previous = prefs.getFloat("stabilizer_${active.name}", BrushDefaults.DEFAULT_STABILIZER)
+        val oldDefault = !prefs.getBoolean("migrated_stabilizer_zero_v1", false) &&
+            previous in listOf(0.10f, 0.08f, 0.05f, 0.06f, 0.03f)
+        val initial = if (oldDefault) BrushDefaults.DEFAULT_STABILIZER else previous.coerceIn(0f, 1f)
+        val editor = prefs.edit().putFloat(KEY_STABILIZER, initial)
+        for (type in BrushType.entries) editor.remove("stabilizer_${type.name}")
+        editor.remove("migrated_stabilizer_zero_v1").apply()
+        return initial
     }
 
-    fun saveToolStabilizer(context: Context, type: BrushType, stabilizer: Float) {
-        getPrefs(context).edit().putFloat("stabilizer_${type.name}", stabilizer).apply()
-    }
-
-    fun loadToolStabilizer(context: Context, type: BrushType, defaultStabilizer: Float = BrushDefaults.getDefaultStabilizer(type)): Float {
-        migrateStabilizerDefaults(context)
-        return getPrefs(context).getFloat("stabilizer_${type.name}", defaultStabilizer)
+    fun saveStabilizer(context: Context, stabilizer: Float) {
+        getPrefs(context).edit().putFloat(KEY_STABILIZER, stabilizer).apply()
     }
 
     // --- Per-Tool Hardness (Graphite Grade) ---
@@ -397,7 +396,6 @@ object ToolPreferences {
                 put("tilt", p.tilt.toDouble())
                 put("flow", p.flow.toDouble())
                 put("spacing", p.spacing.toDouble())
-                put("stabilizer", p.stabilizer.toDouble())
                 put("wetness", p.wetness.toDouble())
                 put("multiply", p.multiply.toDouble())
                 put("pooling", p.pooling.toDouble())
@@ -453,7 +451,6 @@ object ToolPreferences {
                         tilt = obj.optDouble("tilt", 0.50).toFloat(),
                         flow = obj.optDouble("flow", 1.0).toFloat(),
                         spacing = obj.optDouble("spacing", BrushDefaults.PENCIL.spacing.toDouble()).toFloat(),
-                        stabilizer = obj.optDouble("stabilizer", 0.0).toFloat(),
                         sizeBezier = jsonToBezier(obj.optJSONObject("sizeBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD),
                         sizeVelocityBezier = jsonToBezier(obj.optJSONObject("sizeVelocityBezier"), neutral),
                         opacityBezier = jsonToBezier(obj.optJSONObject("opacityBezier"), app.goodboy13.milton.core.model.PressureCurveDefaults.STANDARD),

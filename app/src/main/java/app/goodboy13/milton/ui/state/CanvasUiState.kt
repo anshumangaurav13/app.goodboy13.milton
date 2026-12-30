@@ -31,7 +31,6 @@ data class ToolUiState(
     val brushType: BrushType = BrushType.PENCIL,
     val brushSize: Float = BrushDefaults.getDefaultSize(BrushType.PENCIL),
     val brushOpacity: Float = BrushDefaults.getDefaultOpacity(BrushType.PENCIL),
-    val brushStabilizer: Float = BrushDefaults.getDefaultStabilizer(BrushType.PENCIL),
     val brushHardness: Float = BrushDefaults.getDefaultHardness(BrushType.PENCIL),
     val brushSpacing: Float = BrushDefaults.getDefaultSpacing(BrushType.PENCIL),
     val brushTilt: Float = BrushDefaults.getDefaultTilt(BrushType.PENCIL),
@@ -202,6 +201,7 @@ data class LayersUiState(
  */
 data class CanvasUiState(
     val tool: ToolUiState = ToolUiState(),
+    val stabilizer: Float = BrushDefaults.DEFAULT_STABILIZER,
     val viewport: ViewportUiState = ViewportUiState(),
     val document: DocumentUiState = DocumentUiState(),
     val layers: LayersUiState = LayersUiState(),

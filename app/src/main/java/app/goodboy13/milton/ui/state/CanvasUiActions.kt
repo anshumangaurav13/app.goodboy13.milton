@@ -12,7 +12,6 @@ data class ToolActions(
     val onBrushTypeChange: (BrushType) -> Unit = {},
     val onBrushSizeChange: (Float) -> Unit = {},
     val onBrushOpacityChange: (Float) -> Unit = {},
-    val onBrushStabilizerChange: (Float) -> Unit = {},
     val onBrushHardnessChange: (Float) -> Unit = {},
     val onBrushSpacingChange: (Float) -> Unit = {},
     val onBrushTiltChange: (Float) -> Unit = {},
@@ -167,6 +166,7 @@ data class TimelapseActions(
  */
 data class CanvasUiActions(
     val tool: ToolActions = ToolActions(),
+    val onStabilizerChange: (Float) -> Unit = {},
     val viewport: ViewportActions = ViewportActions(),
     val document: DocumentActions = DocumentActions(),
     val layers: LayerActions = LayerActions(),

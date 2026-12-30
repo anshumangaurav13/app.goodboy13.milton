@@ -14,6 +14,7 @@ import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.model.BezierControlPoints
+import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.storage.CanvasExportEngine
 import app.goodboy13.milton.core.storage.DocumentMetadata
@@ -51,7 +52,6 @@ class CanvasViewModel : ViewModel() {
         CanvasUiState(
             tool = ToolUiState(
                 brushType = BrushType.PENCIL,
-                brushStabilizer = BrushDefaults.getDefaultStabilizer(BrushType.PENCIL),
                 brushColorRgb = 0xFF333333.toInt(),
                 recentColors = listOf(
                     0xFF333333.toInt(), // Graphite Default
@@ -274,10 +274,11 @@ class CanvasViewModel : ViewModel() {
         val recents = app.goodboy13.milton.core.preferences.ToolPreferences.loadRecentColors(context)
         val customPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPresets(context)
         val customPaintPresets = app.goodboy13.milton.core.preferences.ToolPreferences.loadCustomPaintPresets(context)
-        val strokePrediction = app.goodboy13.milton.core.preferences.ToolPreferences.loadStrokePredictionEnabled(context)
-        canvasView.isStrokePredictionEnabled = strokePrediction
+        canvasView.brushEngine.stabilizer = ToolPreferences.loadStabilizer(context)
+        canvasView.isStrokePredictionEnabled = ToolPreferences.loadStrokePredictionEnabled(context)
         _uiState.update { state ->
             state.copy(
+                stabilizer = canvasView.brushEngine.stabilizer,
                 tool = state.tool.copy(
                     brushType = activeType,
                     brushSize = canvasView.brushSize,
@@ -286,7 +287,6 @@ class CanvasViewModel : ViewModel() {
                     brushSpacing = canvasView.brushSpacing,
                     brushTilt = canvasView.brushTilt,
                     brushFlow = canvasView.brushFlow,
-                    brushStabilizer = canvasView.brushStabilizer,
                     brushColorRgb = color,
                     sizeBezierConfig = canvasView.sizeBezierConfig,
                     sizeVelocityBezierConfig = canvasView.sizeVelocityBezierConfig,
@@ -333,7 +333,6 @@ class CanvasViewModel : ViewModel() {
                     brushSpacing = canvasView.brushSpacing,
                     brushTilt = canvasView.brushTilt,
                     brushFlow = canvasView.brushFlow,
-                    brushStabilizer = canvasView.brushStabilizer,
                     sizeBezierConfig = canvasView.sizeBezierConfig,
                     sizeVelocityBezierConfig = canvasView.sizeVelocityBezierConfig,
                     opacityBezierConfig = canvasView.opacityBezierConfig,
@@ -473,7 +472,6 @@ class CanvasViewModel : ViewModel() {
                     brushSpacing = canvasView.brushSpacing,
                     brushTilt = canvasView.brushTilt,
                     brushFlow = canvasView.brushFlow,
-                    brushStabilizer = canvasView.brushStabilizer,
                     sizeBezierConfig = canvasView.sizeBezierConfig,
                     sizeVelocityBezierConfig = canvasView.sizeVelocityBezierConfig,
                     opacityBezierConfig = canvasView.opacityBezierConfig,
@@ -714,12 +712,11 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(brushFlow = clamped)) }
     }
 
-    fun setBrushStabilizer(stabilizer: Float, canvasView: MiltonCanvasView) {
-        canvasView.brushStabilizer = stabilizer
-        appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolStabilizer(ctx, canvasView.brushType, stabilizer)
-        }
-        _uiState.update { it.copy(tool = it.tool.copy(brushStabilizer = stabilizer)) }
+    fun setStabilizer(value: Float, canvasView: MiltonCanvasView) {
+        canvasView.brushEngine.stabilizer = value
+        val stabilizer = canvasView.brushEngine.stabilizer
+        ToolPreferences.saveStabilizer(canvasView.context, stabilizer)
+        _uiState.update { it.copy(stabilizer = stabilizer) }
     }
 
     fun setBrushColor(colorRgb: Int, canvasView: MiltonCanvasView) {
@@ -981,7 +978,6 @@ class CanvasViewModel : ViewModel() {
         canvasView.paperBite = preset.paperBite
         canvasView.brushTilt = preset.tilt
         canvasView.brushFlow = preset.flow
-        canvasView.brushStabilizer = preset.stabilizer
         canvasView.sizeBezierConfig = preset.sizeBezier
         canvasView.sizeVelocityBezierConfig = preset.sizeVelocityBezier
         canvasView.opacityBezierConfig = preset.opacityBezier
@@ -1026,7 +1022,6 @@ class CanvasViewModel : ViewModel() {
                     paperBite = preset.paperBite,
                     brushTilt = preset.tilt,
                     brushFlow = preset.flow,
-                    brushStabilizer = preset.stabilizer,
                     sizeBezierConfig = preset.sizeBezier,
                     sizeVelocityBezierConfig = preset.sizeVelocityBezier,
                     opacityBezierConfig = preset.opacityBezier,
@@ -1069,7 +1064,6 @@ class CanvasViewModel : ViewModel() {
             tilt = canvasView.brushTilt,
             flow = canvasView.brushFlow,
             spacing = canvasView.brushSpacing,
-            stabilizer = canvasView.brushStabilizer,
             sizeBezier = canvasView.sizeBezierConfig,
             sizeVelocityBezier = canvasView.sizeVelocityBezierConfig,
             opacityBezier = canvasView.opacityBezierConfig,

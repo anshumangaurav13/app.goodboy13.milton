@@ -1,5 +1,6 @@
 package app.goodboy13.milton.core.brush
 
+import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.memory.NativeDabRingBuffer
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.native.MiltonNative
@@ -25,6 +26,10 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
         private set
 
     var viewportZoom: Float = 1.0f
+    var stabilizer: Float = BrushDefaults.DEFAULT_STABILIZER
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+        }
 
     var strokeState: StrokeLifecycleState = StrokeLifecycleState.Idle
         private set
@@ -56,7 +61,7 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
             properties.minRadius,
             properties.isEraser,
             properties.dabMode,
-            properties.stabilizer,
+            stabilizer,
             viewportZoom,
             properties.sizeBezierConfig.fillInto(bufSizeCurve),
             properties.sizeVelocityBezierConfig.fillInto(bufSizeVelCurve),
@@ -98,7 +103,7 @@ class BrushEngine(val properties: BrushProperties = BrushProperties()) {
                 properties.minRadius,
                 properties.isEraser,
                 properties.dabMode,
-                properties.stabilizer,
+                stabilizer,
                 viewportZoom,
                 properties.sizeBezierConfig.fillInto(bufSizeCurve),
                 properties.sizeVelocityBezierConfig.fillInto(bufSizeVelCurve),

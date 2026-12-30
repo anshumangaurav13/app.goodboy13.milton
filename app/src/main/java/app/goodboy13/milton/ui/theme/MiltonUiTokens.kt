@@ -232,7 +232,7 @@ object MiltonUiTokens {
     val AccentCaution @Composable get() = AccentCoverage
     val AccentCautionContainer @Composable get() = if (LocalDarkStudio.current) Color(0x33DC9849) else Color(0x24C27A2C)
 
-    // Pigment 4: Burnt / Terracotta Umber (dynamics, tilt, noise, skip, jitter, streamline)
+    // Pigment 4: Burnt / Terracotta Umber (dynamics, tilt, noise, skip, jitter, stabilizer)
     val AccentDynamics @Composable get() = if (LocalDarkStudio.current) Color(0xFFC2736D) else Color(0xFF8A4F4F)
 
     // --- Destructive (used for 450ms hold-to-sweep fill) ---

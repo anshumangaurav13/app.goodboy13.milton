@@ -224,12 +224,6 @@ class MiltonCanvasView @JvmOverloads constructor(
             brushEngine.properties.opacity = value
         }
 
-    var brushStabilizer: Float
-        get() = brushEngine.properties.stabilizer
-        set(value) {
-            brushEngine.properties.stabilizer = value
-        }
-
     var brushHardness: Float
         get() = brushEngine.properties.hardness
         set(value) {
@@ -418,7 +412,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         val prediction = if (canPredict && brushEngine.getPredictionState(predictionStateBuffer)) {
             app.goodboy13.milton.core.brush.StrokePredictor.buildPrediction(
                 state = predictionStateBuffer,
-                stabilizer = brushEngine.properties.stabilizer,
+                stabilizer = brushEngine.stabilizer,
                 zoom = renderer.viewport.zoom,
                 colorRgb = brushEngine.properties.colorRgb,
                 brushMode = strokeRingBuffer.getBrushMode(strokeRingBuffer.headIndex - 1L),

@@ -12,7 +12,6 @@ import app.goodboy13.milton.core.model.PressureCurveDefaults
 data class ToolPreset(
     val size: Float,
     val opacity: Float,
-    val stabilizer: Float,
     val hardness: Float,
     val tilt: Float,
     val flow: Float = 1.0f,
@@ -45,6 +44,7 @@ data class ToolPreset(
  */
 object BrushDefaults {
 
+    const val DEFAULT_STABILIZER = 0f
     const val DEFAULT_PARTICLE_NOISE = 0.38f
     const val DEFAULT_MIN_DENSITY = 0.24f
     const val DEFAULT_MAX_DENSITY = 0.80f
@@ -53,7 +53,6 @@ object BrushDefaults {
     val PEN = ToolPreset(
         size = 60.0f,
         opacity = 1.0f,
-        stabilizer = 0.0f,
         hardness = 0.94f,
         tilt = 0.0f,
         spacing = 0.10f,
@@ -71,7 +70,6 @@ object BrushDefaults {
     val PENCIL = ToolPreset(
         size = 28.0f,
         opacity = 0.48f,
-        stabilizer = 0.0f,
         hardness = 0.64f,
         tilt = 0.70f,
         flow = 1.0f,
@@ -96,7 +94,6 @@ object BrushDefaults {
     val PAINTBRUSH = ToolPreset(
         size = 120.0f,
         opacity = 1.0f,
-        stabilizer = 0.0f,
         hardness = 0.90f,
         tilt = 0.0f,
         flow = 1.0f,
@@ -121,7 +118,6 @@ object BrushDefaults {
     val ERASER = ToolPreset(
         size = 240.0f,
         opacity = 1.0f,
-        stabilizer = 0.0f,
         hardness = 0.85f,
         tilt = 0.0f,
         spacing = 0.10f,
@@ -137,7 +133,6 @@ object BrushDefaults {
     val LASSO = ToolPreset(
         size = 48.0f,
         opacity = 1.0f,
-        stabilizer = 0.0f,
         hardness = 1.0f,
         tilt = 0.0f,
         spacing = 0.10f,
@@ -148,7 +143,6 @@ object BrushDefaults {
     val LIQUIFY = ToolPreset(
         size = 300.0f,
         opacity = 1.0f,
-        stabilizer = 0.0f,
         hardness = 0.70f,
         tilt = 0.0f,
         spacing = 0.10f,
@@ -169,7 +163,6 @@ object BrushDefaults {
 
     fun getDefaultSize(type: BrushType): Float = getPreset(type).size
     fun getDefaultOpacity(type: BrushType): Float = getPreset(type).opacity
-    fun getDefaultStabilizer(type: BrushType): Float = getPreset(type).stabilizer
     fun getDefaultHardness(type: BrushType): Float = getPreset(type).hardness
     fun getDefaultTilt(type: BrushType): Float = getPreset(type).tilt
     fun getDefaultFlow(type: BrushType): Float = getPreset(type).flow
@@ -321,7 +314,6 @@ object BrushDefaults {
             maxDensity = 1.0f,
             tilt = 0.0f,
             flow = 1.0f,
-            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.16f),
             opacityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.92f, maxPercent = 1.0f),
             flowBezier = PressureCurveDefaults.linearRange(1.0f, 1.0f),
@@ -348,7 +340,6 @@ object BrushDefaults {
             maxDensity = 1.0f,
             tilt = 0.0f,
             flow = 1.0f,
-            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.STANDARD.copy(minPercent = 0.56f, maxPercent = 1.0f),
             sizeVelocityBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 1.0f, maxPercent = 0.88f),
             opacityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.38f, maxPercent = 1.0f),
@@ -380,7 +371,6 @@ object BrushDefaults {
             maxDensity = 1.0f,
             tilt = 0.25f,
             flow = 1.0f,
-            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.linearRange(0.08f, 1f),
             sizeVelocityBezier = PressureCurveDefaults.SOFT.copy(minPercent = 1.0f, maxPercent = 0.45f),
             opacityBezier = PressureCurveDefaults.FIRM.copy(minPercent = 0.65f, maxPercent = 1.0f),
@@ -407,7 +397,6 @@ object BrushDefaults {
             maxDensity = 0.92f,
             tilt = 1.05f,
             flow = 1.0f,
-            stabilizer = 0.0f,
             sizeBezier = PressureCurveDefaults.SOFT.copy(minPercent = 0.35f),
             opacityBezier = PressureCurveDefaults.linearRange(0.11f, 1f),
             hardnessBezier = PressureCurveDefaults.LINEAR.copy(minPercent = 0.45f, maxPercent = 1.0f),
@@ -657,7 +646,6 @@ data class GraphitePreset(
     val tilt: Float,
     val flow: Float = 1.0f,
     val spacing: Float = BrushDefaults.PENCIL.spacing,
-    val stabilizer: Float = 0.0f,
     val sizeBezier: BezierControlPoints = PressureCurveDefaults.STANDARD,
     val sizeVelocityBezier: BezierControlPoints = PressureCurveDefaults.NEUTRAL,
     val opacityBezier: BezierControlPoints = PressureCurveDefaults.STANDARD,

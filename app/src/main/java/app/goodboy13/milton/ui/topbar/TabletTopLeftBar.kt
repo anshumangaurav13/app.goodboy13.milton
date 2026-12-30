@@ -93,6 +93,7 @@ import app.goodboy13.milton.ui.components.HoverKeycap
 import app.goodboy13.milton.ui.components.InstrumentToggleSwitch
 import app.goodboy13.milton.ui.components.MonoEmptyState
 import app.goodboy13.milton.ui.components.SectionMicroLabel
+import app.goodboy13.milton.ui.components.ValueDragControl
 import app.goodboy13.milton.ui.components.detentClickable
 import app.goodboy13.milton.ui.components.detentPress
 import app.goodboy13.milton.ui.components.rememberReducedMotion
@@ -137,12 +138,14 @@ fun TabletTopLeftBar(
     hasReferenceImages: Boolean = false,
     onAddReferenceImage: () -> Unit = {},
     onClearReferenceImages: () -> Unit = {},
+    stabilizer: Float,
+    onStabilizerChange: (Float) -> Unit,
     isStrokePredictionEnabled: Boolean = false,
     onToggleStrokePrediction: () -> Unit = {},
     onToggleTimelapse: (Boolean) -> Unit = {},
     onResetView: () -> Unit = {},
     onShowKeyboardShortcuts: () -> Unit = {},
-    onIsEditingTitleChange: (Boolean) -> Unit = {}
+    onTextInputActiveChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     var isMenuExpanded by remember { mutableStateOf(false) }
     var activeSubmenu by remember { mutableStateOf(LeftBarSubmenu.NONE) }
@@ -170,12 +173,12 @@ fun TabletTopLeftBar(
 
     DisposableEffect(Unit) {
         onDispose {
-            onIsEditingTitleChange(false)
+            onTextInputActiveChanged("title", false)
         }
     }
 
     LaunchedEffect(isEditingTitle) {
-        onIsEditingTitleChange(isEditingTitle)
+        onTextInputActiveChanged("title", isEditingTitle)
         if (isEditingTitle) {
             focusRequester.requestFocus()
         } else {
@@ -322,6 +325,26 @@ fun TabletTopLeftBar(
 
                                 MenuSectionHeader("Canvas & Studio")
 
+                                ValueDragControl(
+                                    label = "Stabilizer",
+                                    value = stabilizer * 100f,
+                                    onValueChange = { onStabilizerChange(it / 100f) },
+                                    valueRange = 0f..100f,
+                                    unit = "%",
+                                    displayDecimals = 0,
+                                    fillColor = MiltonUiTokens.AccentDynamics,
+                                    height = MiltonUiTokens.TouchTargetMin,
+                                    onTextInputActiveChanged = { onTextInputActiveChanged("stabilizer", it) }
+                                )
+                                CompactMenuItem(
+                                    icon = Icons.Default.Timeline,
+                                    iconTint = if (isStrokePredictionEnabled) MiltonUiTokens.AccentSurface else MiltonUiTokens.TextSecondary,
+                                    text = "Stroke Prediction",
+                                    toggleValue = isStrokePredictionEnabled,
+                                    toggleColor = MiltonUiTokens.AccentSurface,
+                                    onClick = onToggleStrokePrediction
+                                )
+
                                 val options = studio.current
                                 CompactMenuItem(
                                     icon = Icons.Default.DarkMode,
@@ -375,14 +398,6 @@ fun TabletTopLeftBar(
                                         activeSubmenu = LeftBarSubmenu.NONE
                                         onResetView()
                                     }
-                                )
-                                CompactMenuItem(
-                                    icon = Icons.Default.Timeline,
-                                    iconTint = if (isStrokePredictionEnabled) MiltonUiTokens.AccentSurface else MiltonUiTokens.TextSecondary,
-                                    text = "Stroke Prediction",
-                                    toggleValue = isStrokePredictionEnabled,
-                                    toggleColor = MiltonUiTokens.AccentSurface,
-                                    onClick = onToggleStrokePrediction
                                 )
                                 CompactMenuItem(
                                     icon = Icons.Outlined.Videocam,
