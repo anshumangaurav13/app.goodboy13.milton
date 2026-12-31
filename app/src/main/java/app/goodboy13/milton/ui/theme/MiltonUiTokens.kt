@@ -56,6 +56,9 @@ object MiltonMotion {
 
     const val FastDurationMs = 80
     const val BaseDurationMs = 190
+    const val ToolHighlightMs = 120
+    const val PresetPreviewCrossfadeMs = 150
+    const val LayerReorderMs = 180
     const val PressScale = 0.985f
     const val HoldSweepMs = 450
 

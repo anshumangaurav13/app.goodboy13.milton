@@ -114,6 +114,7 @@ fun MiltonTabletUi(
     val scope = rememberCoroutineScope()
 
     var referenceImages by remember { mutableStateOf<List<ReferenceImageItem>>(emptyList()) }
+    var brushStudioMemory by remember { mutableStateOf(app.goodboy13.milton.ui.state.BrushStudioSessionMemory()) }
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -794,6 +795,8 @@ fun MiltonTabletUi(
                     onDeleteCustomPreset = actions.tool.onDeleteCustomPreset,
                     onBrushAdjustmentActiveChange = actions.tool.onBrushAdjustmentActiveChange,
                     onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("brush_studio", active) },
+                    sessionMemory = brushStudioMemory,
+                    onSessionMemoryChange = { brushStudioMemory = it },
                     onClose = { updateWindows { it.setStudio(false, compact) } },
                     containerHeight = containerH
                 )

@@ -2,6 +2,8 @@ package app.goodboy13.milton.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -95,7 +98,10 @@ import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.GraphitePreset
 import app.goodboy13.milton.ui.rail.FavoriteStar
 import app.goodboy13.milton.ui.state.BrushFavorites
+import app.goodboy13.milton.ui.state.BrushParamKey
 import app.goodboy13.milton.ui.state.BrushPin
+import app.goodboy13.milton.ui.state.BrushPresetDiff
+import app.goodboy13.milton.ui.state.BrushStudioSessionMemory
 import app.goodboy13.milton.ui.state.PresetFamily
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.model.PressureCurveDefaults
@@ -1202,14 +1208,22 @@ fun StrokePreviewBox(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
             .background(Color(previewBgInt))
     ) {
-        val img = renderedBitmap
-        if (img != null) {
-            Image(
-                bitmap = img,
-                contentDescription = "Stroke Preview",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.FillBounds
-            )
+        val reducedMotion = rememberReducedMotion()
+        Crossfade(
+            targetState = renderedBitmap,
+            animationSpec = tween(
+                durationMillis = if (reducedMotion) 0 else app.goodboy13.milton.ui.theme.MiltonMotion.PresetPreviewCrossfadeMs
+            ),
+            label = "PresetPreviewCrossfade"
+        ) { img ->
+            if (img != null) {
+                Image(
+                    bitmap = img,
+                    contentDescription = "Stroke Preview",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds
+                )
+            }
         }
     }
 }
@@ -1364,6 +1378,8 @@ fun BrushStudioPopover(
     onDeleteCustomPreset: (String) -> Unit = {},
     onBrushAdjustmentActiveChange: (isActive: Boolean, parameterLabel: String) -> Unit = { _, _ -> },
     onTextInputActiveChanged: (Boolean) -> Unit = {},
+    sessionMemory: BrushStudioSessionMemory = BrushStudioSessionMemory(),
+    onSessionMemoryChange: (BrushStudioSessionMemory) -> Unit = {},
     onClose: () -> Unit,
     containerHeight: Int,
     modifier: Modifier = Modifier
@@ -1375,6 +1391,13 @@ fun BrushStudioPopover(
     var expandedSection by remember { mutableStateOf<BrushStudioAccordion?>(null) }
     var newPresetName by remember { mutableStateOf("") }
     var presetToDelete by remember { mutableStateOf<String?>(null) }
+
+    val latestSessionMemory by rememberUpdatedState(sessionMemory)
+    val latestOnSessionMemoryChange by rememberUpdatedState(onSessionMemoryChange)
+
+    fun toggleMemorySection(key: String) {
+        latestOnSessionMemoryChange(latestSessionMemory.toggle(key))
+    }
 
     fun toggleSection(section: BrushStudioAccordion) {
         expandedSection = if (expandedSection == section) null else section
@@ -1400,7 +1423,63 @@ fun BrushStudioPopover(
         }
     }
 
-    val bodyScroll = rememberScrollState()
+    val bodyScroll = rememberScrollState(initial = sessionMemory.scrollOffsetPx)
+    LaunchedEffect(bodyScroll.value) {
+        if (bodyScroll.value != latestSessionMemory.scrollOffsetPx) {
+            latestOnSessionMemoryChange(latestSessionMemory.copy(scrollOffsetPx = bodyScroll.value))
+        }
+    }
+
+    val isPaint = brushType == BrushType.PAINTBRUSH
+    val isSketch = brushType == BrushType.PENCIL
+    val basePresets = if (isPaint) BrushDefaults.PAINT_PRESETS else BrushDefaults.GRAPHITE_PRESETS
+    val allPresets = remember(isPaint, customPresets) { basePresets + customPresets }
+    val selectedPresetObj = remember(isSketch, isPaint, allPresets, activePreset) {
+        if (isSketch || isPaint) allPresets.firstOrNull { it.name == activePreset } else null
+    }
+    val diff = remember(
+        selectedPresetObj, brushSize, brushOpacity, brushHardness, brushFlow, brushSpacing, brushTilt,
+        tip, tipRotation, grainType, grainScale, grainDepth, grainRotation,
+        particleNoise, paperBite, brushWetness, brushColorMix, brushImpasto,
+        brushMultiply, brushPooling, brushSkip, brushJitter,
+        sizeBezierConfig, sizeVelocityBezierConfig, opacityBezierConfig, opacityVelocityBezierConfig,
+        hardnessBezierConfig, hardnessVelocityBezierConfig, flowBezierConfig, flowVelocityBezierConfig,
+        tiltBezierConfig
+    ) {
+        BrushPresetDiff.compute(
+            preset = selectedPresetObj,
+            brushSize = brushSize,
+            brushOpacity = brushOpacity,
+            brushHardness = brushHardness,
+            brushFlow = brushFlow,
+            brushSpacing = brushSpacing,
+            brushTilt = brushTilt,
+            tip = tip,
+            tipRotation = tipRotation,
+            grainType = grainType,
+            grainScale = grainScale,
+            grainDepth = grainDepth,
+            grainRotation = grainRotation,
+            particleNoise = particleNoise,
+            paperBite = paperBite,
+            wetness = brushWetness,
+            colorMix = brushColorMix,
+            impasto = brushImpasto,
+            multiply = brushMultiply,
+            pooling = brushPooling,
+            skip = brushSkip,
+            jitter = brushJitter,
+            sizeBezier = sizeBezierConfig,
+            sizeVelBezier = sizeVelocityBezierConfig,
+            opacityBezier = opacityBezierConfig,
+            opacityVelBezier = opacityVelocityBezierConfig,
+            hardnessBezier = hardnessBezierConfig,
+            hardnessVelBezier = hardnessVelocityBezierConfig,
+            flowBezier = flowBezierConfig,
+            flowVelBezier = flowVelocityBezierConfig,
+            tiltBezier = tiltBezierConfig
+        )
+    }
     Column(modifier = modifier.width(282.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             PanelHeader(brushType.displayName, onClose, leading = {
@@ -1435,21 +1514,47 @@ fun BrushStudioPopover(
                 }
 
                 // 1. Compact 2-Row Side-Scrolling Preset Strip + Inline Save Action (Sketch & Paint)
-                val isPaint = brushType == BrushType.PAINTBRUSH
-                val isSketch = brushType == BrushType.PENCIL
                 if (isSketch || isPaint) {
                     val family = if (isPaint) PresetFamily.PAINT else PresetFamily.SKETCH
                     val isSavingPreset = expandedSection == BrushStudioAccordion.SAVE_PRESET
-                    val basePresets = if (isPaint) BrushDefaults.PAINT_PRESETS else BrushDefaults.GRAPHITE_PRESETS
-                    val allPresets = remember(isPaint, customPresets) {
-                        basePresets + customPresets
-                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        StudioSectionHeader("Presets")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StudioSectionHeader("Presets")
+                            if (diff.isModified && selectedPresetObj != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                        .background(MiltonUiTokens.Surface3)
+                                        .detentClickable { onSelectGraphitePreset(selectedPresetObj) }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            contentDescription = "Reset all parameters to ${selectedPresetObj.name}",
+                                            tint = MiltonUiTokens.AccentPrimaryText,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "Reset (${diff.modifiedCount})",
+                                            fontSize = MiltonUiTokens.TypeMicro,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiltonUiTokens.AccentPrimaryText
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
@@ -1687,11 +1792,157 @@ fun BrushStudioPopover(
                     )
                 }
 
-                // 3. Parameters with Exclusive Inline Accordion Curves
-                StudioSectionHeader("Stroke & Dynamics")
+                // 3. Core controls always easy to reach (with per-parameter diff dots & reset)
+                StudioSectionHeader("Core")
+
+                PresetDiffSliderRow(
+                    isChanged = diff.isChanged(BrushParamKey.SIZE),
+                    onReset = selectedPresetObj?.let { p -> { onBrushSizeChange(p.size) } }
+                ) {
+                    ValueDragControl(
+                        label = "Size",
+                        value = brushSize,
+                        onValueChange = onBrushSizeChange,
+                        valueRange = 1f..1000f,
+                        unit = "px",
+                        displayDecimals = 1,
+                        fillColor = MiltonUiTokens.AccentPrimary,
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Size") },
+                        onTextInputActiveChanged = onTextInputActiveChanged,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                PresetDiffSliderRow(
+                    isChanged = diff.isChanged(BrushParamKey.OPACITY),
+                    onReset = selectedPresetObj?.let { p -> { onBrushOpacityChange(p.opacity) } }
+                ) {
+                    ValueDragControl(
+                        label = "Opacity",
+                        value = brushOpacity * 100f,
+                        onValueChange = { onBrushOpacityChange(it / 100f) },
+                        valueRange = 1f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentCoverage,
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Opacity") },
+                        onTextInputActiveChanged = onTextInputActiveChanged,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                PresetDiffSliderRow(
+                    isChanged = diff.isChanged(BrushParamKey.HARDNESS),
+                    onReset = selectedPresetObj?.let { p -> { onBrushHardnessChange(p.hardness) } }
+                ) {
+                    ValueDragControl(
+                        label = "Hardness",
+                        value = brushHardness * 100f,
+                        onValueChange = { onBrushHardnessChange(it / 100f) },
+                        valueRange = 5f..98f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentSurface,
+                        displaySuffix = if (brushType == BrushType.PENCIL) " (${LEAD_GRADES[hardnessToGradeIndex(brushHardness)]})" else null,
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Hardness") },
+                        onTextInputActiveChanged = onTextInputActiveChanged,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (isSketch || isPaint) {
+                    PresetDiffSliderRow(
+                        isChanged = diff.isChanged(BrushParamKey.FLOW),
+                        onReset = selectedPresetObj?.let { p -> { onBrushFlowChange(p.flow) } }
+                    ) {
+                        ValueDragControl(
+                            label = "Flow",
+                            value = brushFlow * 100f,
+                            onValueChange = { onBrushFlowChange(it / 100f) },
+                            valueRange = 1f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentCoverage,
+                            onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Flow") },
+                            onTextInputActiveChanged = onTextInputActiveChanged,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    PresetDiffSliderRow(
+                        isChanged = diff.isChanged(BrushParamKey.SPACING),
+                        onReset = selectedPresetObj?.let { p -> { onBrushSpacingChange(p.spacing) } }
+                    ) {
+                        ValueDragControl(
+                            label = "Spacing",
+                            value = brushSpacing * 100f,
+                            onValueChange = { onBrushSpacingChange(it / 100f) },
+                            valueRange = 2f..35f,
+                            unit = "%",
+                            displayDecimals = 1,
+                            fillColor = MiltonUiTokens.AccentPrimary,
+                            onTextInputActiveChanged = onTextInputActiveChanged,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // 4. Advanced collapsible section (pressure/velocity curves, texture, paint physics)
+                val advancedOpen = sessionMemory.isOpen("advanced")
+                val advancedModifiedCount = diff.modifiedKeys.count {
+                    it != BrushParamKey.SIZE && it != BrushParamKey.OPACITY &&
+                        it != BrushParamKey.HARDNESS && it != BrushParamKey.FLOW &&
+                        it != BrushParamKey.SPACING
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                        .background(if (advancedOpen) MiltonUiTokens.Surface3 else MiltonUiTokens.Surface2)
+                        .detentClickable { toggleMemorySection("advanced") }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Advanced Controls",
+                                fontSize = MiltonUiTokens.TypeLabel,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiltonUiTokens.TextPrimary
+                            )
+                            if (advancedModifiedCount > 0) {
+                                Text(
+                                    text = "$advancedModifiedCount edited",
+                                    fontSize = MiltonUiTokens.TypeMicro,
+                                    color = MiltonUiTokens.AccentPrimaryText
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = if (advancedOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (advancedOpen) "Collapse Advanced Controls" else "Expand Advanced Controls",
+                            tint = MiltonUiTokens.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = advancedOpen) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                StudioSectionHeader("Pressure & Velocity Curves")
 
                 ScrubberWithCurveRow(
-                    label = "Size",
+                    label = "Size Curve",
                     value = brushSize,
                     onValueChange = onBrushSizeChange,
                     valueRange = 1f..1000f,
@@ -1709,7 +1960,7 @@ fun BrushStudioPopover(
                 )
 
                 ScrubberWithCurveRow(
-                    label = "Opacity",
+                    label = "Opacity Curve",
                     value = brushOpacity * 100f,
                     onValueChange = { onBrushOpacityChange(it / 100f) },
                     valueRange = 1f..100f,
@@ -1727,7 +1978,7 @@ fun BrushStudioPopover(
                 )
 
                 ScrubberWithCurveRow(
-                    label = "Hardness",
+                    label = "Hardness Curve",
                     value = brushHardness * 100f,
                     onValueChange = { onBrushHardnessChange(it / 100f) },
                     valueRange = 5f..98f,
@@ -1745,51 +1996,35 @@ fun BrushStudioPopover(
                     onTextInputActiveChanged = onTextInputActiveChanged
                 )
 
-                if (isPaint) {
-                    ValueDragControl(
-                        label = "Spacing",
-                        value = brushSpacing * 100f,
-                        onValueChange = { onBrushSpacingChange(it / 100f) },
-                        valueRange = 2f..25f,
-                        unit = "%",
-                        displayDecimals = 1,
-                        fillColor = MiltonUiTokens.AccentPrimary,
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
-                }
-
                 if (isSketch || isPaint) {
-                    if (isSketch) {
-                        ValueDragControl(
-                            label = "Noise",
-                            value = particleNoise * 100f,
-                            onValueChange = { onParticleNoiseChange(it / 100f) },
-                            valueRange = 0f..100f,
+                    PresetDiffSliderRow(
+                        isChanged = diff.isChanged(BrushParamKey.TILT) || diff.isChanged(BrushParamKey.TILT_CURVE),
+                        onReset = selectedPresetObj?.let { p ->
+                            {
+                                onBrushTiltChange(p.tilt)
+                                onTiltBezierConfigChange(p.tiltBezier)
+                            }
+                        }
+                    ) {
+                        ScrubberWithCurveRow(
+                            label = "Tilt",
+                            value = brushTilt * 100f,
+                            onValueChange = { onBrushTiltChange(it / 100f) },
+                            valueRange = 0f..200f,
                             unit = "%",
                             displayDecimals = 0,
                             fillColor = MiltonUiTokens.AccentDynamics,
+                            isCurveExpanded = expandedSection == BrushStudioAccordion.TILT_CURVE,
+                            onToggleCurve = { toggleSection(BrushStudioAccordion.TILT_CURVE) },
+                            curveConfig = tiltBezierConfig,
+                            onCurveConfigChange = onTiltBezierConfigChange,
+                            inputSource = null,
+                            onInputSourceChange = null,
                             onTextInputActiveChanged = onTextInputActiveChanged
                         )
                     }
 
-                    ScrubberWithCurveRow(
-                        label = "Tilt",
-                        value = brushTilt * 100f,
-                        onValueChange = { onBrushTiltChange(it / 100f) },
-                        valueRange = 0f..200f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentDynamics,
-                        isCurveExpanded = expandedSection == BrushStudioAccordion.TILT_CURVE,
-                        onToggleCurve = { toggleSection(BrushStudioAccordion.TILT_CURVE) },
-                        curveConfig = tiltBezierConfig,
-                        onCurveConfigChange = onTiltBezierConfigChange,
-                        inputSource = null,
-                        onInputSourceChange = null,
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
-
-                    val isTextureExpanded = expandedSection == BrushStudioAccordion.PAPER_TEXTURE
+                    val isTextureExpanded = sessionMemory.isOpen("texture")
                     val grainNames = BrushDefaults.GRAIN_NAMES
                     val currentGrainName = grainNames.getOrElse(grainType) { "Medium" }
                     val surfaceAccent = MiltonUiTokens.AccentSurface
@@ -1799,7 +2034,7 @@ fun BrushStudioPopover(
                             .height(40.dp)
                             .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
                             .background(if (isTextureExpanded) surfaceAccent else MiltonUiTokens.Surface3)
-                            .detentClickable { toggleSection(BrushStudioAccordion.PAPER_TEXTURE) }
+                            .detentClickable { toggleMemorySection("texture") }
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1936,8 +2171,27 @@ fun BrushStudioPopover(
                         }
                     }
 
+                    if (isSketch) {
+                        PresetDiffSliderRow(
+                            isChanged = diff.isChanged(BrushParamKey.PARTICLE_NOISE),
+                            onReset = selectedPresetObj?.let { p -> { onParticleNoiseChange(p.particleNoise) } }
+                        ) {
+                            ValueDragControl(
+                                label = "Noise",
+                                value = particleNoise * 100f,
+                                onValueChange = { onParticleNoiseChange(it / 100f) },
+                                valueRange = 0f..100f,
+                                unit = "%",
+                                displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentDynamics,
+                                onTextInputActiveChanged = onTextInputActiveChanged,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
                     ScrubberWithCurveRow(
-                        label = "Flow",
+                        label = "Flow Curve",
                         value = brushFlow * 100f,
                         onValueChange = { onBrushFlowChange(it / 100f) },
                         valueRange = 1f..100f,
@@ -1954,84 +2208,160 @@ fun BrushStudioPopover(
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
 
-                    ValueDragControl(
-                        label = "Wetness",
-                        value = brushWetness * 100f,
-                        onValueChange = { onBrushWetnessChange(it / 100f) },
-                        valueRange = 0f..100f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentSurface,
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
+                    PresetDiffSliderRow(
+                        isChanged = diff.isChanged(BrushParamKey.WETNESS),
+                        onReset = selectedPresetObj?.let { p -> { onBrushWetnessChange(p.wetness) } }
+                    ) {
+                        ValueDragControl(
+                            label = "Wetness",
+                            value = brushWetness * 100f,
+                            onValueChange = { onBrushWetnessChange(it / 100f) },
+                            valueRange = 0f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentSurface,
+                            onTextInputActiveChanged = onTextInputActiveChanged,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     if (isPaint) {
-                        ValueDragControl(
-                            label = "Color Mix",
-                            value = brushColorMix * 100f,
-                            onValueChange = { onBrushColorMixChange(it / 100f) },
-                            valueRange = 0f..100f,
-                            unit = "%",
-                            displayDecimals = 0,
-                            fillColor = MiltonUiTokens.AccentCoverage,
-                            onTextInputActiveChanged = onTextInputActiveChanged
-                        )
-                        ValueDragControl(
-                            label = "Impasto",
-                            value = brushImpasto * 100f,
-                            onValueChange = { onBrushImpastoChange(it / 100f) },
-                            valueRange = 0f..100f,
-                            unit = "%",
-                            displayDecimals = 0,
-                            fillColor = MiltonUiTokens.AccentDynamics,
-                            onTextInputActiveChanged = onTextInputActiveChanged
-                        )
+                        PresetDiffSliderRow(
+                            isChanged = diff.isChanged(BrushParamKey.COLOR_MIX),
+                            onReset = selectedPresetObj?.let { p -> { onBrushColorMixChange(p.colorMix) } }
+                        ) {
+                            ValueDragControl(
+                                label = "Color Mix",
+                                value = brushColorMix * 100f,
+                                onValueChange = { onBrushColorMixChange(it / 100f) },
+                                valueRange = 0f..100f,
+                                unit = "%",
+                                displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentCoverage,
+                                onTextInputActiveChanged = onTextInputActiveChanged,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        PresetDiffSliderRow(
+                            isChanged = diff.isChanged(BrushParamKey.IMPASTO),
+                            onReset = selectedPresetObj?.let { p -> { onBrushImpastoChange(p.impasto) } }
+                        ) {
+                            ValueDragControl(
+                                label = "Impasto",
+                                value = brushImpasto * 100f,
+                                onValueChange = { onBrushImpastoChange(it / 100f) },
+                                valueRange = 0f..100f,
+                                unit = "%",
+                                displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentDynamics,
+                                onTextInputActiveChanged = onTextInputActiveChanged,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
                 if (brushType != BrushType.ERASER) {
-                    ValueDragControl(
-                        label = "Multiply",
-                        value = brushMultiply * 100f,
-                        onValueChange = { onBrushMultiplyChange(it / 100f) },
-                        valueRange = 0f..100f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentCoverage,
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
-                    if (!isPaint) {
+                    PresetDiffSliderRow(
+                        isChanged = diff.isChanged(BrushParamKey.MULTIPLY),
+                        onReset = selectedPresetObj?.let { p -> { onBrushMultiplyChange(p.multiply) } }
+                    ) {
                         ValueDragControl(
-                            label = "Pooling",
-                            value = brushPooling * 100f,
-                            onValueChange = { onBrushPoolingChange(it / 100f) },
+                            label = "Multiply",
+                            value = brushMultiply * 100f,
+                            onValueChange = { onBrushMultiplyChange(it / 100f) },
                             valueRange = 0f..100f,
                             unit = "%",
                             displayDecimals = 0,
                             fillColor = MiltonUiTokens.AccentCoverage,
-                            onTextInputActiveChanged = onTextInputActiveChanged
-                        )
-                        ValueDragControl(
-                            label = "Skip",
-                            value = brushSkip * 100f,
-                            onValueChange = { onBrushSkipChange(it / 100f) },
-                            valueRange = 0f..100f,
-                            unit = "%",
-                            displayDecimals = 0,
-                            fillColor = MiltonUiTokens.AccentDynamics,
-                            onTextInputActiveChanged = onTextInputActiveChanged
-                        )
-                        ValueDragControl(
-                            label = "Jitter",
-                            value = brushJitter * 100f,
-                            onValueChange = { onBrushJitterChange(it / 100f) },
-                            valueRange = 0f..100f,
-                            unit = "%",
-                            displayDecimals = 0,
-                            fillColor = MiltonUiTokens.AccentDynamics,
-                            onTextInputActiveChanged = onTextInputActiveChanged
+                            onTextInputActiveChanged = onTextInputActiveChanged,
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    if (!isPaint) {
+                        PresetDiffSliderRow(
+                            isChanged = diff.isChanged(BrushParamKey.POOLING),
+                            onReset = selectedPresetObj?.let { p -> { onBrushPoolingChange(p.pooling) } }
+                        ) {
+                            ValueDragControl(
+                                label = "Pooling",
+                                value = brushPooling * 100f,
+                                onValueChange = { onBrushPoolingChange(it / 100f) },
+                                valueRange = 0f..100f,
+                                unit = "%",
+                                displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentCoverage,
+                                onTextInputActiveChanged = onTextInputActiveChanged,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        PresetDiffSliderRow(
+                            isChanged = diff.isChanged(BrushParamKey.SKIP),
+                            onReset = selectedPresetObj?.let { p -> { onBrushSkipChange(p.skip) } }
+                        ) {
+                            ValueDragControl(
+                                label = "Skip",
+                                value = brushSkip * 100f,
+                                onValueChange = { onBrushSkipChange(it / 100f) },
+                                valueRange = 0f..100f,
+                                unit = "%",
+                                displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentDynamics,
+                                onTextInputActiveChanged = onTextInputActiveChanged,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        PresetDiffSliderRow(
+                            isChanged = diff.isChanged(BrushParamKey.JITTER),
+                            onReset = selectedPresetObj?.let { p -> { onBrushJitterChange(p.jitter) } }
+                        ) {
+                            ValueDragControl(
+                                label = "Jitter",
+                                value = brushJitter * 100f,
+                                onValueChange = { onBrushJitterChange(it / 100f) },
+                                valueRange = 0f..100f,
+                                unit = "%",
+                                displayDecimals = 0,
+                                fillColor = MiltonUiTokens.AccentDynamics,
+                                onTextInputActiveChanged = onTextInputActiveChanged,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
+                } // end Advanced Controls Column
+                } // end AnimatedVisibility(advancedOpen)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetDiffSliderRow(
+    isChanged: Boolean,
+    onReset: (() -> Unit)?,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        content()
+        if (isChanged && onReset != null) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                    .background(MiltonUiTokens.Surface3)
+                    .detentClickable(onClick = onReset),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Reset parameter to preset",
+                    tint = MiltonUiTokens.AccentPrimaryText,
+                    modifier = Modifier.size(14.dp)
+                )
             }
         }
     }
