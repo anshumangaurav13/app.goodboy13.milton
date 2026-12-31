@@ -136,7 +136,7 @@ class TileMap(
                     GLES30.GL_LINEAR
                 )
                 overviewTile.hasContent = true
-                overviewTile.isDirty = true
+                overviewTile.changes.invalidate()
             } else {
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, overviewTile.fboId)
                 GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
@@ -144,7 +144,7 @@ class TileMap(
                 GLES30.glClearColor(0f, 0f, 0f, 0f)
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
                 GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
-                overviewTile.isDirty = true
+                overviewTile.changes.invalidate()
             }
         }
 

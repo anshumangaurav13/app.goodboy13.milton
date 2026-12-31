@@ -89,6 +89,9 @@ sealed interface HistoryTransactionState {
 class UndoManager(val maxHistorySize: Int = 30) {
 
     private var nativeHistoryPtr: Long = 0L
+    private val snapshots = TileSnapshots()
+    internal val readbackBytes get() = snapshots.bytesRead
+    internal fun discardSnapshots() = snapshots.clear()
 
     var transactionState: HistoryTransactionState = HistoryTransactionState.Idle
         private set
@@ -100,6 +103,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
     }
 
     fun release() {
+        discardSnapshots()
         if (nativeHistoryPtr != 0L) {
             MiltonNative.destroyHistoryManager(nativeHistoryPtr)
             nativeHistoryPtr = 0L
@@ -146,13 +150,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     continue
                 }
                 if (tile.isInitialized && tile.hasContent) {
-                    val raw = ByteArray(TileCoord.TILE_SIZE * TileCoord.TILE_SIZE * 4)
-                    DirectBufferPool.useBuffer { directBuf ->
-                        tile.readPixelsDirect(directBuf)
-                        directBuf.get(raw)
-                        directBuf.rewind()
-                    }
-                    pendingPreStrokeRaw[key] = raw
+                    pendingPreStrokeRaw[key] = snapshots.before(tile)
                 } else {
                     pendingPreStrokeRaw[key] = null
                 }
@@ -209,13 +207,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
                 val tileMap = layerMap[entryLayerId] ?: continue
                 val tile = tileMap.getExistingTile(coord.tx, coord.ty)
                 val afterRaw = if (tile != null && tile.isInitialized && tile.hasContent) {
-                    val raw = ByteArray(TileCoord.TILE_SIZE * TileCoord.TILE_SIZE * 4)
-                    DirectBufferPool.useBuffer { directBuf ->
-                        tile.readPixelsDirect(directBuf)
-                        directBuf.get(raw)
-                        directBuf.rewind()
-                    }
-                    raw
+                    snapshots.after(tile, beforeRaw)
                 } else {
                     null
                 }
@@ -866,6 +858,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
     }
 
     fun clear() {
+        discardSnapshots()
         if (nativeHistoryPtr != 0L) {
             MiltonNative.historyClear(nativeHistoryPtr)
         }

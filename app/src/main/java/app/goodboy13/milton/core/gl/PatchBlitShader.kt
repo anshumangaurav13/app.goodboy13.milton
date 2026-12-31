@@ -288,7 +288,7 @@ class PatchBlitShader {
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
 
             tile.hasContent = true
-            tile.isDirty = true
+            tile.changes.invalidate()
         }
 
         GLES30.glBindVertexArray(0)
@@ -396,7 +396,7 @@ class PatchBlitShader {
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, MESH_INDEX_COUNT, GLES30.GL_UNSIGNED_SHORT, 0)
 
             tile.hasContent = true
-            tile.isDirty = true
+            tile.changes.invalidate()
         }
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)

@@ -90,12 +90,27 @@ class RenderBenchmark : Activity() {
                 val before = pixels()
                 check(tile.readPixels().any { it != 0.toByte() })
                 Log.i(TAG, "$tip crc=$before medianUs=${samples[5]} p90Us=${samples[9]}")
-                ring.pushDab(255f, 256f, 120f, 1f, 0, isEraser = true)
+                var autosaved: ByteArray? = null
+                undo.onTilesCommittedListener = { deltas ->
+                    autosaved = deltas.single().forAutosaveCompressed
+                }
+                ring.pushDab(307f, 322f, 88f, 1f, 0, isEraser = true)
                 scene.stampRingDabsIntoTiles(tiles, ring, DABS.toLong(), 1) { undo.capturePreStrokeTiles(1L, it) }
                 undo.commitStroke(1L, tiles)
                 runBlocking { undo.awaitPendingCommits() }
                 val erased = pixels()
                 check(before != erased)
+                check(UndoManager.decompress(checkNotNull(autosaved)).contentEquals(tile.readPixels()))
+                val bytes = undo.readbackBytes
+                ring.pushDab(144f, 105f, 12f, 0.9f, 0x981a71, brushMode = tip.pack(if (paint) 2 else 1))
+                scene.stampRingDabsIntoTiles(tiles, ring, DABS + 1L, 1) { undo.capturePreStrokeTiles(1L, it) }
+                undo.commitStroke(1L, tiles)
+                runBlocking { undo.awaitPendingCommits() }
+                check(UndoManager.decompress(checkNotNull(autosaved)).contentEquals(tile.readPixels()))
+                val transferred = undo.readbackBytes - bytes
+                check(transferred in 1..4096) { "Small edit transferred $transferred bytes" }
+                check(undo.undo(tiles))
+                check(pixels() == erased)
                 undo.undo(tiles)
                 check(pixels() == before) { "Undo failed on $tip" }
                 undo.redo(tiles)

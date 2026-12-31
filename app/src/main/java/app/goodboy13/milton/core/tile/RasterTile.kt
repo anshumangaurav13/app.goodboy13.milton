@@ -57,7 +57,7 @@ class RasterTile(
 
     val isInitialized: Boolean get() = residenceState is TileResidenceState.Resident
     val isResident: Boolean get() = isInitialized
-    var isDirty: Boolean = false
+    internal val changes = TileChanges()
 
     var lastAccessTime: Long = System.nanoTime()
 
@@ -113,7 +113,7 @@ class RasterTile(
             hasContent = false
         )
 
-        isDirty = true
+        changes.invalidate()
         onStateChanged?.invoke(this)
     }
 
@@ -147,7 +147,7 @@ class RasterTile(
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         unbindFbo()
-        isDirty = true
+        changes.invalidate()
         hasContent = false
     }
 
@@ -236,7 +236,7 @@ class RasterTile(
             )
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         }
-        isDirty = true
+        changes.invalidate()
         hasContent = true
     }
 
@@ -273,7 +273,7 @@ class RasterTile(
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
             }
         }
-        isDirty = true
+        changes.invalidate()
         hasContent = true
     }
 
@@ -364,7 +364,7 @@ class RasterTile(
                         )
                         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
                     }
-                    isDirty = true
+                    changes.invalidate()
                     hasContent = true
                 }
             }

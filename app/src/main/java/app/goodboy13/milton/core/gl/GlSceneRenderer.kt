@@ -1222,10 +1222,12 @@ class GlSceneRenderer {
                             val slot = nativeDabIndices[eraserStart + k]
                             val localX = ringBuffer.getXBySlot(slot) - (tx * tileSize)
                             val localY = ringBuffer.getYBySlot(slot) - (ty * tileSize)
+                            val radius = ringBuffer.getRadiusBySlot(slot)
+                            tile.changes.includeDab(localX, localY, radius)
                             dabShader.renderDabFast(
                                 centerX = localX,
                                 centerY = localY,
-                                radius = ringBuffer.getRadiusBySlot(slot),
+                                radius = radius,
                                 colorRgb = 0,
                                 alpha = ringBuffer.getAlphaBySlot(slot),
                                 hardness = ringBuffer.getHardnessBySlot(slot),
@@ -1290,10 +1292,12 @@ class GlSceneRenderer {
                             val slot = nativeDabIndices[brushStart + k]
                             val localX = ringBuffer.getXBySlot(slot) - (tx * tileSize)
                             val localY = ringBuffer.getYBySlot(slot) - (ty * tileSize)
+                            val radius = ringBuffer.getRadiusBySlot(slot)
+                            tile.changes.includeDab(localX, localY, radius)
                             dabShader.renderDabFast(
                                 centerX = localX,
                                 centerY = localY,
-                                radius = ringBuffer.getRadiusBySlot(slot),
+                                radius = radius,
                                 colorRgb = ringBuffer.getColorRgbBySlot(slot),
                                 alpha = ringBuffer.getAlphaBySlot(slot),
                                 hardness = ringBuffer.getHardnessBySlot(slot),
@@ -1320,6 +1324,9 @@ class GlSceneRenderer {
                         }
 
                         tile.bindFboDirect()
+                        val damage = tile.changes
+                        GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+                        GLES30.glScissor(damage.left, damage.bottom, damage.width, damage.height)
                         strokeCompositeShader.render(
                             strokeTextureId = scratchTextureId,
                             wetness = dabShader.wetness,
@@ -1328,6 +1335,7 @@ class GlSceneRenderer {
                             impasto = dabShader.impasto,
                             heightTextureId = if (usePaintHeightMrt) scratchBaseTexId else 0
                         )
+                        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
                     }
                 }
             }
