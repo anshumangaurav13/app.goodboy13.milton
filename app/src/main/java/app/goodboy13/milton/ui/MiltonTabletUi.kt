@@ -41,7 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +73,7 @@ import app.goodboy13.milton.ui.state.CanvasUiActions
 import app.goodboy13.milton.ui.state.CanvasUiState
 import app.goodboy13.milton.ui.state.WorkspaceLayoutMode
 import app.goodboy13.milton.ui.state.WorkspaceWindowsState
+import app.goodboy13.milton.ui.state.activeStatusToolLabel
 import app.goodboy13.milton.ui.theme.DockedSurface
 import app.goodboy13.milton.ui.theme.FloatingSurface
 import app.goodboy13.milton.ui.theme.MiltonMotion
@@ -426,19 +429,8 @@ fun MiltonTabletUi(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val activeLayer = state.layers.layers.find { it.id == state.layers.activeLayerId }
-                val layerIndex = state.layers.layers.indexOfFirst { it.id == state.layers.activeLayerId }
-                val telemetry = buildString {
-                    append(state.tool.brushType.displayName.uppercase())
-                    if (activeLayer != null) {
-                        append(" // L")
-                        append(layerIndex + 1)
-                        append(" ")
-                        append(activeLayer.name.uppercase())
-                    }
-                    if (state.viewport.isCanvasFlipped) {
-                        append(" // FLIPPED")
-                    }
-                }
+                val toolLabel = activeStatusToolLabel(state.tool)
+                val layerLabel = activeLayer?.name?.ifBlank { "Layer" }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -447,19 +439,82 @@ fun MiltonTabletUi(
                         .padding(horizontal = MiltonUiTokens.PadContainer),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = telemetry,
-                        fontFamily = MiltonUiTokens.MonoFontFamily,
-                        fontSize = MiltonUiTokens.TypeMicro,
-                        fontWeight = FontWeight.Medium,
-                        color = MiltonUiTokens.TextMuted,
-                        style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 8.dp, end = 8.dp)
-                    )
+                            .padding(end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .height(MiltonUiTokens.StatusBarHeight)
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                .semantics { contentDescription = "Active brush: $toolLabel. Tap to toggle Brush Studio." }
+                                .detentClickable(role = Role.Button) {
+                                    updateWindows { it.setStudio(!it.studioOpen, compact) }
+                                }
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = toolLabel,
+                                fontFamily = MiltonUiTokens.FontFamily,
+                                fontSize = MiltonUiTokens.TypeMicro,
+                                fontWeight = FontWeight.Medium,
+                                color = if (showToolParameters) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (layerLabel != null) {
+                            Text(
+                                text = "·",
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
+                                fontSize = MiltonUiTokens.TypeMicro,
+                                color = MiltonUiTokens.TextMuted
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .height(MiltonUiTokens.StatusBarHeight)
+                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                    .semantics { contentDescription = "Active layer: $layerLabel. Tap to toggle Layers." }
+                                    .detentClickable(role = Role.Button) {
+                                        updateWindows { it.toggle(CanvasPanel.Layers, compact) }
+                                    }
+                                    .padding(horizontal = 6.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Text(
+                                    text = layerLabel,
+                                    fontFamily = MiltonUiTokens.FontFamily,
+                                    fontSize = MiltonUiTokens.TypeMicro,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (showLayers) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (state.viewport.isCanvasFlipped) {
+                            Text(
+                                text = "·",
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
+                                fontSize = MiltonUiTokens.TypeMicro,
+                                color = MiltonUiTokens.TextMuted
+                            )
+                            Text(
+                                text = "FLIPPED",
+                                fontFamily = MiltonUiTokens.MonoFontFamily,
+                                fontSize = MiltonUiTokens.TypeMicro,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiltonUiTokens.AccentCoverageText,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                        }
+                    }
                     ViewportControls(state.viewport, actions.viewport)
                 }
             }
