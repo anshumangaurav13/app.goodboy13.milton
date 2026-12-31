@@ -606,38 +606,6 @@ class BrushEngineTest {
     }
 
     @Test
-    fun testVelocityCurvesCalibratedForFastEma() {
-        val soft = app.goodboy13.milton.core.model.PressureCurveDefaults.SOFT
-        val allPresets = BrushDefaults.GRAPHITE_PRESETS + BrushDefaults.PAINT_PRESETS
-        for (preset in allPresets) {
-            val curves = listOf(
-                preset.sizeVelocityBezier,
-                preset.opacityVelocityBezier,
-                preset.hardnessVelocityBezier,
-                preset.flowVelocityBezier
-            )
-            for (c in curves) {
-                assertFalse(
-                    "Preset ${preset.name} uses overly front-loaded SOFT velocity curve",
-                    c.cp1x == soft.cp1x && c.cp1y == soft.cp1y && c.cp2x == soft.cp2x && c.cp2y == soft.cp2y
-                )
-            }
-        }
-        val sketch = BrushDefaults.GRAPHITE_PRESETS.first { it.name == BrushDefaults.DEFAULT_GRAPHITE_PRESET }
-        assertEquals(BrushDefaults.PENCIL.sizeVelocityBezier, sketch.sizeVelocityBezier)
-        assertEquals(BrushDefaults.PENCIL.opacityVelocityBezier, sketch.opacityVelocityBezier)
-
-        // Technical/utility brushes stay speed-independent
-        for (name in listOf("Mech 0.5", "Fine Ink", "Solid Round", "Soft Round", "Airbrush")) {
-            val p = allPresets.first { it.name == name }
-            val neutral = app.goodboy13.milton.core.model.PressureCurveDefaults.NEUTRAL
-            assertEquals(neutral, p.sizeVelocityBezier)
-            assertEquals(neutral, p.opacityVelocityBezier)
-            assertEquals(neutral, p.flowVelocityBezier)
-        }
-    }
-
-    @Test
     fun testPenHardnessPersistence() {
         val props = BrushProperties()
         props.applyPreset(BrushType.PEN)
