@@ -20,6 +20,9 @@ class DabShader {
         val programId: Int,
         val uProjectionLoc: Int,
         val uMasksLoc: Int,
+        val uTipLoc: Int,
+        val uBrushModeLoc: Int,
+        val uIsEraserLoc: Int,
         val uWorldOffsetLoc: Int,
         val uGrainTypeLoc: Int,
         val uGrainScaleLoc: Int,
@@ -41,6 +44,9 @@ class DabShader {
                 programId = programId,
                 uProjectionLoc = GLES30.glGetUniformLocation(programId, "uProjection"),
                 uMasksLoc = GLES30.glGetUniformLocation(programId, "uMasks"),
+                uTipLoc = GLES30.glGetUniformLocation(programId, "uTip"),
+                uBrushModeLoc = GLES30.glGetUniformLocation(programId, "uBrushMode"),
+                uIsEraserLoc = GLES30.glGetUniformLocation(programId, "uIsEraser"),
                 uWorldOffsetLoc = GLES30.glGetUniformLocation(programId, "uWorldOffset"),
                 uGrainTypeLoc = GLES30.glGetUniformLocation(programId, "uGrainType"),
                 uGrainScaleLoc = GLES30.glGetUniformLocation(programId, "uGrainScale"),
@@ -74,8 +80,12 @@ class DabShader {
     private var instanceVbo = 0
     private val instances = ByteBuffer.allocateDirect(MAX_INSTANCES * STRIDE_BYTES)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    // Bulk-copy once per draw instead of calling into a direct buffer for every float.
+    private val staging = FloatArray(MAX_INSTANCES * FLOATS_PER_DAB)
+    private var used = 0
     private var offsetX = 0f
     private var offsetY = 0f
+    private var batchMode = -1
     private var cachedAngle = -1
     private var axisX = 1f
     private var axisY = 0f
@@ -149,11 +159,11 @@ class DabShader {
             layout(location = 2) in vec4 aColor;
             layout(location = 3) in vec4 aDynamics;
             layout(location = 4) in vec4 aTexture;
-            layout(location = 5) in vec4 aTip;
+            layout(location = 5) in float aTipY;
             flat out vec4 vColor;
             flat out vec4 vDynamics;
             flat out vec4 vTexture;
-            flat out vec4 vTip;
+            flat out vec2 vTip;
             flat out float vHardness;
             uniform float uQuadPad;
             uniform vec2 uWorldOffset;
@@ -168,7 +178,7 @@ class DabShader {
                 vColor = aColor;
                 vDynamics = aDynamics;
                 vTexture = aTexture;
-                vTip = aTip;
+                vTip = vec2(aDynamics.w, aTipY);
                 vDabCenter = uWorldOffset + uCenter;
                 vRadius = uRadius;
                 float quadRadius = uRadius + uQuadPad;
@@ -188,7 +198,7 @@ class DabShader {
             flat in vec4 vColor;
             flat in vec4 vDynamics;
             flat in vec4 vTexture;
-            flat in vec4 vTip;
+            flat in vec2 vTip;
             flat in float vHardness;
 
             uniform highp sampler2DArray uMasks;
@@ -211,13 +221,13 @@ class DabShader {
             #define uPressure vDynamics.x
             #define uFlow vDynamics.y
             #define uArcLength vDynamics.z
-            #define uIsEraser int(vDynamics.w)
+            uniform int uIsEraser;
             #define uSkipFactor vTexture.x
             #define uPoolFactor vTexture.y
             #define uTravelAxis vTexture.zw
             #define uTipAxis vTip.xy
-            #define uTip int(vTip.z)
-            #define uBrushMode int(vTip.w)
+            uniform int uTip;
+            uniform int uBrushMode;
         """.trimIndent()
 
         val commonDabAlphaEval = """
@@ -631,7 +641,8 @@ $commonDabAlphaEval
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instanceVbo)
         for (slot in 1..DAB_ATTRIBUTES) {
             GLES30.glEnableVertexAttribArray(slot)
-            GLES30.glVertexAttribPointer(slot, 4, GLES30.GL_FLOAT, false, STRIDE_BYTES, (slot - 1) * 16)
+            val components = if (slot == DAB_ATTRIBUTES) 1 else 4
+            GLES30.glVertexAttribPointer(slot, components, GLES30.GL_FLOAT, false, STRIDE_BYTES, (slot - 1) * 16)
             GLES30.glVertexAttribDivisor(slot, 1)
         }
         GLES30.glBindVertexArray(0)
@@ -704,11 +715,17 @@ $commonDabAlphaEval
         val handles = activeHandles ?: return
         if (handles.programId == 0) return
 
-        // Changing the tile origin is a batch boundary. Never sort overlapping dabs.
-        if (instances.position() > 0 && (worldOffsetX != offsetX || worldOffsetY != offsetY)) {
+        // Keep expensive branch selectors uniform across the fragment workload.
+        // Preserve overlap order even when a packet contains different brush modes.
+        val mode = (brushMode and 0xffff) or (if (isEraser) 0x10000 else 0)
+        if (used > 0 && (mode != batchMode || worldOffsetX != offsetX || worldOffsetY != offsetY)) {
             flushInstances()
         }
-        if (instances.position() == 0) {
+        if (used == 0) {
+            batchMode = mode
+            GLES30.glUniform1i(handles.uTipLoc, BrushTip.fromMode(brushMode).ordinal)
+            GLES30.glUniform1i(handles.uBrushModeLoc, brushMode and 0xff)
+            GLES30.glUniform1i(handles.uIsEraserLoc, if (isEraser) 1 else 0)
             offsetX = worldOffsetX
             offsetY = worldOffsetY
             GLES30.glUniform2f(handles.uWorldOffsetLoc, offsetX, offsetY)
@@ -721,26 +738,39 @@ $commonDabAlphaEval
             cachedAngle = angleCode
         }
 
-        instances.put(centerX).put(centerY).put(radius).put(hardness.coerceIn(0.01f, 0.99f))
-        instances.put(((colorRgb shr 16) and 255) / 255f).put(((colorRgb shr 8) and 255) / 255f)
-            .put((colorRgb and 255) / 255f).put(alpha)
-        instances.put(pressure.coerceIn(0.01f, 1f)).put(flow.coerceIn(0f, 1f))
-            .put(arcLength).put(if (isEraser) 1f else 0f)
-        instances.put(skipFactor.coerceIn(0f, 1f)).put(poolFactor.coerceIn(0f, 1f)).put(dirX).put(dirY)
-        instances.put(axisX).put(axisY).put(BrushTip.fromMode(brushMode).ordinal.toFloat())
-            .put((brushMode and 255).toFloat())
-        if (!instances.hasRemaining()) flushInstances()
+        var i = used
+        staging[i++] = centerX
+        staging[i++] = centerY
+        staging[i++] = radius
+        staging[i++] = hardness.coerceIn(0.01f, 0.99f)
+        staging[i++] = ((colorRgb shr 16) and 255) / 255f
+        staging[i++] = ((colorRgb shr 8) and 255) / 255f
+        staging[i++] = (colorRgb and 255) / 255f
+        staging[i++] = alpha
+        staging[i++] = pressure.coerceIn(0.01f, 1f)
+        staging[i++] = flow.coerceIn(0f, 1f)
+        staging[i++] = arcLength
+        staging[i++] = axisX
+        staging[i++] = skipFactor.coerceIn(0f, 1f)
+        staging[i++] = poolFactor.coerceIn(0f, 1f)
+        staging[i++] = dirX
+        staging[i++] = dirY
+        staging[i++] = axisY
+        used = i
+        if (used == staging.size) flushInstances()
     }
 
     private fun flushInstances() {
-        val bytes = instances.position() * Float.SIZE_BYTES
-        if (bytes == 0) return
+        if (used == 0) return
+        val bytes = used * Float.SIZE_BYTES
+        instances.clear()
+        instances.put(staging, 0, used)
         instances.flip()
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instanceVbo)
         GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bytes, instances, GLES30.GL_STREAM_DRAW)
         GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES, 0, 6, bytes / STRIDE_BYTES)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
-        instances.clear()
+        used = 0
     }
 
     fun endBatch() {
@@ -784,6 +814,7 @@ $commonDabAlphaEval
     }
 
     fun releaseGl() {
+        used = 0
         instances.clear()
         if (instanceVbo != 0) {
             GLES30.glDeleteBuffers(1, intArrayOf(instanceVbo), 0)
@@ -822,7 +853,8 @@ $commonDabAlphaEval
     companion object {
         private const val MAX_INSTANCES = 1024
         private const val DAB_ATTRIBUTES = 5
-        private const val STRIDE_BYTES = DAB_ATTRIBUTES * 4 * Float.SIZE_BYTES
+        private const val FLOATS_PER_DAB = 17
+        private const val STRIDE_BYTES = FLOATS_PER_DAB * Float.SIZE_BYTES
         const val ENVELOPE_NORMAL = 0
         const val ENVELOPE_MAX = 1
         const val ENVELOPE_PAINT_FLOW = 2
