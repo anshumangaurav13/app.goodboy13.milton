@@ -288,40 +288,46 @@ class RasterTile(
 
     fun evictToDisk(cacheDir: File?) {
         if (!isInitialized) return
-        val currentHasContent = hasContent
-        if (!currentHasContent || cacheDir == null) {
+        if (!hasContent) {
             releaseGl()
-            residenceState = TileResidenceState.VirtualEmpty
             return
         }
+        if (cacheDir == null) return
 
-        try {
-            var ok = false
-            bindFbo()
+        val written = try {
             DirectBufferPool.useBuffer { byteBuf ->
-                GLES30.glReadPixels(
-                    0, 0,
-                    TileCoord.TILE_SIZE, TileCoord.TILE_SIZE,
-                    GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, byteBuf
-                )
+                bindFbo()
+                try {
+                    GLES30.glReadPixels(
+                        0, 0,
+                        TileCoord.TILE_SIZE, TileCoord.TILE_SIZE,
+                        GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, byteBuf
+                    )
+                    if (GLES30.glGetError() != GLES30.GL_NO_ERROR) {
+                        Log.w("RasterTile", "Readback failed for $coord, keeping tile resident")
+                        return
+                    }
+                } finally {
+                    unbindFbo()
+                }
                 byteBuf.rewind()
-                ok = app.goodboy13.milton.core.native.MiltonNative.swapWriteTileDirect(
+                app.goodboy13.milton.core.native.MiltonNative.swapWriteTileDirect(
                     cacheDir.absolutePath, 0L, coord.tx, coord.ty, byteBuf
                 )
             }
-            unbindFbo()
-            if (ok) {
-                residenceState = TileResidenceState.SwappedToDisk
-            } else {
-                residenceState = TileResidenceState.VirtualEmpty
-            }
         } catch (e: Exception) {
             Log.e("RasterTile", "Failed to evict tile $coord to disk", e)
-            residenceState = TileResidenceState.VirtualEmpty
-        } finally {
-            releaseGlInternal()
-            onStateChanged?.invoke(this)
+            return
         }
+        if (!written) {
+            Log.w("RasterTile", "Swap write failed for $coord, keeping tile resident")
+            return
+        }
+
+        // GL handles are only accessible while the tile is Resident.
+        releaseGlInternal()
+        residenceState = TileResidenceState.SwappedToDisk
+        onStateChanged?.invoke(this)
     }
 
     fun restoreFromDisk(cacheDir: File?) {
