@@ -1,6 +1,7 @@
 package app.goodboy13.milton.ui.topbar
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -33,10 +34,13 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.goodboy13.milton.ui.components.detentClickable
 import app.goodboy13.milton.ui.components.detentPress
+import app.goodboy13.milton.ui.components.rememberReducedMotion
 import app.goodboy13.milton.ui.state.ViewportActions
 import app.goodboy13.milton.ui.state.ViewportUiState
 import app.goodboy13.milton.ui.theme.MiltonMotion
@@ -119,20 +124,42 @@ fun TabletTopBar(
             timelapseControl()
             BarDivider()
         }
-        TopBarToggle(
-            active = false,
-            enabled = view.canUndo,
-            onClick = actions.onUndo,
-            contentDescription = "Undo",
-            icon = Icons.AutoMirrored.Outlined.Undo
-        )
-        TopBarToggle(
-            active = false,
-            enabled = view.canRedo,
-            onClick = actions.onRedo,
-            contentDescription = "Redo",
-            icon = Icons.AutoMirrored.Outlined.Redo
-        )
+        val reducedMotion = rememberReducedMotion()
+        val pulseScope = rememberCoroutineScope()
+        val undoPulse = remember { Animatable(1f) }
+        val redoPulse = remember { Animatable(1f) }
+        fun pulse(anim: Animatable<Float, *>) {
+            if (reducedMotion) return
+            pulseScope.launch {
+                anim.snapTo(1f)
+                anim.animateTo(1.16f, tween(MiltonMotion.FastDurationMs, easing = MiltonMotion.DecelerateEasing))
+                anim.animateTo(1f, tween(MiltonMotion.BaseDurationMs, easing = MiltonMotion.DetentEasing))
+            }
+        }
+        Box(modifier = Modifier.graphicsLayer { scaleX = undoPulse.value; scaleY = undoPulse.value }) {
+            TopBarToggle(
+                active = false,
+                enabled = view.canUndo,
+                onClick = {
+                    pulse(undoPulse)
+                    actions.onUndo()
+                },
+                contentDescription = "Undo",
+                icon = Icons.AutoMirrored.Outlined.Undo
+            )
+        }
+        Box(modifier = Modifier.graphicsLayer { scaleX = redoPulse.value; scaleY = redoPulse.value }) {
+            TopBarToggle(
+                active = false,
+                enabled = view.canRedo,
+                onClick = {
+                    pulse(redoPulse)
+                    actions.onRedo()
+                },
+                contentDescription = "Redo",
+                icon = Icons.AutoMirrored.Outlined.Redo
+            )
+        }
         BarDivider()
         TopBarToggle(view.isCanvasFlipped, onClick = actions.onToggleFlipCanvas, contentDescription = "Flip canvas", icon = Icons.Outlined.Flip)
         TopBarToggle(isLayersOpen, onClick = onToggleLayers, contentDescription = "Layers", icon = Icons.Outlined.Layers)

@@ -788,19 +788,32 @@ class MiltonCanvasView @JvmOverloads constructor(
         return true
     }
 
-    fun resetCanvas() {
-        cancelViewAnimation()
+    private fun shouldAnimateViewTransitions(): Boolean {
+        return try {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) > 0f
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    fun resetCanvas(animate: Boolean = shouldAnimateViewTransitions()) {
         val currentZoom = renderer.viewport.zoom
         val targetZoom = if (kotlin.math.abs(currentZoom - 0.5f) < 0.08f) 1.0f else 0.5f
-        renderer.viewport.reset()
-        if (targetZoom != 0.5f) {
-            renderer.viewport.zoom = targetZoom
-        }
-        requestRedraw()
-        post {
-            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
-            onViewportSettled?.invoke()
-        }
+        val target = CanvasBookmark(
+            id = "reset",
+            name = "Reset",
+            centerWorldX = 0f,
+            centerWorldY = 0f,
+            zoom = targetZoom,
+            rotationDegrees = 0f,
+            isFlippedHorizontally = false
+        )
+        animateToBookmark(target, animate)
+        renderer.viewport.hasRestoredState = false
     }
 
     fun resetRotation() {

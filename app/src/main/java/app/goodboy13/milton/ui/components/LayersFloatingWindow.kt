@@ -1,6 +1,7 @@
 package app.goodboy13.milton.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -183,6 +184,7 @@ fun LayersPopover(
     val listState = rememberLazyListState()
     var listHeightPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
+    val reducedMotion = rememberReducedMotion()
     val edgeThreshold = with(density) { 40.dp.toPx() }
     val cardHeightPx = with(density) { 54.dp.toPx() }
 
@@ -289,19 +291,33 @@ fun LayersPopover(
                             items = displayRows,
                             key = { _, row -> row.key }
                         ) { _, row ->
-                            if (row is LayerDisplayRow.GroupHeader) {
-                                GroupHeaderRow(
-                                    group = row.group,
-                                    memberCount = row.memberCount,
-                                    onToggleCollapsed = { onToggleGroupCollapsed(row.group.id, !row.group.isCollapsed) },
-                                    onToggleVisibility = { onToggleGroupVisibility(row.group.id, !row.group.isVisible) },
-                                    onOpacityChange = { onGroupOpacityChange(row.group.id, it) },
-                                    onRename = { onRenameGroup(row.group.id, it) },
-                                    onMoveUp = { onMoveGroupUp(row.group.id) },
-                                    onMoveDown = { onMoveGroupDown(row.group.id) },
-                                    onUngroup = { onUngroup(row.group.id) },
-                                    onTextInputActiveChanged = onTextInputActiveChanged
+                            val rowAnimModifier = if (!reducedMotion && draggingLayerId == null) {
+                                Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = tween(
+                                        durationMillis = MiltonMotion.LayerReorderMs,
+                                        easing = MiltonMotion.DetentEasing
+                                    )
                                 )
+                            } else {
+                                Modifier
+                            }
+                            if (row is LayerDisplayRow.GroupHeader) {
+                                Box(modifier = rowAnimModifier) {
+                                    GroupHeaderRow(
+                                        group = row.group,
+                                        memberCount = row.memberCount,
+                                        onToggleCollapsed = { onToggleGroupCollapsed(row.group.id, !row.group.isCollapsed) },
+                                        onToggleVisibility = { onToggleGroupVisibility(row.group.id, !row.group.isVisible) },
+                                        onOpacityChange = { onGroupOpacityChange(row.group.id, it) },
+                                        onRename = { onRenameGroup(row.group.id, it) },
+                                        onMoveUp = { onMoveGroupUp(row.group.id) },
+                                        onMoveDown = { onMoveGroupDown(row.group.id) },
+                                        onUngroup = { onUngroup(row.group.id) },
+                                        onTextInputActiveChanged = onTextInputActiveChanged
+                                    )
+                                }
                                 return@itemsIndexed
                             }
                             val item = row as LayerDisplayRow.LayerItem
@@ -375,7 +391,8 @@ fun LayersPopover(
                                     if (draggingLayerId == layer.id) {
                                         finishDragReorder()
                                     }
-                                }
+                                },
+                                modifier = rowAnimModifier
                             )
                         }
                     }
@@ -643,7 +660,8 @@ private fun LayerCard(
     onDragStart: (Offset) -> Unit = {},
     onDrag: (Offset) -> Unit = {},
     onDragEnd: () -> Unit = {},
-    onDragCancel: () -> Unit = {}
+    onDragCancel: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val rowBg = when {
         isActive -> MiltonUiTokens.SurfaceCardSelected
@@ -677,7 +695,7 @@ private fun LayerCard(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = if (isDimmed) 0.35f else 1.0f }
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))

@@ -1,6 +1,7 @@
 package app.goodboy13.milton.ui.rail
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +59,7 @@ import app.goodboy13.milton.ui.components.LiquifyIcon
 import app.goodboy13.milton.ui.components.PaintbrushIcon
 import app.goodboy13.milton.ui.components.PencilIcon
 import app.goodboy13.milton.ui.components.detentPress
+import app.goodboy13.milton.ui.components.rememberReducedMotion
 import app.goodboy13.milton.ui.components.thinAutoHideScrollbar
 import app.goodboy13.milton.ui.state.BrushFavorites
 import app.goodboy13.milton.ui.state.ToolActions
@@ -123,15 +126,40 @@ fun TabletToolRail(
             )
 
             val active = if (tool.brushType == BrushType.PEN) BrushType.PENCIL else tool.brushType
-            for (brush in listOf(BrushType.PENCIL, BrushType.PAINTBRUSH, BrushType.ERASER, BrushType.LASSO, BrushType.LIQUIFY)) {
-                val selected = active == brush && !tool.isEyedropperActive
-                ToolButton(brush, selected, onTap = {
-                    if (!selected) actions.onBrushTypeChange(brush)
-                    else onStudio(!studioOpen)
-                }, onHold = {
-                    if (!selected) actions.onBrushTypeChange(brush)
-                    onStudio(true)
-                })
+            val toolOrder = listOf(BrushType.PENCIL, BrushType.PAINTBRUSH, BrushType.ERASER, BrushType.LASSO, BrushType.LIQUIFY)
+            val activeIndex = if (tool.isEyedropperActive) -1 else toolOrder.indexOf(active)
+            val reducedMotion = rememberReducedMotion()
+            val highlightOffset by animateDpAsState(
+                targetValue = (activeIndex.coerceAtLeast(0) * 51).dp,
+                animationSpec = tween(
+                    durationMillis = if (reducedMotion) 0 else MiltonMotion.ToolHighlightMs,
+                    easing = MiltonMotion.DetentEasing
+                ),
+                label = "ActiveToolHighlightOffset"
+            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (activeIndex >= 0) {
+                    Box(
+                        modifier = Modifier
+                            .offset(y = highlightOffset)
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(Style.RadiusInner))
+                            .background(Style.SelectionFill)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (brush in toolOrder) {
+                        val selected = active == brush && !tool.isEyedropperActive
+                        ToolButton(brush, selected, onTap = {
+                            if (!selected) actions.onBrushTypeChange(brush)
+                            else onStudio(!studioOpen)
+                        }, onHold = {
+                            if (!selected) actions.onBrushTypeChange(brush)
+                            onStudio(true)
+                        })
+                    }
+                }
             }
 
             if (active != BrushType.LASSO && active != BrushType.LIQUIFY) {
@@ -187,11 +215,7 @@ private fun ToolButton(brush: BrushType, active: Boolean, onTap: () -> Unit, onH
     var pressed by remember { mutableStateOf(false) }
 
     val bg by animateColorAsState(
-        targetValue = when {
-            active -> Style.SelectionFill
-            pressed -> Style.Surface3
-            else -> Color.Transparent
-        },
+        targetValue = if (pressed && !active) Style.Surface3 else Color.Transparent,
         animationSpec = tween(MiltonMotion.FastDurationMs, easing = MiltonMotion.DetentEasing),
         label = "ToolSelectionBg"
     )
