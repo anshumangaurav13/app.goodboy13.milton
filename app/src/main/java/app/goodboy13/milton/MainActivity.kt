@@ -394,6 +394,11 @@ class MainActivity : ComponentActivity() {
                                 layerManager.setLayerVisibility(id, isVis)
                                 viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
                             },
+                            onToggleLayerAlphaLock = { id, locked ->
+                                layerManager.setLayerAlphaLocked(id, locked)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                                viewModel.markUnsavedChanges()
+                            },
                             onLayerOpacityChange = { id, op ->
                                 layerManager.setLayerOpacity(id, op)
                                 viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)

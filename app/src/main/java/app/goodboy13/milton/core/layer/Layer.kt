@@ -18,11 +18,13 @@ class Layer(
     initialOpacity: Float = 1.0f,
     initialIsVisible: Boolean = true,
     val tileMap: TileMap,
-    initialThumbnailBitmap: Bitmap? = null
+    initialThumbnailBitmap: Bitmap? = null,
+    initialIsAlphaLocked: Boolean = false
 ) {
     var name: String by mutableStateOf(initialName)
     var opacity: Float by mutableFloatStateOf(initialOpacity)
     var isVisible: Boolean by mutableStateOf(initialIsVisible)
+    var isAlphaLocked: Boolean by mutableStateOf(initialIsAlphaLocked)
     var thumbnailBitmap: Bitmap? by mutableStateOf(initialThumbnailBitmap)
 
     @Volatile

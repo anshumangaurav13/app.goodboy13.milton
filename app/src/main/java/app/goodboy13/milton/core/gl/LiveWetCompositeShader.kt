@@ -30,6 +30,7 @@ class LiveWetCompositeShader {
     private var uColorMixLoc: Int = -1
     private var uImpastoLoc: Int = -1
     private var uRimStepUvLoc: Int = -1
+    private var uAlphaLockLoc: Int = -1
 
     fun initGl() {
         val vertexShaderCode = """
@@ -62,6 +63,7 @@ class LiveWetCompositeShader {
             uniform float uColorMix;
             uniform float uImpasto;
             uniform vec2 uRimStepUv;
+            uniform int uAlphaLock;
 
             out vec4 fragColor;
 
@@ -93,7 +95,7 @@ class LiveWetCompositeShader {
 
                 // Blend optically / multiply / Kubelka-Munk mix ONLY with existing pigment on the active layer
                 vec4 activeAfter = (mergedStroke.a > 0.001)
-                    ? compositeWetAndMultiplyInk(activePre, mergedStroke, uWetness, uMultiply, uColorMix)
+                    ? compositeWetAndMultiplyInk(activePre, mergedStroke, uWetness, uMultiply, uColorMix, uAlphaLock)
                     : activePre;
 
                 vec4 weightedActive = activeAfter * uActiveLayerOpacity;
@@ -126,6 +128,7 @@ class LiveWetCompositeShader {
         uColorMixLoc = GLES30.glGetUniformLocation(programId, "uColorMix")
         uImpastoLoc = GLES30.glGetUniformLocation(programId, "uImpasto")
         uRimStepUvLoc = GLES30.glGetUniformLocation(programId, "uRimStepUv")
+        uAlphaLockLoc = GLES30.glGetUniformLocation(programId, "uAlphaLock")
 
         val vaos = IntArray(1)
         GLES30.glGenVertexArrays(1, vaos, 0)
@@ -174,7 +177,8 @@ class LiveWetCompositeShader {
         colorMix: Float = 0f,
         impasto: Float = 0f,
         rimStepUvX: Float,
-        rimStepUvY: Float
+        rimStepUvY: Float,
+        alphaLock: Boolean = false
     ) {
         if (programId == 0) return
 
@@ -228,6 +232,9 @@ class LiveWetCompositeShader {
             GLES30.glUniform1f(uImpastoLoc, impasto.coerceIn(0f, 1f))
         }
         GLES30.glUniform2f(uRimStepUvLoc, rimStepUvX, rimStepUvY)
+        if (uAlphaLockLoc != -1) {
+            GLES30.glUniform1i(uAlphaLockLoc, if (alphaLock) 1 else 0)
+        }
 
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glBindVertexArray(vaoId)

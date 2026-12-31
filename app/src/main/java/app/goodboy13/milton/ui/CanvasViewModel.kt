@@ -270,6 +270,12 @@ class CanvasViewModel : ViewModel() {
                 onStrokeCompleted(strokeColor, storageManager)
             }
         }
+
+        canvasView.onAlphaLockBlockedEraser = {
+            viewModelScope.launch(Dispatchers.Main) {
+                showToast("Alpha locked — eraser disabled")
+            }
+        }
     }
 
     fun loadToolPreferences(context: Context, canvasView: MiltonCanvasView) {

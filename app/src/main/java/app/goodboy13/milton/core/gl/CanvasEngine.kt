@@ -185,6 +185,7 @@ class CanvasEngine(
 
         commitPhase = StrokeCommitPhase.FrontBufferStreaming
         val isEraser = if (count > 0) ringBuffer.isEraser(startHead) else false
+        if (isEraser && activeLayer.isAlphaLocked) return
         val isPaintStroke = count > 0 && (ringBuffer.getBrushMode(startHead) and 0xff) == 2
         var hasVisibleAboveLayers = false
         val activeIdx = layerManager.layers.indexOfFirst { it.id == activeLayer.id }
@@ -198,7 +199,8 @@ class CanvasEngine(
             }
         }
         val useLiveComposite = !isEraser && (
-            isPaintStroke ||
+            activeLayer.isAlphaLocked ||
+                isPaintStroke ||
                 sceneRenderer.dabShader.wetness > 0.005f ||
                 sceneRenderer.dabShader.multiply > 0.005f ||
                 sceneRenderer.dabShader.colorMix > 0.005f ||
@@ -364,7 +366,8 @@ class CanvasEngine(
                         count = batchCount,
                         onTilesResolved = { affectedTiles ->
                             undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
-                        }
+                        },
+                        alphaLock = activeLayer.isAlphaLocked
                     )
                     batchBuffer = cmd.ringBuffer
                     batchStart = cmd.startHead
@@ -378,7 +381,8 @@ class CanvasEngine(
                 count = batchCount,
                 onTilesResolved = { affectedTiles ->
                     undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
-                }
+                },
+                alphaLock = activeLayer.isAlphaLocked
             )
 
             if (isStrokeDone) {
@@ -396,7 +400,8 @@ class CanvasEngine(
                 dabs = dabsToCommit,
                 onTilesResolved = { affectedTiles ->
                     undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
-                }
+                },
+                alphaLock = activeLayer.isAlphaLocked
             )
 
             if (isStrokeDone) {
@@ -555,7 +560,8 @@ class CanvasEngine(
             isVisible = isVisible,
             storageIndex = storageIndex,
             activeLayerIdBefore = activeBefore,
-            tilesSnapshot = tilesSnapshot
+            tilesSnapshot = tilesSnapshot,
+            isAlphaLocked = layer.isAlphaLocked
         )
 
         val clearedDeltas = tilesSnapshot.map { (coord, _) ->
@@ -698,7 +704,8 @@ class CanvasEngine(
             targetOpacityBefore = targetOpacityBefore,
             targetIsVisibleBefore = targetVisibleBefore,
             activeLayerIdBefore = activeBefore,
-            targetDeltas = targetDeltas
+            targetDeltas = targetDeltas,
+            sourceIsAlphaLocked = sourceLayer.isAlphaLocked
         )
 
         for ((coord, _) in sourceTilesSnapshot) {

@@ -45,6 +45,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -126,6 +128,7 @@ fun LayersPopover(
     onClearLayer: (Long) -> Unit = {},
     onRenameLayer: (Long, String) -> Unit = { _, _ -> },
     onToggleVisibility: (Long, Boolean) -> Unit,
+    onToggleAlphaLock: (Long, Boolean) -> Unit = { _, _ -> },
     onOpacityChange: (Long, Float) -> Unit,
     onMoveLayerUp: (Long) -> Unit,
     onMoveLayerDown: (Long) -> Unit,
@@ -266,6 +269,7 @@ fun LayersPopover(
                                 canMoveDown = !isBottommost,
                                 onSelect = { onSelectLayer(layer.id) },
                                 onToggleVisibility = { onToggleVisibility(layer.id, !layer.isVisible) },
+                                onToggleAlphaLock = { onToggleAlphaLock(layer.id, !layer.isAlphaLocked) },
                                 onOpacityChange = { onOpacityChange(layer.id, it) },
                                 onRename = { newName -> onRenameLayer(layer.id, newName) },
                                 onMergeDown = { onMergeDownLayer(layer.id) },
@@ -548,6 +552,7 @@ private fun LayerCard(
     canMoveDown: Boolean,
     onSelect: () -> Unit,
     onToggleVisibility: () -> Unit,
+    onToggleAlphaLock: () -> Unit = {},
     onOpacityChange: (Float) -> Unit,
     onRename: (String) -> Unit,
     onMergeDown: () -> Unit = {},
@@ -693,6 +698,14 @@ private fun LayerCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    if (layer.isAlphaLocked) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Alpha locked; eraser disabled",
+                            tint = MiltonUiTokens.AccentPrimary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                     Text(
                         text = "${(layer.opacity.coerceIn(0f, 1f) * 100f).roundToInt()}%",
                         fontFamily = MiltonUiTokens.MonoFontFamily,
@@ -815,6 +828,22 @@ private fun LayerCard(
                         shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter),
                         modifier = Modifier.width(196.dp)
                     ) {
+                        CompactLayerMenuItem(
+                            text = if (layer.isAlphaLocked) "Unlock Alpha" else "Alpha Lock",
+                            textColor = if (layer.isAlphaLocked) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextPrimary,
+                            icon = {
+                                Icon(
+                                    imageVector = if (layer.isAlphaLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                    contentDescription = null,
+                                    tint = if (layer.isAlphaLocked) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            onClick = {
+                                showActionsMenu = false
+                                onToggleAlphaLock()
+                            }
+                        )
                         CompactLayerMenuItem(
                             text = "Rename",
                             textColor = MiltonUiTokens.TextPrimary,

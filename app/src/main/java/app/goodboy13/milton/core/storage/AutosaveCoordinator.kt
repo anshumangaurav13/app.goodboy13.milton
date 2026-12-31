@@ -244,7 +244,8 @@ class AutosaveCoordinator(
                         name = layer.name,
                         opacity = layer.opacity,
                         isVisible = layer.isVisible,
-                        tiles = coords
+                        tiles = coords,
+                        isAlphaLocked = layer.isAlphaLocked
                     )
                 )
             }

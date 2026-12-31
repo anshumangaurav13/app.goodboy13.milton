@@ -890,7 +890,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             colorMix = dabShader.colorMix,
             impasto = dabShader.impasto,
             rimStepUvX = stepPx / wF,
-            rimStepUvY = stepPx / hF
+            rimStepUvY = stepPx / hF,
+            alphaLock = activeLayer.isAlphaLocked
         )
 
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
@@ -1133,7 +1134,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
     fun stampDabsIntoTiles(
         targetTileMap: TileMap,
         dabs: List<BrushDab>,
-        onTilesResolved: ((Collection<RasterTile>) -> Unit)? = null
+        onTilesResolved: ((Collection<RasterTile>) -> Unit)? = null,
+        alphaLock: Boolean = false
     ) {
         if (dabs.isEmpty()) return
         compatRingBuffer.reset()
@@ -1148,7 +1150,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             ringBuffer = compatRingBuffer,
             startHead = 0L,
             count = dabs.size,
-            onTilesResolved = onResolvedAdapter
+            onTilesResolved = onResolvedAdapter,
+            alphaLock = alphaLock
         )
     }
 
@@ -1160,7 +1163,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         ringBuffer: NativeDabRingBuffer,
         startHead: Long,
         count: Int,
-        onTilesResolved: ((List<RasterTile>) -> Unit)? = null
+        onTilesResolved: ((List<RasterTile>) -> Unit)? = null,
+        alphaLock: Boolean = false
     ) {
         if (count <= 0) return
 
@@ -1190,13 +1194,25 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                     val hOffset = b * 6
                     val tx = nativeBucketHeaders[hOffset + 0]
                     val ty = nativeBucketHeaders[hOffset + 1]
-                    val tile = targetTileMap.getOrCreateTile(tx, ty)
-                    tile.ensureResident(targetTileMap.cacheDir)
+                    val brushCount = nativeBucketHeaders[hOffset + 3]
+                    if (alphaLock && brushCount == 0) continue
+                    val tile = if (alphaLock) {
+                        val existing = targetTileMap.getExistingTile(tx, ty)
+                        if (existing == null || !existing.hasContent) continue
+                        existing.ensureResident(targetTileMap.cacheDir)
+                        existing
+                    } else {
+                        targetTileMap.getOrCreateTile(tx, ty).also {
+                            it.ensureResident(targetTileMap.cacheDir)
+                        }
+                    }
                     reusableAffectedTiles.add(tile)
                 }
 
+                if (reusableAffectedTiles.isEmpty()) return
                 onTilesResolved?.invoke(reusableAffectedTiles)
 
+                var resolvedIdx = 0
                 for (b in 0 until bucketCount) {
                     val hOffset = b * 6
                     val tx = nativeBucketHeaders[hOffset + 0]
@@ -1205,14 +1221,21 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                     val brushCount = nativeBucketHeaders[hOffset + 3]
                     val eraserStart = nativeBucketHeaders[hOffset + 4]
                     val brushStart = nativeBucketHeaders[hOffset + 5]
-                    val tile = reusableAffectedTiles[b]
+                    if (alphaLock && brushCount == 0) continue
+                    val tile = if (alphaLock) {
+                        val existing = targetTileMap.getExistingTile(tx, ty)
+                        if (existing == null || !existing.hasContent) continue
+                        existing
+                    } else {
+                        reusableAffectedTiles[resolvedIdx++]
+                    }
 
                     if (brushCount > 0) {
                         tile.hasContent = true
                     }
 
-                    // 1. Eraser dabs
-                    if (eraserCount > 0) {
+                    // 1. Eraser dabs (explicitly disabled when layer alpha is locked)
+                    if (eraserCount > 0 && !alphaLock) {
                         tile.bindFboDirect()
                         if (dabShader.usesFramebufferFetch) {
                             GLES30.glDisable(GLES30.GL_BLEND)
@@ -1338,7 +1361,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                             multiply = dabShader.multiply,
                             colorMix = dabShader.colorMix,
                             impasto = dabShader.impasto,
-                            heightTextureId = if (usePaintHeightMrt) scratchBaseTexId else 0
+                            heightTextureId = if (usePaintHeightMrt) scratchBaseTexId else 0,
+                            alphaLock = alphaLock
                         )
                         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
                     }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -479,22 +480,43 @@ fun MiltonTabletUi(
                                     .weight(1f, fill = false)
                                     .height(MiltonUiTokens.StatusBarHeight)
                                     .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
-                                    .semantics { contentDescription = "Active layer: $layerLabel. Tap to toggle Layers." }
+                                    .semantics {
+                                        contentDescription = buildString {
+                                            append("Active layer: ")
+                                            append(layerLabel)
+                                            if (activeLayer.isAlphaLocked) append(" (alpha locked)")
+                                            append(". Tap to toggle Layers.")
+                                        }
+                                    }
                                     .detentClickable(role = Role.Button) {
                                         updateWindows { it.toggle(CanvasPanel.Layers, compact) }
                                     }
                                     .padding(horizontal = 6.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
-                                Text(
-                                    text = layerLabel,
-                                    fontFamily = MiltonUiTokens.FontFamily,
-                                    fontSize = MiltonUiTokens.TypeMicro,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (showLayers) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = layerLabel,
+                                        fontFamily = MiltonUiTokens.FontFamily,
+                                        fontSize = MiltonUiTokens.TypeMicro,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (showLayers) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (activeLayer.isAlphaLocked) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = null,
+                                            tint = MiltonUiTokens.AccentPrimary,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                         if (state.viewport.isCanvasFlipped) {
@@ -698,6 +720,7 @@ fun MiltonTabletUi(
                     onClearLayer = actions.layers.onClearLayer,
                     onRenameLayer = actions.layers.onRenameLayer,
                     onToggleVisibility = actions.layers.onToggleLayerVisibility,
+                    onToggleAlphaLock = actions.layers.onToggleLayerAlphaLock,
                     onOpacityChange = actions.layers.onLayerOpacityChange,
                     onMoveLayerUp = actions.layers.onMoveLayerUp,
                     onMoveLayerDown = actions.layers.onMoveLayerDown,

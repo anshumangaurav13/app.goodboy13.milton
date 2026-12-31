@@ -48,6 +48,7 @@ data class DocumentMetadata(
             lObj.put("name", l.name)
             lObj.put("opacity", l.opacity.toDouble())
             lObj.put("isVisible", l.isVisible)
+            lObj.put("isAlphaLocked", l.isAlphaLocked)
             val tilesArray = JSONArray()
             for ((tx, ty) in l.tiles) {
                 val tObj = JSONObject()
@@ -89,6 +90,7 @@ data class DocumentMetadata(
                     val name = lObj.getString("name")
                     val opacity = lObj.getDouble("opacity").toFloat()
                     val isVis = lObj.getBoolean("isVisible")
+                    val isAlphaLocked = lObj.optBoolean("isAlphaLocked", false)
                     val tilesList = mutableListOf<Pair<Int, Int>>()
                     val tArr = lObj.optJSONArray("tiles")
                     if (tArr != null) {
@@ -97,7 +99,7 @@ data class DocumentMetadata(
                             tilesList.add(tObj.getInt("tx") to tObj.getInt("ty"))
                         }
                     }
-                    meta.layers.add(LayerDescriptor(id, name, opacity, isVis, tilesList))
+                    meta.layers.add(LayerDescriptor(id, name, opacity, isVis, tilesList, isAlphaLocked))
                 }
             }
             return meta
@@ -110,5 +112,6 @@ data class LayerDescriptor(
     val name: String,
     val opacity: Float,
     val isVisible: Boolean,
-    val tiles: List<Pair<Int, Int>>
+    val tiles: List<Pair<Int, Int>>,
+    val isAlphaLocked: Boolean = false
 )

@@ -549,6 +549,9 @@ class MiltonCanvasView @JvmOverloads constructor(
     var onColorPicked: ((Int) -> Unit)? = null
     var onEyedropperReticleChanged: ((EyedropperReticleState) -> Unit)? = null
     var onStrokeCompleted: ((Int) -> Unit)? = null
+    var onAlphaLockBlockedEraser: (() -> Unit)? = null
+
+    private var eraserBlockedByAlphaLock: Boolean = false
 
     private var lastSampledColor: Int = 0xFF000000.toInt()
     private var lastEyedropperScreenX: Float = 0f
@@ -1339,6 +1342,14 @@ class MiltonCanvasView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 brushEngine.properties.isEraser = isEraserMode || isHardwareEraser
                 val isEraser = brushEngine.properties.isEraser
+                if (isEraser && layerManager.activeLayer.isAlphaLocked) {
+                    eraserBlockedByAlphaLock = true
+                    currentInputMode = CanvasInputMode.Idle
+                    brushEngine.properties.isEraser = isEraserMode
+                    post { onAlphaLockBlockedEraser?.invoke() }
+                    return true
+                }
+                eraserBlockedByAlphaLock = false
                 currentInputMode = CanvasInputMode.StylusDrawing(isEraser)
                 lastStylusScreenX = sx
                 lastStylusScreenY = sy
@@ -1365,6 +1376,7 @@ class MiltonCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (eraserBlockedByAlphaLock) return true
                 val isEraser = brushEngine.properties.isEraser
                 val isPencil = (brushEngine.properties.brushType == BrushType.PENCIL)
                 val startHead = strokeRingBuffer.headIndex
@@ -1423,6 +1435,12 @@ class MiltonCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_UP -> {
+                if (eraserBlockedByAlphaLock) {
+                    eraserBlockedByAlphaLock = false
+                    currentInputMode = CanvasInputMode.Idle
+                    brushEngine.properties.isEraser = isEraserMode
+                    return true
+                }
                 Log.i(TAG, "Stylus UP at screen=($sx, $sy)")
                 currentInputMode = CanvasInputMode.Idle
                 lastStylusAlignment = 0f
@@ -1443,6 +1461,12 @@ class MiltonCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                if (eraserBlockedByAlphaLock) {
+                    eraserBlockedByAlphaLock = false
+                    currentInputMode = CanvasInputMode.Idle
+                    brushEngine.properties.isEraser = isEraserMode
+                    return true
+                }
                 Log.i(TAG, "Stylus CANCEL")
                 currentInputMode = CanvasInputMode.Idle
                 lastStylusAlignment = 0f

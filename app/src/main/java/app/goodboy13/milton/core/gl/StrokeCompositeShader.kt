@@ -91,8 +91,42 @@ class StrokeCompositeShader {
                 vec4 stroke,
                 float wetness,
                 float multiply,
-                float colorMix
+                float colorMix,
+                int alphaLock
             ) {
+                if (alphaLock == 1) {
+                    if (dst.a <= 0.001 || stroke.a <= 0.001) {
+                        return dst;
+                    }
+                    float strokeAlpha = stroke.a;
+                    float dstAlpha = dst.a;
+
+                    vec3 srcUnpremul = stroke.rgb / max(strokeAlpha, 0.001);
+                    vec3 dstUnpremul = dst.rgb / max(dstAlpha, 0.001);
+                    vec3 effectiveSrcRgb = srcUnpremul;
+
+                    if (wetness > 0.005 || colorMix > 0.005) {
+                        vec3 srcAbs = -log(max(srcUnpremul, vec3(0.008)));
+                        vec3 dstAbs = -log(max(dstUnpremul, vec3(0.008)));
+                        if (wetness > 0.005) {
+                            vec3 kmGlaze = clamp(exp(-(srcAbs + dstAbs * (0.60 * dstAlpha))), 0.0, 1.0);
+                            vec3 kmWetMix = clamp(exp(-mix(srcAbs, dstAbs, 0.36 * dstAlpha)), 0.0, 1.0);
+                            vec3 wetOptical = mix(kmGlaze, kmWetMix, 0.30 * wetness);
+                            effectiveSrcRgb = mix(effectiveSrcRgb, wetOptical, wetness);
+                        }
+                        if (colorMix > 0.005) {
+                            float oilWeight = clamp(colorMix * 0.68 * dstAlpha * (1.0 - strokeAlpha * 0.32), 0.0, 0.82);
+                            vec3 curAbs = -log(max(effectiveSrcRgb, vec3(0.008)));
+                            effectiveSrcRgb = clamp(exp(-mix(curAbs, dstAbs, oilWeight)), 0.0, 1.0);
+                        }
+                    }
+
+                    vec3 multColor = dstUnpremul * effectiveSrcRgb;
+                    vec3 blendedRgb = mix(effectiveSrcRgb, multColor, multiply);
+                    vec3 outUnpremul = mix(dstUnpremul, blendedRgb, strokeAlpha);
+                    return vec4(clamp(outUnpremul * dstAlpha, 0.0, dstAlpha), dstAlpha);
+                }
+
                 if (dst.a <= 0.001) {
                     return stroke;
                 }
@@ -145,6 +179,7 @@ class StrokeCompositeShader {
     private var uColorMixLoc: Int = -1
     private var uImpastoLoc: Int = -1
     private var uTexelSizeLoc: Int = -1
+    private var uAlphaLockLoc: Int = -1
 
     var usesFramebufferFetch: Boolean = false
         private set
@@ -174,6 +209,7 @@ class StrokeCompositeShader {
             uniform float uColorMix;
             uniform float uImpasto;
             uniform vec2 uTexelSize;
+            uniform int uAlphaLock;
 
             layout(location = 0) inout vec4 fragColor;
 
@@ -185,7 +221,7 @@ class StrokeCompositeShader {
 
                 vec4 wetStroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize, uWetness, rawStroke);
                 vec4 litStroke = applyImpastoLighting(wetStroke, uHeightTexture, vTexCoord, uTexelSize, uImpasto, uHasHeight);
-                fragColor = compositeWetAndMultiplyInk(fragColor, litStroke, uWetness, uMultiply, uColorMix);
+                fragColor = compositeWetAndMultiplyInk(fragColor, litStroke, uWetness, uMultiply, uColorMix, uAlphaLock);
             }
         """.trimIndent()
 
@@ -229,6 +265,7 @@ class StrokeCompositeShader {
         uColorMixLoc = GLES30.glGetUniformLocation(programId, "uColorMix")
         uImpastoLoc = GLES30.glGetUniformLocation(programId, "uImpasto")
         uTexelSizeLoc = GLES30.glGetUniformLocation(programId, "uTexelSize")
+        uAlphaLockLoc = GLES30.glGetUniformLocation(programId, "uAlphaLock")
 
         val vaos = IntArray(1)
         GLES30.glGenVertexArrays(1, vaos, 0)
@@ -269,7 +306,8 @@ class StrokeCompositeShader {
         colorMix: Float = 0f,
         impasto: Float = 0f,
         heightTextureId: Int = 0,
-        tileSize: Int = TileCoord.TILE_SIZE
+        tileSize: Int = TileCoord.TILE_SIZE,
+        alphaLock: Boolean = false
     ) {
         if (programId == 0) return
 
@@ -299,12 +337,25 @@ class StrokeCompositeShader {
             val inv = 1f / tileSize.coerceAtLeast(1).toFloat()
             GLES30.glUniform2f(uTexelSizeLoc, inv, inv)
         }
+        if (uAlphaLockLoc != -1) {
+            GLES30.glUniform1i(uAlphaLockLoc, if (alphaLock) 1 else 0)
+        }
 
         if (usesFramebufferFetch) {
             GLES30.glDisable(GLES30.GL_BLEND)
         } else {
             GLES30.glEnable(GLES30.GL_BLEND)
-            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            if (alphaLock) {
+                // Exact Porter-Duff SrcAtop: out.rgb = src.rgb * dst.a + dst.rgb * (1 - src.a), out.a = dst.a
+                GLES30.glBlendFuncSeparate(
+                    GLES30.GL_DST_ALPHA,
+                    GLES30.GL_ONE_MINUS_SRC_ALPHA,
+                    GLES30.GL_ZERO,
+                    GLES30.GL_ONE
+                )
+            } else {
+                GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            }
         }
 
         GLES30.glBindVertexArray(vaoId)
@@ -313,6 +364,8 @@ class StrokeCompositeShader {
 
         if (usesFramebufferFetch) {
             GLES30.glEnable(GLES30.GL_BLEND)
+        } else if (alphaLock) {
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)

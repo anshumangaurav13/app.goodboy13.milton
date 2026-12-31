@@ -153,7 +153,8 @@ class LayerManager(
         opacity: Float,
         isVisible: Boolean,
         storageIndex: Int,
-        thumbnail: Bitmap?
+        thumbnail: Bitmap?,
+        isAlphaLocked: Boolean = false
     ): Layer {
         val layerCacheDir = cacheBaseDir?.resolve("layer_$id")
         val tileMap = TileMap(cacheDir = layerCacheDir, maxResidentTiles = maxResidentTilesPerLayer)
@@ -162,7 +163,8 @@ class LayerManager(
             initialName = name,
             initialOpacity = opacity,
             initialIsVisible = isVisible,
-            tileMap = tileMap
+            tileMap = tileMap,
+            initialIsAlphaLocked = isAlphaLocked
         )
         layer.thumbnailBitmap = thumbnail
         bindLayerToNative(layer)
@@ -201,6 +203,13 @@ class LayerManager(
         val clamped = opacity.coerceIn(0f, 1f)
         layer.opacity = clamped
         nativeDoc.setLayerOpacity(layerId, clamped)
+        notifyChanged()
+    }
+
+    fun setLayerAlphaLocked(layerId: Long, isAlphaLocked: Boolean) {
+        val layer = _layers.find { it.id == layerId } ?: return
+        if (layer.isAlphaLocked == isAlphaLocked) return
+        layer.isAlphaLocked = isAlphaLocked
         notifyChanged()
     }
 
@@ -332,7 +341,8 @@ class LayerManager(
                 initialName = desc.name,
                 initialOpacity = desc.opacity,
                 initialIsVisible = desc.isVisible,
-                tileMap = tileMap
+                tileMap = tileMap,
+                initialIsAlphaLocked = desc.isAlphaLocked
             )
             bindLayerToNative(layer)
             _layers.add(layer)
