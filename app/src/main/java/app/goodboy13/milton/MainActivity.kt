@@ -410,6 +410,11 @@ class MainActivity : ComponentActivity() {
                                 viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
                                 viewModel.markUnsavedChanges()
                             },
+                            onToggleLayerClippingMask = { id, clipped ->
+                                layerManager.setLayerClippingMask(id, clipped)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                                viewModel.markUnsavedChanges()
+                            },
                             onLayerOpacityChange = { id, op ->
                                 layerManager.setLayerOpacity(id, op)
                                 viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)

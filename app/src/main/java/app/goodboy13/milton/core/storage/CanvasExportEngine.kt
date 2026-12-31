@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -37,7 +39,8 @@ object CanvasExportEngine {
         layerManager: LayerManager,
         backgroundColorRgb: Int,
         storageManager: DocumentStorageManager? = null,
-        maxDimension: Int = 4096
+        maxDimension: Int = 4096,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup> = emptyMap()
     ): Bitmap {
         val screenW = viewport.screenWidth.toFloat()
         val screenH = viewport.screenHeight.toFloat()
@@ -96,22 +99,24 @@ object CanvasExportEngine {
             isAntiAlias = false
             isFilterBitmap = false
         }
+        val srcAtopPaint = Paint().apply {
+            isAntiAlias = false
+            isFilterBitmap = false
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
         val tileMatrix = android.graphics.Matrix()
 
         DirectBufferPool.useBuffer { tileBuffer ->
-            // 2. Composite visible layers bottom-to-top
+            // 2. Composite visible layers bottom-to-top, respecting clipping masks and groups
             val allLayers = layerManager.layers
-            for (layer in allLayers) {
-                if (!layer.isVisible || layer.opacity <= 0.001f) continue
+            val runs = app.goodboy13.milton.core.layer.LayerCompositing.buildRenderRuns(allLayers.map { it.isClippingMask })
 
+            fun drawLayerInto(targetCanvas: Canvas, layer: app.goodboy13.milton.core.layer.Layer, alpha: Float, drawPaint: Paint) {
                 val visibleTiles = layer.tileMap.getVisibleTiles(bounds, maxRestores = Int.MAX_VALUE)
-                if (visibleTiles.isEmpty()) continue
-
-                paint.alpha = (layer.opacity.coerceIn(0f, 1f) * 255).roundToInt()
-
+                if (visibleTiles.isEmpty()) return
+                drawPaint.alpha = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
                 for (tile in visibleTiles) {
                     if (!tile.hasContent) continue
-
                     val rawPixels: ByteArray? = try {
                         storageManager?.getTileBytes(layer.id, tile.coord.tx, tile.coord.ty, layer.tileMap.cacheDir)
                             ?: if (tile.isOnDisk && layer.tileMap.cacheDir != null) {
@@ -124,22 +129,44 @@ object CanvasExportEngine {
                         Log.w(TAG, "Failed to read pixels for tile ${tile.coord}: ${e.message}")
                         null
                     }
-
                     if (rawPixels == null || rawPixels.isEmpty()) continue
-
-                    // Vertically flip OpenGL rows so row 0 aligns with Bitmap top
                     val flipped = flipPixelsVertically(rawPixels, 512, 512)
-
                     tileBuffer.position(0)
                     tileBuffer.put(flipped)
                     tileBuffer.position(0)
                     tempTileBitmap.copyPixelsFromBuffer(tileBuffer)
-
                     tileMatrix.reset()
                     tileMatrix.postTranslate(tile.coord.worldLeft, tile.coord.worldTop)
                     tileMatrix.postConcat(worldToExportMatrix)
+                    targetCanvas.drawBitmap(tempTileBitmap, tileMatrix, drawPaint)
+                }
+            }
 
-                    canvas.drawBitmap(tempTileBitmap, tileMatrix, paint)
+            for (run in runs) {
+                val baseLayer = allLayers[run.baseIndex]
+                val baseAlpha = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(baseLayer, groups)
+                if (baseAlpha <= 0.001f) continue
+
+                if (run.clippedIndices.isEmpty()) {
+                    drawLayerInto(canvas, baseLayer, baseAlpha, paint)
+                } else {
+                    val groupBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    val groupCanvas = Canvas(groupBmp)
+                    drawLayerInto(groupCanvas, baseLayer, baseAlpha, paint)
+                    for (cIdx in run.clippedIndices) {
+                        val cl = allLayers[cIdx]
+                        val cAlpha = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(cl, groups)
+                        if (cAlpha <= 0.001f) continue
+                        val layerBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        val layerCanvas = Canvas(layerBmp)
+                        drawLayerInto(layerCanvas, cl, cAlpha, paint)
+                        srcAtopPaint.alpha = 255
+                        groupCanvas.drawBitmap(layerBmp, 0f, 0f, srcAtopPaint)
+                        layerBmp.recycle()
+                    }
+                    paint.alpha = 255
+                    canvas.drawBitmap(groupBmp, 0f, 0f, paint)
+                    groupBmp.recycle()
                 }
             }
         }

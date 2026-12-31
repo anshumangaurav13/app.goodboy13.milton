@@ -857,6 +857,7 @@ fun MiltonTabletUi(
                     onRenameLayer = actions.layers.onRenameLayer,
                     onToggleVisibility = actions.layers.onToggleLayerVisibility,
                     onToggleAlphaLock = actions.layers.onToggleLayerAlphaLock,
+                    onToggleClippingMask = actions.layers.onToggleLayerClippingMask,
                     onOpacityChange = actions.layers.onLayerOpacityChange,
                     onMoveLayerUp = actions.layers.onMoveLayerUp,
                     onMoveLayerDown = actions.layers.onMoveLayerDown,

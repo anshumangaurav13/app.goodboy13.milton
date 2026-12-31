@@ -113,6 +113,7 @@ data class LayerActions(
     val onRenameLayer: (Long, String) -> Unit = { _, _ -> },
     val onToggleLayerVisibility: (Long, Boolean) -> Unit = { _, _ -> },
     val onToggleLayerAlphaLock: (Long, Boolean) -> Unit = { _, _ -> },
+    val onToggleLayerClippingMask: (Long, Boolean) -> Unit = { _, _ -> },
     val onLayerOpacityChange: (Long, Float) -> Unit = { _, _ -> },
     val onMoveLayerUp: (Long) -> Unit = {},
     val onMoveLayerDown: (Long) -> Unit = {},

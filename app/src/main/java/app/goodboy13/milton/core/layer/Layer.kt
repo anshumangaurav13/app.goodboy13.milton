@@ -19,12 +19,16 @@ class Layer(
     initialIsVisible: Boolean = true,
     val tileMap: TileMap,
     initialThumbnailBitmap: Bitmap? = null,
-    initialIsAlphaLocked: Boolean = false
+    initialIsAlphaLocked: Boolean = false,
+    initialIsClippingMask: Boolean = false,
+    initialGroupId: Long? = null
 ) {
     var name: String by mutableStateOf(initialName)
     var opacity: Float by mutableFloatStateOf(initialOpacity)
     var isVisible: Boolean by mutableStateOf(initialIsVisible)
     var isAlphaLocked: Boolean by mutableStateOf(initialIsAlphaLocked)
+    var isClippingMask: Boolean by mutableStateOf(initialIsClippingMask)
+    var groupId: Long? by mutableStateOf(initialGroupId)
     var thumbnailBitmap: Bitmap? by mutableStateOf(initialThumbnailBitmap)
 
     @Volatile

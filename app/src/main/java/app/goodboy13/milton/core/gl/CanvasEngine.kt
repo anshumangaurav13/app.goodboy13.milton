@@ -200,6 +200,7 @@ class CanvasEngine(
         }
         val useLiveComposite = !isEraser && (
             activeLayer.isAlphaLocked ||
+                activeLayer.isClippingMask ||
                 isPaintStroke ||
                 sceneRenderer.dabShader.wetness > 0.005f ||
                 sceneRenderer.dabShader.multiply > 0.005f ||
@@ -484,15 +485,22 @@ class CanvasEngine(
         if (isThumbnailCaptureEnabled && isLayersPanelVisible && !layerManager.hasPendingRestores &&
             pendingDirtyThumbnailCapture.compareAndSet(true, false)
         ) {
-            for (layer in layerManager.layers) {
+            val allLayers = layerManager.layers
+            for (idx in allLayers.indices) {
+                val layer = allLayers[idx]
                 if (!layer.isThumbnailDirty) continue
                 layer.isThumbnailDirty = false
+                val baseIdx = app.goodboy13.milton.core.layer.LayerCompositing.resolveBaseIndex(allLayers, idx)
+                val baseLayer = baseIdx?.let { allLayers[it] }
+                val baseOpacity = baseLayer?.let { if (it.isVisible) it.opacity else 0f } ?: 1.0f
                 val thumb = sceneRenderer.captureThumbnail(
                     layer = layer,
                     visibleBounds = visibleBounds,
                     restoreFboId = bufferInfo.frameBufferId,
                     restoreWidth = bufferInfo.width,
-                    restoreHeight = bufferInfo.height
+                    restoreHeight = bufferInfo.height,
+                    clipBaseLayer = baseLayer,
+                    clipBaseOpacity = baseOpacity
                 )
                 onLayerThumbnailUpdated?.invoke(layer.id, thumb)
             }
@@ -561,7 +569,9 @@ class CanvasEngine(
             storageIndex = storageIndex,
             activeLayerIdBefore = activeBefore,
             tilesSnapshot = tilesSnapshot,
-            isAlphaLocked = layer.isAlphaLocked
+            isAlphaLocked = layer.isAlphaLocked,
+            isClippingMask = layer.isClippingMask,
+            groupId = layer.groupId
         )
 
         val clearedDeltas = tilesSnapshot.map { (coord, _) ->
@@ -666,12 +676,23 @@ class CanvasEngine(
                         while (srcBuf.hasRemaining()) srcBuf.putInt(0)
                         srcBuf.rewind()
                     }
-                    app.goodboy13.milton.core.native.MiltonNative.compositeTileOverDirect(
-                        dstBuf,
-                        srcBuf,
-                        effDstOpacity,
-                        effSrcOpacity
-                    )
+                    if (sourceLayer.isClippingMask && !targetLayer.isClippingMask) {
+                        val dstBytes = ByteArray(TileCoord.TILE_SIZE * TileCoord.TILE_SIZE * 4)
+                        val srcBytes = ByteArray(TileCoord.TILE_SIZE * TileCoord.TILE_SIZE * 4)
+                        dstBuf.rewind(); dstBuf.get(dstBytes); dstBuf.rewind()
+                        srcBuf.rewind(); srcBuf.get(srcBytes); srcBuf.rewind()
+                        app.goodboy13.milton.core.layer.LayerCompositing.compositePremulSrcAtop(
+                            dstBytes, srcBytes, effDstOpacity, effSrcOpacity
+                        )
+                        dstBuf.clear(); dstBuf.put(dstBytes); dstBuf.rewind()
+                    } else {
+                        app.goodboy13.milton.core.native.MiltonNative.compositeTileOverDirect(
+                            dstBuf,
+                            srcBuf,
+                            effDstOpacity,
+                            effSrcOpacity
+                        )
+                    }
                 }
 
                 mergedTile.writePixelsDirect(dstBuf)
@@ -705,7 +726,9 @@ class CanvasEngine(
             targetIsVisibleBefore = targetVisibleBefore,
             activeLayerIdBefore = activeBefore,
             targetDeltas = targetDeltas,
-            sourceIsAlphaLocked = sourceLayer.isAlphaLocked
+            sourceIsAlphaLocked = sourceLayer.isAlphaLocked,
+            sourceIsClippingMask = sourceLayer.isClippingMask,
+            sourceGroupId = sourceLayer.groupId
         )
 
         for ((coord, _) in sourceTilesSnapshot) {

@@ -154,7 +154,9 @@ class LayerManager(
         isVisible: Boolean,
         storageIndex: Int,
         thumbnail: Bitmap?,
-        isAlphaLocked: Boolean = false
+        isAlphaLocked: Boolean = false,
+        isClippingMask: Boolean = false,
+        groupId: Long? = null
     ): Layer {
         val layerCacheDir = cacheBaseDir?.resolve("layer_$id")
         val tileMap = TileMap(cacheDir = layerCacheDir, maxResidentTiles = maxResidentTilesPerLayer)
@@ -164,7 +166,9 @@ class LayerManager(
             initialOpacity = opacity,
             initialIsVisible = isVisible,
             tileMap = tileMap,
-            initialIsAlphaLocked = isAlphaLocked
+            initialIsAlphaLocked = isAlphaLocked,
+            initialIsClippingMask = isClippingMask,
+            initialGroupId = groupId
         )
         layer.thumbnailBitmap = thumbnail
         bindLayerToNative(layer)
@@ -210,6 +214,14 @@ class LayerManager(
         val layer = _layers.find { it.id == layerId } ?: return
         if (layer.isAlphaLocked == isAlphaLocked) return
         layer.isAlphaLocked = isAlphaLocked
+        notifyChanged()
+    }
+
+    fun setLayerClippingMask(layerId: Long, isClippingMask: Boolean) {
+        val layer = _layers.find { it.id == layerId } ?: return
+        if (layer.isClippingMask == isClippingMask) return
+        layer.isClippingMask = isClippingMask
+        layer.isThumbnailDirty = true
         notifyChanged()
     }
 
@@ -342,7 +354,9 @@ class LayerManager(
                 initialOpacity = desc.opacity,
                 initialIsVisible = desc.isVisible,
                 tileMap = tileMap,
-                initialIsAlphaLocked = desc.isAlphaLocked
+                initialIsAlphaLocked = desc.isAlphaLocked,
+                initialIsClippingMask = desc.isClippingMask,
+                initialGroupId = desc.groupId
             )
             bindLayerToNative(layer)
             _layers.add(layer)
@@ -383,6 +397,9 @@ class LayerManager(
     }
 
     private fun notifyChanged() {
+        for (layer in _layers) {
+            if (layer.isClippingMask) layer.isThumbnailDirty = true
+        }
         structuralRevision++
         onLayersChangedListener?.invoke()
     }

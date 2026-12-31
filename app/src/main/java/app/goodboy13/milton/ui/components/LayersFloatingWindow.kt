@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -129,6 +130,7 @@ fun LayersPopover(
     onRenameLayer: (Long, String) -> Unit = { _, _ -> },
     onToggleVisibility: (Long, Boolean) -> Unit,
     onToggleAlphaLock: (Long, Boolean) -> Unit = { _, _ -> },
+    onToggleClippingMask: (Long, Boolean) -> Unit = { _, _ -> },
     onOpacityChange: (Long, Float) -> Unit,
     onMoveLayerUp: (Long) -> Unit,
     onMoveLayerDown: (Long) -> Unit,
@@ -254,12 +256,18 @@ fun LayersPopover(
                             val isTopmost = (indexInReversed == 0)
                             val isBottommost = (indexInReversed == reversedLayers.size - 1)
                             val isBeingDragged = (layer.id == draggingLayerId)
+                            val storageIdx = layers.indexOfFirst { it.id == layer.id }
+                            val clipBaseIdx = app.goodboy13.milton.core.layer.LayerCompositing.resolveBaseIndex(layers, storageIdx)
+                            val hasMissingClipBase = layer.isClippingMask && clipBaseIdx == null
+                            val isClipBaseHidden = clipBaseIdx != null && !layers[clipBaseIdx].isVisible
 
                             LayerCard(
                                 layer = layer,
                                 zebraBand = indexInReversed % 2 == 1,
                                 isActive = isActive,
                                 isDimmed = isBeingDragged,
+                                hasMissingClipBase = hasMissingClipBase,
+                                isClipBaseHidden = isClipBaseHidden,
                                 isTransformMode = isTransformMode,
                                 isTransformChecked = selectedTransformLayerIds.contains(layer.id),
                                 onToggleTransformCheck = { onToggleTransformLayer(layer.id) },
@@ -270,6 +278,7 @@ fun LayersPopover(
                                 onSelect = { onSelectLayer(layer.id) },
                                 onToggleVisibility = { onToggleVisibility(layer.id, !layer.isVisible) },
                                 onToggleAlphaLock = { onToggleAlphaLock(layer.id, !layer.isAlphaLocked) },
+                                onToggleClippingMask = { onToggleClippingMask(layer.id, !layer.isClippingMask) },
                                 onOpacityChange = { onOpacityChange(layer.id, it) },
                                 onRename = { newName -> onRenameLayer(layer.id, newName) },
                                 onMergeDown = { onMergeDownLayer(layer.id) },
@@ -543,6 +552,8 @@ private fun LayerCard(
     zebraBand: Boolean = false,
     isActive: Boolean,
     isDimmed: Boolean = false,
+    hasMissingClipBase: Boolean = false,
+    isClipBaseHidden: Boolean = false,
     isTransformMode: Boolean = false,
     isTransformChecked: Boolean = false,
     onToggleTransformCheck: () -> Unit = {},
@@ -553,6 +564,7 @@ private fun LayerCard(
     onSelect: () -> Unit,
     onToggleVisibility: () -> Unit,
     onToggleAlphaLock: () -> Unit = {},
+    onToggleClippingMask: () -> Unit = {},
     onOpacityChange: (Float) -> Unit,
     onRename: (String) -> Unit,
     onMergeDown: () -> Unit = {},
@@ -660,6 +672,23 @@ private fun LayerCard(
                         contentDescription = if (layer.isVisible) "Hide Layer" else "Show Layer",
                         tint = if (layer.isVisible) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
                         modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                if (layer.isClippingMask) {
+                    Icon(
+                        imageVector = Icons.Default.SubdirectoryArrowRight,
+                        contentDescription = when {
+                            hasMissingClipBase -> "Clipping mask (no base layer below; renders unclipped)"
+                            isClipBaseHidden -> "Clipping mask (base layer hidden)"
+                            else -> "Clipped to base layer below"
+                        },
+                        tint = when {
+                            hasMissingClipBase -> MiltonUiTokens.AccentDestructive
+                            isClipBaseHidden -> MiltonUiTokens.TextDisabled
+                            else -> MiltonUiTokens.AccentPrimary
+                        },
+                        modifier = Modifier.size(13.dp)
                     )
                 }
 
@@ -842,6 +871,22 @@ private fun LayerCard(
                             onClick = {
                                 showActionsMenu = false
                                 onToggleAlphaLock()
+                            }
+                        )
+                        CompactLayerMenuItem(
+                            text = if (layer.isClippingMask) "Release Clipping" else "Clipping Mask",
+                            textColor = if (layer.isClippingMask) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextPrimary,
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Default.SubdirectoryArrowRight,
+                                    contentDescription = null,
+                                    tint = if (layer.isClippingMask) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            onClick = {
+                                showActionsMenu = false
+                                onToggleClippingMask()
                             }
                         )
                         CompactLayerMenuItem(

@@ -4,12 +4,16 @@ import android.graphics.Color
 import android.opengl.GLES30
 import android.opengl.Matrix
 import android.util.Log
+import app.goodboy13.milton.core.gl.ClipGroupTargets
+import app.goodboy13.milton.core.gl.ClipMaskBlitShader
 import app.goodboy13.milton.core.gl.GlTexturePool
 import app.goodboy13.milton.core.gl.GlSceneRenderer
 import app.goodboy13.milton.core.gl.PatchBlitShader
 import app.goodboy13.milton.core.gl.TileArrayBlitShader
 import app.goodboy13.milton.core.gl.TileBlitShader
 import app.goodboy13.milton.core.layer.Layer
+import app.goodboy13.milton.core.layer.LayerCompositing
+import app.goodboy13.milton.core.layer.LayerGroup
 import app.goodboy13.milton.core.native.MiltonNative
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.tile.RasterTile
@@ -99,6 +103,7 @@ class TimelapseGlCapture {
     private val reusableVisibleTiles = mutableListOf<RasterTile>()
     private val reusableBatchTiles = mutableListOf<RasterTile>()
     private val reusableFallbackTiles = mutableListOf<RasterTile>()
+    private val clipGroupTargets = ClipGroupTargets()
 
     val hasPendingPbo: Boolean
         get() = pboPending[0] || pboPending[1]
@@ -234,7 +239,9 @@ class TimelapseGlCapture {
         restoreFboId: Int,
         restoreWidth: Int,
         restoreHeight: Int,
-        onFrameReady: (CapturedFramePixels) -> Unit
+        onFrameReady: (CapturedFramePixels) -> Unit,
+        groups: Map<Long, LayerGroup> = emptyMap(),
+        clipMaskBlitShader: ClipMaskBlitShader? = null
     ) {
         val screenW = viewport.screenWidth.toFloat()
         val screenH = viewport.screenHeight.toFloat()
@@ -291,7 +298,74 @@ class TimelapseGlCapture {
             val textureArrayId = GlTexturePool.textureArrayId
             val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
 
-            if (useArrayBlit) {
+            if (clipMaskBlitShader != null && LayerCompositing.needsCompositeGroupPass(layers, groups)) {
+                val runs = LayerCompositing.buildRenderRuns(layers.map { it.isClippingMask })
+                if (runs.any { it.clippedIndices.isNotEmpty() }) clipGroupTargets.ensure(w, h)
+                fun drawOne(targetLayer: Layer, alpha: Float) {
+                    val visTiles = targetLayer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 0)
+                    reusableBatchTiles.clear(); reusableFallbackTiles.clear()
+                    val liquifying = selectionState is SelectionState.ActiveLiquify && selectionState.session.targetLayerIds.contains(targetLayer.id)
+                    val lMinTx = if (liquifying) floor((selectionState as SelectionState.ActiveLiquify).session.srcBounds.left / TileCoord.TILE_SIZE).toInt() else Int.MAX_VALUE
+                    val lMaxTx = if (liquifying) floor(((selectionState as SelectionState.ActiveLiquify).session.srcBounds.right - 1f) / TileCoord.TILE_SIZE).toInt() else Int.MIN_VALUE
+                    val lMinTy = if (liquifying) floor((selectionState as SelectionState.ActiveLiquify).session.srcBounds.top / TileCoord.TILE_SIZE).toInt() else Int.MAX_VALUE
+                    val lMaxTy = if (liquifying) floor(((selectionState as SelectionState.ActiveLiquify).session.srcBounds.bottom - 1f) / TileCoord.TILE_SIZE).toInt() else Int.MIN_VALUE
+                    for (t in visTiles) {
+                        if (!t.isInitialized || !t.hasContent) continue
+                        if (liquifying && t.coord.tx in lMinTx..lMaxTx && t.coord.ty in lMinTy..lMaxTy) continue
+                        if (useArrayBlit && t.sliceIndex >= 0) reusableBatchTiles.add(t) else reusableFallbackTiles.add(t)
+                    }
+                    if (useArrayBlit && reusableBatchTiles.isNotEmpty()) {
+                        tileArrayBlitShader.begin(subMvp, true, textureArrayId, false, useMinFilter)
+                        tileArrayBlitShader.renderTilesBatch(reusableBatchTiles, alpha, TileCoord.TILE_SIZE.toFloat())
+                        tileArrayBlitShader.end()
+                    }
+                    if (reusableFallbackTiles.isNotEmpty()) {
+                        tileBlitShader.begin(subMvp, true, backgroundColorRgb = 0, showBorders = false, useMinFilter = useMinFilter)
+                        tileBlitShader.setOpacity(alpha)
+                        for (t in reusableFallbackTiles) tileBlitShader.renderTile(t.coord.worldLeft, t.coord.worldTop, t.textureId)
+                        tileBlitShader.end()
+                    }
+                    if (selectionState is SelectionState.ActiveTransform && selectionState.session.targetLayerIds.contains(targetLayer.id)) {
+                        selectionState.session.layerPatches[targetLayer.id]?.takeIf { it.glTextureId != 0 }?.let {
+                            patchBlitShader.renderTransformPatch(selectionState.session, it, alpha, subMvp)
+                        }
+                    } else if (selectionState is SelectionState.ActiveLiquify && selectionState.session.targetLayerIds.contains(targetLayer.id)) {
+                        selectionState.session.layerPatches[targetLayer.id]?.takeIf { it.glTextureId != 0 }?.let {
+                            patchBlitShader.renderLiquifyMesh(selectionState.session, it, alpha, subMvp)
+                        }
+                    }
+                }
+                for (run in runs) {
+                    val baseLayer = layers[run.baseIndex]
+                    val baseAlpha = LayerCompositing.effectiveOpacity(baseLayer, groups)
+                    if (baseAlpha <= 0.001f) continue
+                    if (run.clippedIndices.isEmpty()) {
+                        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId)
+                        GLES30.glViewport(0, 0, w, h)
+                        drawOne(baseLayer, baseAlpha)
+                    } else {
+                        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, clipGroupTargets.groupFboId)
+                        GLES30.glViewport(0, 0, w, h)
+                        GLES30.glClearColor(0f, 0f, 0f, 0f); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                        drawOne(baseLayer, baseAlpha)
+                        for (cIdx in run.clippedIndices) {
+                            val cl = layers[cIdx]
+                            val cAlpha = LayerCompositing.effectiveOpacity(cl, groups)
+                            if (cAlpha <= 0.001f) continue
+                            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, clipGroupTargets.layerFboId)
+                            GLES30.glViewport(0, 0, w, h)
+                            GLES30.glClearColor(0f, 0f, 0f, 0f); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                            drawOne(cl, cAlpha)
+                            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, clipGroupTargets.groupFboId)
+                            GLES30.glViewport(0, 0, w, h)
+                            clipMaskBlitShader.blit(clipGroupTargets.layerTexId, ClipMaskBlitShader.BlendMode.SRC_ATOP, 1.0f)
+                        }
+                        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId)
+                        GLES30.glViewport(0, 0, w, h)
+                        clipMaskBlitShader.blit(clipGroupTargets.groupTexId, ClipMaskBlitShader.BlendMode.OVER, 1.0f)
+                    }
+                }
+            } else if (useArrayBlit) {
                 tileArrayBlitShader.begin(subMvp, true, textureArrayId, false, useMinFilter)
                 for (layer in layers) {
                     if (!layer.isVisible || layer.opacity <= 0.001f) continue
@@ -414,5 +488,6 @@ class TimelapseGlCapture {
 
     fun releaseGl() {
         releaseTargetsOnly()
+        clipGroupTargets.release()
     }
 }

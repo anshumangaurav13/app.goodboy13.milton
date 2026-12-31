@@ -128,8 +128,10 @@ class UndoManager(val maxHistorySize: Int = 30) {
 
     // Tiles touched in the currently active stroke before stamping:
     private val pendingPreStrokeRaw = mutableMapOf<Pair<Long, TileCoord>, ByteArray?>()
-    // Alpha lock flags recorded alongside deleted/merged layers so undo/redo restores lock state cleanly.
+    // Alpha lock, clipping mask, and group flags recorded alongside deleted/merged layers.
     private val layerAlphaLocks = HashMap<Long, Boolean>()
+    private val layerClippingMasks = HashMap<Long, Boolean>()
+    private val layerGroupIds = HashMap<Long, Long?>()
 
     var onStateChangedListener: (() -> Unit)? = null
     var onTilesCommittedListener: ((List<TileDelta>) -> Unit)? = null
@@ -373,9 +375,13 @@ class UndoManager(val maxHistorySize: Int = 30) {
         storageIndex: Int,
         activeLayerIdBefore: Long,
         tilesSnapshot: Map<TileCoord, ByteArray>,
-        isAlphaLocked: Boolean = false
+        isAlphaLocked: Boolean = false,
+        isClippingMask: Boolean = false,
+        groupId: Long? = null
     ) {
         layerAlphaLocks[layerId] = isAlphaLocked
+        layerClippingMasks[layerId] = isClippingMask
+        layerGroupIds[layerId] = groupId
         if (nativeHistoryPtr != 0L) {
             MiltonNative.historyPushDeleteLayer(
                 nativeHistoryPtr,
@@ -414,9 +420,13 @@ class UndoManager(val maxHistorySize: Int = 30) {
         targetIsVisibleBefore: Boolean,
         activeLayerIdBefore: Long,
         targetDeltas: List<TileDelta>,
-        sourceIsAlphaLocked: Boolean = false
+        sourceIsAlphaLocked: Boolean = false,
+        sourceIsClippingMask: Boolean = false,
+        sourceGroupId: Long? = null
     ) {
         layerAlphaLocks[sourceLayerId] = sourceIsAlphaLocked
+        layerClippingMasks[sourceLayerId] = sourceIsClippingMask
+        layerGroupIds[sourceLayerId] = sourceGroupId
         if (nativeHistoryPtr != 0L) {
             MiltonNative.historyPushMergeDown(
                 nativeHistoryPtr,
@@ -579,7 +589,9 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     isVisible = isVisible,
                     storageIndex = storageIndex,
                     thumbnail = null,
-                    isAlphaLocked = layerAlphaLocks[layerId] == true
+                    isAlphaLocked = layerAlphaLocks[layerId] == true,
+                    isClippingMask = layerClippingMasks[layerId] == true,
+                    groupId = layerGroupIds[layerId]
                 )
 
                 val tileCount = MiltonNative.historyGetUndoDeleteLayerTilesCount(nativeHistoryPtr)
@@ -639,7 +651,9 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     isVisible = sourceVisible,
                     storageIndex = sourceStorageIndex,
                     thumbnail = null,
-                    isAlphaLocked = layerAlphaLocks[sourceLayerId] == true
+                    isAlphaLocked = layerAlphaLocks[sourceLayerId] == true,
+                    isClippingMask = layerClippingMasks[sourceLayerId] == true,
+                    groupId = layerGroupIds[sourceLayerId]
                 )
                 val tileCount = MiltonNative.historyGetUndoDeleteLayerTilesCount(nativeHistoryPtr)
                 val coordsBuf = IntArray(2)
@@ -868,6 +882,8 @@ class UndoManager(val maxHistorySize: Int = 30) {
     fun clear() {
         discardSnapshots()
         layerAlphaLocks.clear()
+        layerClippingMasks.clear()
+        layerGroupIds.clear()
         if (nativeHistoryPtr != 0L) {
             MiltonNative.historyClear(nativeHistoryPtr)
         }

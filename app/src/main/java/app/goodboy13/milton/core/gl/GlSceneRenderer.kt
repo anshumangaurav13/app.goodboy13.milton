@@ -51,6 +51,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
     val strokeCompositeShader = StrokeCompositeShader()
     val liveWetCompositeShader = LiveWetCompositeShader()
     val patchBlitShader = PatchBlitShader()
+    val clipMaskBlitShader = ClipMaskBlitShader()
+    private val clipGroupTargets = ClipGroupTargets()
     val timelapseCapture = app.goodboy13.milton.core.timelapse.TimelapseGlCapture()
 
     private var scratchFboId: Int = 0
@@ -73,6 +75,10 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
     private var preActiveTexId: Int = 0
     private var preAboveFboId: Int = 0
     private var preAboveTexId: Int = 0
+    private var preClipMaskFboId: Int = 0
+    private var preClipMaskTexId: Int = 0
+    private var liveHasClipMask: Boolean = false
+    private var liveClipBaseOpacity: Float = 1.0f
     private var activeLiveStrokeId: Long = Long.MIN_VALUE
     private var liveHasAboveLayers: Boolean = false
     private var activeLiveUsesHeight: Boolean = false
@@ -135,6 +141,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             strokeCompositeShader.initGl()
             liveWetCompositeShader.initGl()
             patchBlitShader.initGl()
+            clipMaskBlitShader.initGl()
             initScratchTileGl()
             isGlInitialized = true
             Log.d(TAG, "OpenGL ES shaders, FBOs, and VAOs initialized successfully")
@@ -403,15 +410,17 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
     }
 
     private fun releaseLiveWetBuffers() {
-        val fbos = intArrayOf(liveStrokeFboId, predStrokeFboId, preBelowFboId, preActiveFboId, preAboveFboId).filter { it != 0 }.toIntArray()
+        val fbos = intArrayOf(liveStrokeFboId, predStrokeFboId, preBelowFboId, preActiveFboId, preAboveFboId, preClipMaskFboId).filter { it != 0 }.toIntArray()
         if (fbos.isNotEmpty()) GLES30.glDeleteFramebuffers(fbos.size, fbos, 0)
-        val texs = intArrayOf(liveStrokeTexId, liveBaseTexId, liveStateTexId, predStrokeTexId, preBelowTexId, preActiveTexId, preAboveTexId).filter { it != 0 }.toIntArray()
+        val texs = intArrayOf(liveStrokeTexId, liveBaseTexId, liveStateTexId, predStrokeTexId, preBelowTexId, preActiveTexId, preAboveTexId, preClipMaskTexId).filter { it != 0 }.toIntArray()
         if (texs.isNotEmpty()) GLES30.glDeleteTextures(texs.size, texs, 0)
         liveStrokeFboId = 0; liveStrokeTexId = 0; liveBaseTexId = 0; liveStateTexId = 0
         predStrokeFboId = 0; predStrokeTexId = 0
         preBelowFboId = 0; preBelowTexId = 0
         preActiveFboId = 0; preActiveTexId = 0
         preAboveFboId = 0; preAboveTexId = 0
+        preClipMaskFboId = 0; preClipMaskTexId = 0
+        liveHasClipMask = false
         liveSurfaceW = 0; liveSurfaceH = 0
         hasPrevPredBounds = false
     }
@@ -440,6 +449,148 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         createScreenTarget(width, height).also { (f, t) -> preActiveFboId = f; preActiveTexId = t }
     }
 
+    private fun renderSingleLayerToBoundTarget(
+        layer: Layer,
+        layerAlpha: Float,
+        visibleBounds: WorldRect,
+        mvp: FloatArray,
+        selectionState: app.goodboy13.milton.core.selection.SelectionState?,
+        useMinFilter: Boolean,
+        ensureDiskTiles: Boolean = true,
+        backgroundColorRgb: Int = 0
+    ): Int {
+        if (!layer.isVisible || layerAlpha <= 0.001f) return 0
+        var drawCalls = 0
+        val textureArrayId = GlTexturePool.textureArrayId
+        val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
+        val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 0)
+        val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
+            selectionState.session.targetLayerIds.contains(layer.id)
+        val liquifyMinTx = if (isLayerLiquifying) floor((selectionState as app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify).session.srcBounds.left / TileCoord.TILE_SIZE).toInt() else Int.MAX_VALUE
+        val liquifyMaxTx = if (isLayerLiquifying) floor(((selectionState as app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify).session.srcBounds.right - 1f) / TileCoord.TILE_SIZE).toInt() else Int.MIN_VALUE
+        val liquifyMinTy = if (isLayerLiquifying) floor((selectionState as app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify).session.srcBounds.top / TileCoord.TILE_SIZE).toInt() else Int.MAX_VALUE
+        val liquifyMaxTy = if (isLayerLiquifying) floor(((selectionState as app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify).session.srcBounds.bottom - 1f) / TileCoord.TILE_SIZE).toInt() else Int.MIN_VALUE
+
+        reusableBatchTiles.clear()
+        reusableFallbackTiles.clear()
+        for (tile in visibleTiles) {
+            if (ensureDiskTiles && !tile.isInitialized && tile.isOnDisk) {
+                tile.ensureResident(layer.tileMap.cacheDir)
+            }
+            if (!tile.isInitialized || !tile.hasContent) continue
+            if (isLayerLiquifying &&
+                tile.coord.tx in liquifyMinTx..liquifyMaxTx &&
+                tile.coord.ty in liquifyMinTy..liquifyMaxTy
+            ) {
+                continue
+            }
+            if (useArrayBlit && tile.sliceIndex >= 0) reusableBatchTiles.add(tile) else reusableFallbackTiles.add(tile)
+        }
+
+        if (useArrayBlit && reusableBatchTiles.isNotEmpty()) {
+            tileArrayBlitShader.begin(mvp, true, textureArrayId, false, useMinFilter)
+            tileArrayBlitShader.renderTilesBatch(reusableBatchTiles, layerAlpha, TileCoord.TILE_SIZE.toFloat())
+            tileArrayBlitShader.end()
+            drawCalls++
+        }
+        if (reusableFallbackTiles.isNotEmpty()) {
+            tileBlitShader.begin(mvp, true, backgroundColorRgb = backgroundColorRgb, showBorders = false, useMinFilter = useMinFilter)
+            tileBlitShader.setOpacity(layerAlpha)
+            for (tile in reusableFallbackTiles) {
+                tileBlitShader.renderTile(tile.coord.worldLeft, tile.coord.worldTop, tile.textureId)
+                drawCalls++
+            }
+            tileBlitShader.end()
+        }
+        if (selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveTransform &&
+            selectionState.session.targetLayerIds.contains(layer.id)
+        ) {
+            val patch = selectionState.session.layerPatches[layer.id]
+            if (patch != null && patch.glTextureId != 0) {
+                patchBlitShader.renderTransformPatch(selectionState.session, patch, layerAlpha, mvp)
+                drawCalls++
+            }
+        } else if (selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
+            selectionState.session.targetLayerIds.contains(layer.id)
+        ) {
+            val patch = selectionState.session.layerPatches[layer.id]
+            if (patch != null && patch.glTextureId != 0) {
+                patchBlitShader.renderLiquifyMesh(selectionState.session, patch, layerAlpha, mvp)
+                drawCalls++
+            }
+        }
+        return drawCalls
+    }
+
+    private fun renderCompositeLayerRuns(
+        targetFboId: Int,
+        width: Int,
+        height: Int,
+        layers: List<Layer>,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup>,
+        visibleBounds: WorldRect,
+        mvp: FloatArray,
+        selectionState: app.goodboy13.milton.core.selection.SelectionState?,
+        useMinFilter: Boolean,
+        ensureDiskTiles: Boolean = true,
+        backgroundColorRgb: Int = 0
+    ): Int {
+        var drawCalls = 0
+        val runs = app.goodboy13.milton.core.layer.LayerCompositing.buildRenderRuns(layers.map { it.isClippingMask })
+        val needsClipFbo = runs.any { it.clippedIndices.isNotEmpty() }
+        if (needsClipFbo) {
+            clipGroupTargets.ensure(width, height)
+        }
+        for (run in runs) {
+            val baseLayer = layers[run.baseIndex]
+            val baseAlpha = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(baseLayer, groups)
+            if (baseAlpha <= 0.001f) continue // Hidden base hides its clipped stack as well.
+
+            if (run.clippedIndices.isEmpty()) {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetFboId)
+                GLES30.glViewport(0, 0, width, height)
+                drawCalls += renderSingleLayerToBoundTarget(
+                    baseLayer, baseAlpha, visibleBounds, mvp, selectionState, useMinFilter, ensureDiskTiles, backgroundColorRgb
+                )
+            } else {
+                // 1. Render base into isolated group FBO
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, clipGroupTargets.groupFboId)
+                GLES30.glViewport(0, 0, width, height)
+                GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+                GLES30.glClearColor(0f, 0f, 0f, 0f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                drawCalls += renderSingleLayerToBoundTarget(
+                    baseLayer, baseAlpha, visibleBounds, mvp, selectionState, useMinFilter, ensureDiskTiles, 0
+                )
+
+                // 2. Render each clipped layer isolated, then composite via hardware SRC_ATOP
+                for (cIdx in run.clippedIndices) {
+                    val clipLayer = layers[cIdx]
+                    val clipAlpha = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(clipLayer, groups)
+                    if (clipAlpha <= 0.001f) continue
+                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, clipGroupTargets.layerFboId)
+                    GLES30.glViewport(0, 0, width, height)
+                    GLES30.glClearColor(0f, 0f, 0f, 0f)
+                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                    drawCalls += renderSingleLayerToBoundTarget(
+                        clipLayer, clipAlpha, visibleBounds, mvp, selectionState, useMinFilter, ensureDiskTiles, 0
+                    )
+                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, clipGroupTargets.groupFboId)
+                    GLES30.glViewport(0, 0, width, height)
+                    clipMaskBlitShader.blit(clipGroupTargets.layerTexId, ClipMaskBlitShader.BlendMode.SRC_ATOP, 1.0f)
+                    drawCalls++
+                }
+
+                // 3. Blit isolated clipped group onto target FBO with standard premultiplied Over
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, targetFboId)
+                GLES30.glViewport(0, 0, width, height)
+                clipMaskBlitShader.blit(clipGroupTargets.groupTexId, ClipMaskBlitShader.BlendMode.OVER, 1.0f)
+                drawCalls++
+            }
+        }
+        return drawCalls
+    }
+
     private fun renderLayerGroupToFbo(
         fboId: Int,
         width: Int,
@@ -449,6 +600,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         clearB: Float,
         clearA: Float,
         layersGroup: List<Layer>,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup> = emptyMap(),
         forceOpacity: Float? = null,
         visibleBounds: WorldRect,
         mvp: FloatArray,
@@ -462,6 +614,23 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
         if (layersGroup.isEmpty()) return
+
+        if (forceOpacity == null && app.goodboy13.milton.core.layer.LayerCompositing.needsCompositeGroupPass(layersGroup, groups)) {
+            renderCompositeLayerRuns(
+                targetFboId = fboId,
+                width = width,
+                height = height,
+                layers = layersGroup,
+                groups = groups,
+                visibleBounds = visibleBounds,
+                mvp = mvp,
+                selectionState = selectionState,
+                useMinFilter = useMinFilter,
+                ensureDiskTiles = true,
+                backgroundColorRgb = 0
+            )
+            return
+        }
 
         val textureArrayId = GlTexturePool.textureArrayId
         val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
@@ -570,7 +739,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         transform: FloatArray,
         viewport: Viewport,
         selectionState: app.goodboy13.milton.core.selection.SelectionState?,
-        prediction: StrokePrediction? = null
+        prediction: StrokePrediction? = null,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup> = emptyMap()
     ) {
         if ((count <= 0 && prediction == null && !hasPrevPredBounds) || bufferInfo.width <= 0 || bufferInfo.height <= 0) return
 
@@ -612,6 +782,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                 height = bufferInfo.height,
                 clearR = bgR, clearG = bgG, clearB = bgB, clearA = 1f,
                 layersGroup = belowLayers,
+                groups = groups,
                 visibleBounds = visibleBounds,
                 mvp = mvp,
                 selectionState = selectionState,
@@ -624,12 +795,40 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                 height = bufferInfo.height,
                 clearR = 0f, clearG = 0f, clearB = 0f, clearA = 0f,
                 layersGroup = listOf(activeLayer),
+                groups = groups,
                 forceOpacity = 1.0f,
                 visibleBounds = visibleBounds,
                 mvp = mvp,
                 selectionState = selectionState,
                 useMinFilter = useMinFilter
             )
+
+            val clipBaseIdx = app.goodboy13.milton.core.layer.LayerCompositing.resolveBaseIndex(layers, activeIdx)
+            val clipBaseLayer = clipBaseIdx?.let { layers[it] }
+            val clipBaseEffOp = clipBaseLayer?.let { app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(it, groups) } ?: 1f
+            liveHasClipMask = clipBaseLayer != null
+            liveClipBaseOpacity = clipBaseEffOp
+            if (liveHasClipMask && clipBaseLayer != null) {
+                if (preClipMaskFboId == 0 || preClipMaskTexId == 0) {
+                    createScreenTarget(bufferInfo.width, bufferInfo.height).also { (f, t) ->
+                        preClipMaskFboId = f
+                        preClipMaskTexId = t
+                    }
+                }
+                renderLayerGroupToFbo(
+                    fboId = preClipMaskFboId,
+                    width = bufferInfo.width,
+                    height = bufferInfo.height,
+                    clearR = 0f, clearG = 0f, clearB = 0f, clearA = 0f,
+                    layersGroup = listOf(clipBaseLayer),
+                    groups = groups,
+                    forceOpacity = 1.0f,
+                    visibleBounds = visibleBounds,
+                    mvp = mvp,
+                    selectionState = selectionState,
+                    useMinFilter = useMinFilter
+                )
+            }
 
             liveHasAboveLayers = aboveLayers.isNotEmpty()
             if (liveHasAboveLayers) {
@@ -645,6 +844,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                     height = bufferInfo.height,
                     clearR = 0f, clearG = 0f, clearB = 0f, clearA = 0f,
                     layersGroup = aboveLayers,
+                    groups = groups,
                     visibleBounds = visibleBounds,
                     mvp = mvp,
                     selectionState = selectionState,
@@ -884,14 +1084,16 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             heightTexId = if (activeLiveUsesHeight && dabShader.impasto > 0.005f) liveBaseTexId else 0,
             hasAboveLayers = liveHasAboveLayers,
             hasPrediction = hasNewPred,
-            activeLayerOpacity = activeLayer.opacity,
+            activeLayerOpacity = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(activeLayer, groups),
             wetness = dabShader.wetness,
             multiply = dabShader.multiply,
             colorMix = dabShader.colorMix,
             impasto = dabShader.impasto,
             rimStepUvX = stepPx / wF,
             rimStepUvY = stepPx / hF,
-            alphaLock = activeLayer.isAlphaLocked
+            alphaLock = activeLayer.isAlphaLocked,
+            clipMaskTexId = if (liveHasClipMask) preClipMaskTexId else 0,
+            clipBaseOpacity = liveClipBaseOpacity
         )
 
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
@@ -921,7 +1123,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         transform: FloatArray,
         viewport: Viewport,
         selectionState: app.goodboy13.milton.core.selection.SelectionState? = null,
-        nativeDoc: app.goodboy13.milton.core.document.NativeMiltonDocument? = null
+        nativeDoc: app.goodboy13.milton.core.document.NativeMiltonDocument? = null,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup> = emptyMap()
     ) {
         var drawCallCounter = 0
         val showBorders = false
@@ -934,12 +1137,28 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         // exhaust array slices, in which case this very frame must use the mixed path.
         var remaining = app.goodboy13.milton.core.constants.CanvasConstants.MAX_TILE_RESTORES_PER_FRAME
         for (layer in layers) {
-            if (!layer.isVisible || layer.opacity <= 0.001f) continue
+            if (app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(layer, groups) <= 0.001f) continue
             val map = layer.tileMap
             if (map.onDiskCount > 0 || map.hasPendingRestores) {
                 map.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = remaining)
                 remaining -= map.lastRestoreAttempts
             }
+        }
+        if (app.goodboy13.milton.core.layer.LayerCompositing.needsCompositeGroupPass(layers, groups)) {
+            lastDrawCalls = renderCompositeLayerRuns(
+                targetFboId = bufferInfo.frameBufferId,
+                width = bufferInfo.width,
+                height = bufferInfo.height,
+                layers = layers,
+                groups = groups,
+                visibleBounds = visibleBounds,
+                mvp = mvp,
+                selectionState = selectionState,
+                useMinFilter = useMinFilter,
+                ensureDiskTiles = false,
+                backgroundColorRgb = backgroundColorRgb
+            )
+            return
         }
         val textureArrayId = GlTexturePool.textureArrayId
         val useArrayBlit = allowArrayBlit && GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
@@ -1386,7 +1605,9 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         visibleBounds: WorldRect,
         restoreFboId: Int,
         restoreWidth: Int,
-        restoreHeight: Int
+        restoreHeight: Int,
+        clipBaseLayer: Layer? = null,
+        clipBaseOpacity: Float = 1.0f
     ): Bitmap? {
         return thumbnailRenderer.captureLayerThumbnail(
             layer = layer,
@@ -1394,14 +1615,22 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             tileBlitShader = tileBlitShader,
             restoreFboId = restoreFboId,
             restoreWidth = restoreWidth,
-            restoreHeight = restoreHeight
+            restoreHeight = restoreHeight,
+            clipBaseLayer = clipBaseLayer,
+            clipBaseOpacity = clipBaseOpacity
         )
     }
 
     /**
      * Samples pixel color at world coordinate (worldX, worldY).
      */
-    fun pickColorAt(layers: List<Layer>, worldX: Float, worldY: Float, backgroundColorRgb: Int): Int {
+    fun pickColorAt(
+        layers: List<Layer>,
+        worldX: Float,
+        worldY: Float,
+        backgroundColorRgb: Int,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup> = emptyMap()
+    ): Int {
         val tileSize = TileCoord.TILE_SIZE.toFloat()
         val tx = floor(worldX / tileSize).toInt()
         val ty = floor(worldY / tileSize).toInt()
@@ -1412,8 +1641,28 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         var accColor = backgroundColorRgb
         val pixelBuf = pickPixelBuf
 
-        for (layer in layers) {
-            if (!layer.isVisible || layer.opacity <= 0.001f) continue
+        for (i in layers.indices) {
+            val layer = layers[i]
+            var layerEffOp = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(layer, groups)
+            if (layerEffOp <= 0.001f) continue
+
+            val clipBaseIdx = app.goodboy13.milton.core.layer.LayerCompositing.resolveBaseIndex(layers, i)
+            if (clipBaseIdx != null) {
+                val baseLayer = layers[clipBaseIdx]
+                val baseEffOp = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(baseLayer, groups)
+                if (baseEffOp <= 0.001f) continue
+                val baseTile = baseLayer.tileMap.getExistingTile(tx, ty) ?: continue
+                if (!baseTile.isInitialized || !baseTile.hasContent) continue
+                baseTile.bindFbo()
+                pixelBuf.position(0)
+                GLES30.glReadPixels(localX, glY, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixelBuf)
+                baseTile.unbindFbo()
+                pixelBuf.position(0)
+                val baseA = ((pixelBuf.get(3).toInt() and 0xFF) / 255.0f) * baseEffOp
+                if (baseA <= 0.001f) continue
+                layerEffOp *= baseA
+            }
+
             val tile = layer.tileMap.getExistingTile(tx, ty) ?: continue
             if (!tile.isInitialized || !tile.hasContent) continue
 
@@ -1427,7 +1676,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             val g = pixelBuf.get().toInt() and 0xFF
             val b = pixelBuf.get().toInt() and 0xFF
             val rawAlpha = pixelBuf.get().toInt() and 0xFF
-            val a = (rawAlpha / 255.0f) * layer.opacity
+            val a = (rawAlpha / 255.0f) * layerEffOp
 
             if (a > 0.001f) {
                 val dr = Color.red(accColor)
@@ -1451,7 +1700,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         viewport: Viewport,
         backgroundColorRgb: Int,
         exportWidth: Int,
-        exportHeight: Int
+        exportHeight: Int,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup> = emptyMap()
     ): Bitmap? {
         ensureGlInitialized()
 
@@ -1511,7 +1761,22 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             val visibleBounds = viewport.getVisibleWorldBounds()
             val effectiveExportZoom = viewport.zoom * (exportWidth.toFloat() / screenW.coerceAtLeast(1f))
             val exportUseMinFilter = effectiveExportZoom < MIN_FILTER_ZOOM_THRESHOLD
-            val textureArrayId = GlTexturePool.textureArrayId
+            if (app.goodboy13.milton.core.layer.LayerCompositing.needsCompositeGroupPass(layers, groups)) {
+                renderCompositeLayerRuns(
+                    targetFboId = fboId,
+                    width = exportWidth,
+                    height = exportHeight,
+                    layers = layers,
+                    groups = groups,
+                    visibleBounds = visibleBounds,
+                    mvp = exportMvp,
+                    selectionState = null,
+                    useMinFilter = exportUseMinFilter,
+                    ensureDiskTiles = true,
+                    backgroundColorRgb = backgroundColorRgb
+                )
+            } else {
+                val textureArrayId = GlTexturePool.textureArrayId
             val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
 
             if (useArrayBlit) {
@@ -1577,6 +1842,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                 }
                 tileBlitShader.end()
             }
+            }
 
             val buf = ByteBuffer.allocateDirect(exportWidth * exportHeight * 4)
                 .order(ByteOrder.nativeOrder())
@@ -1610,7 +1876,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         restoreFboId: Int,
         restoreWidth: Int,
         restoreHeight: Int,
-        onFrameReady: (app.goodboy13.milton.core.timelapse.CapturedFramePixels) -> Unit
+        onFrameReady: (app.goodboy13.milton.core.timelapse.CapturedFramePixels) -> Unit,
+        groups: Map<Long, app.goodboy13.milton.core.layer.LayerGroup> = emptyMap()
     ) {
         ensureGlInitialized()
         timelapseCapture.captureSubRect(
@@ -1625,7 +1892,9 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             restoreFboId = restoreFboId,
             restoreWidth = restoreWidth,
             restoreHeight = restoreHeight,
-            onFrameReady = onFrameReady
+            onFrameReady = onFrameReady,
+            groups = groups,
+            clipMaskBlitShader = clipMaskBlitShader
         )
     }
 
@@ -1648,6 +1917,8 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
             tileArrayBlitShader.releaseGl()
             thumbnailRenderer.releaseGl()
             patchBlitShader.releaseGl()
+            clipMaskBlitShader.releaseGl()
+            clipGroupTargets.release()
             timelapseCapture.releaseGl()
             isGlInitialized = false
         }

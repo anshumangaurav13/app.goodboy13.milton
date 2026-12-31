@@ -247,7 +247,9 @@ class AutosaveCoordinator(
                         opacity = layer.opacity,
                         isVisible = layer.isVisible,
                         tiles = coords,
-                        isAlphaLocked = layer.isAlphaLocked
+                        isAlphaLocked = layer.isAlphaLocked,
+                        isClippingMask = layer.isClippingMask,
+                        groupId = layer.groupId
                     )
                 )
             }

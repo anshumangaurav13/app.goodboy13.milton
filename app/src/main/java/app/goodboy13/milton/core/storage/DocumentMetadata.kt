@@ -53,6 +53,10 @@ data class DocumentMetadata(
             lObj.put("opacity", l.opacity.toDouble())
             lObj.put("isVisible", l.isVisible)
             lObj.put("isAlphaLocked", l.isAlphaLocked)
+            lObj.put("isClippingMask", l.isClippingMask)
+            if (l.groupId != null) {
+                lObj.put("groupId", l.groupId)
+            }
             val tilesArray = JSONArray()
             for ((tx, ty) in l.tiles) {
                 val tObj = JSONObject()
@@ -106,6 +110,8 @@ data class DocumentMetadata(
                     val opacity = lObj.getDouble("opacity").toFloat()
                     val isVis = lObj.getBoolean("isVisible")
                     val isAlphaLocked = lObj.optBoolean("isAlphaLocked", false)
+                    val isClippingMask = lObj.optBoolean("isClippingMask", false)
+                    val groupId = if (lObj.has("groupId") && !lObj.isNull("groupId")) lObj.getLong("groupId") else null
                     val tilesList = mutableListOf<Pair<Int, Int>>()
                     val tArr = lObj.optJSONArray("tiles")
                     if (tArr != null) {
@@ -114,7 +120,7 @@ data class DocumentMetadata(
                             tilesList.add(tObj.getInt("tx") to tObj.getInt("ty"))
                         }
                     }
-                    meta.layers.add(LayerDescriptor(id, name, opacity, isVis, tilesList, isAlphaLocked))
+                    meta.layers.add(LayerDescriptor(id, name, opacity, isVis, tilesList, isAlphaLocked, isClippingMask, groupId))
                 }
             }
             val bmArray = root.optJSONArray("bookmarks")
@@ -138,5 +144,7 @@ data class LayerDescriptor(
     val opacity: Float,
     val isVisible: Boolean,
     val tiles: List<Pair<Int, Int>>,
-    val isAlphaLocked: Boolean = false
+    val isAlphaLocked: Boolean = false,
+    val isClippingMask: Boolean = false,
+    val groupId: Long? = null
 )
