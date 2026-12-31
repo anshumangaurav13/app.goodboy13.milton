@@ -180,6 +180,7 @@ fun LayersPopover(
             }
         }
     }
+    val currentDisplayRows by rememberUpdatedState(displayRows)
 
     val listState = rememberLazyListState()
     var listHeightPx by remember { mutableFloatStateOf(0f) }
@@ -227,15 +228,18 @@ fun LayersPopover(
 
     fun finishDragReorder() {
         autoScrollSpeed = 0f
-        val list = currentReversedLayers
-        val fromReversedIdx = list.indexOfFirst { it.id == draggingLayerId }
+        val draggedId = draggingLayerId
         val targetSlot = dropSlotIndex
-        if (fromReversedIdx >= 0 && targetSlot >= 0) {
-            val visualList = list.map { it.id }.toMutableList()
-            val item = visualList.removeAt(fromReversedIdx)
-            val insertIdx = if (targetSlot > fromReversedIdx) targetSlot - 1 else targetSlot
-            visualList.add(insertIdx.coerceIn(0, visualList.size), item)
-            onReorderLayers(visualList.reversed())
+        if (draggedId != null && targetSlot >= 0) {
+            val reorderedBottomToTop = computeReorderedBottomToTopIds(
+                reversedLayers = currentReversedLayers,
+                displayRows = currentDisplayRows,
+                draggedLayerId = draggedId,
+                dropDisplaySlot = targetSlot
+            )
+            if (reorderedBottomToTop != null) {
+                onReorderLayers(reorderedBottomToTop)
+            }
         }
         draggingLayerId = null
         dropSlotIndex = -1
@@ -330,7 +334,10 @@ fun LayersPopover(
                             val storageIdx = layers.indexOfFirst { it.id == layer.id }
                             val clipBaseIdx = app.goodboy13.milton.core.layer.LayerCompositing.resolveBaseIndex(layers, storageIdx)
                             val hasMissingClipBase = layer.isClippingMask && clipBaseIdx == null
-                            val isClipBaseHidden = clipBaseIdx != null && !layers[clipBaseIdx].isVisible
+                            val isClipBaseHidden = clipBaseIdx != null && (
+                                !layers[clipBaseIdx].isVisible ||
+                                    layers[clipBaseIdx].groupId?.let { groupMap[it]?.isVisible == false } == true
+                                )
 
                             LayerCard(
                                 layer = layer,
@@ -366,11 +373,11 @@ fun LayersPopover(
                                 onTextInputActiveChanged = onTextInputActiveChanged,
                                 onDragStart = { startOffset ->
                                     draggingLayerId = layer.id
-                                    val itemInfo = listState.layoutInfo.visibleItemsInfo.find { it.key == layer.id }
+                                    val itemInfo = listState.layoutInfo.visibleItemsInfo.find { it.key == "lyr_${layer.id}" }
                                     val initialY = (itemInfo?.offset?.toFloat() ?: 0f) + startOffset.y
                                     dragTouchYInList = initialY
                                     dragGrabOffsetInCard = startOffset.y
-                                    dropSlotIndex = computeClosestSlot(initialY, currentReversedLayers.size)
+                                    dropSlotIndex = computeClosestSlot(initialY, currentDisplayRows.size)
                                 },
                                 onDrag = { dragDelta ->
                                     dragTouchYInList += dragDelta.y
@@ -383,7 +390,7 @@ fun LayersPopover(
                                     } else {
                                         autoScrollSpeed = 0f
                                     }
-                                    dropSlotIndex = computeClosestSlot(dragTouchYInList, currentReversedLayers.size)
+                                    dropSlotIndex = computeClosestSlot(dragTouchYInList, currentDisplayRows.size)
                                 },
                                 onDragEnd = { finishDragReorder() },
                                 onDragCancel = {
@@ -1330,7 +1337,7 @@ private fun FloatingLayerCardPreview(layer: Layer) {
     }
 }
 
-private sealed interface LayerDisplayRow {
+internal sealed interface LayerDisplayRow {
     val key: String
     data class GroupHeader(val group: LayerGroup, val memberCount: Int) : LayerDisplayRow {
         override val key: String = "grp_${group.id}"
@@ -1338,6 +1345,39 @@ private sealed interface LayerDisplayRow {
     data class LayerItem(val layer: Layer, val indexInReversed: Int, val isGrouped: Boolean) : LayerDisplayRow {
         override val key: String = "lyr_${layer.id}"
     }
+}
+
+/**
+ * Translates a drop slot in [displayRows] index space (including group headers and hidden
+ * members of collapsed groups) into bottom-to-top layer IDs for [LayerManager].
+ */
+internal fun computeReorderedBottomToTopIds(
+    reversedLayers: List<Layer>,
+    displayRows: List<LayerDisplayRow>,
+    draggedLayerId: Long,
+    dropDisplaySlot: Int
+): List<Long>? {
+    val fromReversedIdx = reversedLayers.indexOfFirst { it.id == draggedLayerId }
+    if (fromReversedIdx < 0 || reversedLayers.size <= 1) return null
+
+    val clampedSlot = dropDisplaySlot.coerceIn(0, displayRows.size)
+    val rawInsertInReversed = if (clampedSlot >= displayRows.size) {
+        reversedLayers.size
+    } else {
+        when (val targetRow = displayRows[clampedSlot]) {
+            is LayerDisplayRow.LayerItem -> reversedLayers.indexOfFirst { it.id == targetRow.layer.id }
+                .takeIf { it >= 0 } ?: reversedLayers.size
+            is LayerDisplayRow.GroupHeader -> reversedLayers.indexOfFirst { it.groupId == targetRow.group.id }
+                .takeIf { it >= 0 } ?: reversedLayers.size
+        }
+    }
+
+    val visualIds = reversedLayers.map { it.id }.toMutableList()
+    val movedId = visualIds.removeAt(fromReversedIdx)
+    val adjustedInsert = (if (rawInsertInReversed > fromReversedIdx) rawInsertInReversed - 1 else rawInsertInReversed)
+        .coerceIn(0, visualIds.size)
+    visualIds.add(adjustedInsert, movedId)
+    return visualIds.reversed()
 }
 
 @Composable

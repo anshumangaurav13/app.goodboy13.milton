@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -600,6 +601,7 @@ fun MiltonTabletUi(
                                 containerColor = MiltonUiTokens.Surface1,
                                 tonalElevation = 0.dp,
                                 shadowElevation = 6.dp,
+                                border = BorderStroke(1.dp, MiltonUiTokens.Hairline),
                                 shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter)
                             ) {
                                 for ((mode, label) in listOf(

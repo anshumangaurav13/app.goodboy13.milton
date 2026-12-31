@@ -1941,60 +1941,90 @@ fun BrushStudioPopover(
 
                 StudioSectionHeader("Pressure & Velocity Curves")
 
-                ScrubberWithCurveRow(
-                    label = "Size Curve",
-                    value = brushSize,
-                    onValueChange = onBrushSizeChange,
-                    valueRange = 1f..1000f,
-                    unit = "px",
-                    displayDecimals = 1,
-                    fillColor = MiltonUiTokens.AccentPrimary,
-                    isCurveExpanded = expandedSection == BrushStudioAccordion.SIZE_CURVE,
-                    onToggleCurve = { toggleSection(BrushStudioAccordion.SIZE_CURVE) },
-                    curveConfig = if (sizeInputSource == CurveInputSource.PRESSURE) sizeBezierConfig else sizeVelocityBezierConfig,
-                    onCurveConfigChange = if (sizeInputSource == CurveInputSource.PRESSURE) onSizeBezierConfigChange else onSizeVelocityBezierConfigChange,
-                    inputSource = sizeInputSource,
-                    onInputSourceChange = { sizeInputSource = it },
-                    onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Size") },
-                    onTextInputActiveChanged = onTextInputActiveChanged
-                )
+                PresetDiffSliderRow(
+                    isChanged = diff.isChanged(BrushParamKey.SIZE_CURVE) || diff.isChanged(BrushParamKey.SIZE_VELOCITY_CURVE),
+                    onReset = selectedPresetObj?.let { p ->
+                        {
+                            onSizeBezierConfigChange(p.sizeBezier)
+                            onSizeVelocityBezierConfigChange(p.sizeVelocityBezier)
+                        }
+                    }
+                ) {
+                    ScrubberWithCurveRow(
+                        label = "Size Curve",
+                        value = brushSize,
+                        onValueChange = onBrushSizeChange,
+                        valueRange = 1f..1000f,
+                        unit = "px",
+                        displayDecimals = 1,
+                        fillColor = MiltonUiTokens.AccentPrimary,
+                        isCurveExpanded = expandedSection == BrushStudioAccordion.SIZE_CURVE,
+                        onToggleCurve = { toggleSection(BrushStudioAccordion.SIZE_CURVE) },
+                        curveConfig = if (sizeInputSource == CurveInputSource.PRESSURE) sizeBezierConfig else sizeVelocityBezierConfig,
+                        onCurveConfigChange = if (sizeInputSource == CurveInputSource.PRESSURE) onSizeBezierConfigChange else onSizeVelocityBezierConfigChange,
+                        inputSource = sizeInputSource,
+                        onInputSourceChange = { sizeInputSource = it },
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Size") },
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
+                }
 
-                ScrubberWithCurveRow(
-                    label = "Opacity Curve",
-                    value = brushOpacity * 100f,
-                    onValueChange = { onBrushOpacityChange(it / 100f) },
-                    valueRange = 1f..100f,
-                    unit = "%",
-                    displayDecimals = 0,
-                    fillColor = MiltonUiTokens.AccentCoverage,
-                    isCurveExpanded = expandedSection == BrushStudioAccordion.OPACITY_CURVE,
-                    onToggleCurve = { toggleSection(BrushStudioAccordion.OPACITY_CURVE) },
-                    curveConfig = if (opacityInputSource == CurveInputSource.PRESSURE) opacityBezierConfig else opacityVelocityBezierConfig,
-                    onCurveConfigChange = if (opacityInputSource == CurveInputSource.PRESSURE) onOpacityBezierConfigChange else onOpacityVelocityBezierConfigChange,
-                    inputSource = opacityInputSource,
-                    onInputSourceChange = { opacityInputSource = it },
-                    onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Opacity") },
-                    onTextInputActiveChanged = onTextInputActiveChanged
-                )
+                PresetDiffSliderRow(
+                    isChanged = diff.isChanged(BrushParamKey.OPACITY_CURVE) || diff.isChanged(BrushParamKey.OPACITY_VELOCITY_CURVE),
+                    onReset = selectedPresetObj?.let { p ->
+                        {
+                            onOpacityBezierConfigChange(p.opacityBezier)
+                            onOpacityVelocityBezierConfigChange(p.opacityVelocityBezier)
+                        }
+                    }
+                ) {
+                    ScrubberWithCurveRow(
+                        label = "Opacity Curve",
+                        value = brushOpacity * 100f,
+                        onValueChange = { onBrushOpacityChange(it / 100f) },
+                        valueRange = 1f..100f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentCoverage,
+                        isCurveExpanded = expandedSection == BrushStudioAccordion.OPACITY_CURVE,
+                        onToggleCurve = { toggleSection(BrushStudioAccordion.OPACITY_CURVE) },
+                        curveConfig = if (opacityInputSource == CurveInputSource.PRESSURE) opacityBezierConfig else opacityVelocityBezierConfig,
+                        onCurveConfigChange = if (opacityInputSource == CurveInputSource.PRESSURE) onOpacityBezierConfigChange else onOpacityVelocityBezierConfigChange,
+                        inputSource = opacityInputSource,
+                        onInputSourceChange = { opacityInputSource = it },
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Opacity") },
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
+                }
 
-                ScrubberWithCurveRow(
-                    label = "Hardness Curve",
-                    value = brushHardness * 100f,
-                    onValueChange = { onBrushHardnessChange(it / 100f) },
-                    valueRange = 5f..98f,
-                    unit = "%",
-                    displayDecimals = 0,
-                    fillColor = MiltonUiTokens.AccentSurface,
-                    displaySuffix = if (brushType == BrushType.PENCIL) " (${LEAD_GRADES[hardnessToGradeIndex(brushHardness)]})" else null,
-                    isCurveExpanded = expandedSection == BrushStudioAccordion.HARDNESS_CURVE,
-                    onToggleCurve = { toggleSection(BrushStudioAccordion.HARDNESS_CURVE) },
-                    curveConfig = if (hardnessInputSource == CurveInputSource.PRESSURE) hardnessBezierConfig else hardnessVelocityBezierConfig,
-                    onCurveConfigChange = if (hardnessInputSource == CurveInputSource.PRESSURE) onHardnessBezierConfigChange else onHardnessVelocityBezierConfigChange,
-                    inputSource = hardnessInputSource,
-                    onInputSourceChange = { hardnessInputSource = it },
-                    onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Hardness") },
-                    onTextInputActiveChanged = onTextInputActiveChanged
-                )
+                PresetDiffSliderRow(
+                    isChanged = diff.isChanged(BrushParamKey.HARDNESS_CURVE) || diff.isChanged(BrushParamKey.HARDNESS_VELOCITY_CURVE),
+                    onReset = selectedPresetObj?.let { p ->
+                        {
+                            onHardnessBezierConfigChange(p.hardnessBezier)
+                            onHardnessVelocityBezierConfigChange(p.hardnessVelocityBezier)
+                        }
+                    }
+                ) {
+                    ScrubberWithCurveRow(
+                        label = "Hardness Curve",
+                        value = brushHardness * 100f,
+                        onValueChange = { onBrushHardnessChange(it / 100f) },
+                        valueRange = 5f..98f,
+                        unit = "%",
+                        displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentSurface,
+                        displaySuffix = if (brushType == BrushType.PENCIL) " (${LEAD_GRADES[hardnessToGradeIndex(brushHardness)]})" else null,
+                        isCurveExpanded = expandedSection == BrushStudioAccordion.HARDNESS_CURVE,
+                        onToggleCurve = { toggleSection(BrushStudioAccordion.HARDNESS_CURVE) },
+                        curveConfig = if (hardnessInputSource == CurveInputSource.PRESSURE) hardnessBezierConfig else hardnessVelocityBezierConfig,
+                        onCurveConfigChange = if (hardnessInputSource == CurveInputSource.PRESSURE) onHardnessBezierConfigChange else onHardnessVelocityBezierConfigChange,
+                        inputSource = hardnessInputSource,
+                        onInputSourceChange = { hardnessInputSource = it },
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Hardness") },
+                        onTextInputActiveChanged = onTextInputActiveChanged
+                    )
+                }
 
                 if (isSketch || isPaint) {
                     PresetDiffSliderRow(
@@ -2190,23 +2220,33 @@ fun BrushStudioPopover(
                         }
                     }
 
-                    ScrubberWithCurveRow(
-                        label = "Flow Curve",
-                        value = brushFlow * 100f,
-                        onValueChange = { onBrushFlowChange(it / 100f) },
-                        valueRange = 1f..100f,
-                        unit = "%",
-                        displayDecimals = 0,
-                        fillColor = MiltonUiTokens.AccentCoverage,
-                        isCurveExpanded = expandedSection == BrushStudioAccordion.FLOW_CURVE,
-                        onToggleCurve = { toggleSection(BrushStudioAccordion.FLOW_CURVE) },
-                        curveConfig = if (flowInputSource == CurveInputSource.PRESSURE) flowBezierConfig else flowVelocityBezierConfig,
-                        onCurveConfigChange = if (flowInputSource == CurveInputSource.PRESSURE) onFlowBezierConfigChange else onFlowVelocityBezierConfigChange,
-                        inputSource = flowInputSource,
-                        onInputSourceChange = { flowInputSource = it },
-                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Flow") },
-                        onTextInputActiveChanged = onTextInputActiveChanged
-                    )
+                    PresetDiffSliderRow(
+                        isChanged = diff.isChanged(BrushParamKey.FLOW_CURVE) || diff.isChanged(BrushParamKey.FLOW_VELOCITY_CURVE),
+                        onReset = selectedPresetObj?.let { p ->
+                            {
+                                onFlowBezierConfigChange(p.flowBezier)
+                                onFlowVelocityBezierConfigChange(p.flowVelocityBezier)
+                            }
+                        }
+                    ) {
+                        ScrubberWithCurveRow(
+                            label = "Flow Curve",
+                            value = brushFlow * 100f,
+                            onValueChange = { onBrushFlowChange(it / 100f) },
+                            valueRange = 1f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentCoverage,
+                            isCurveExpanded = expandedSection == BrushStudioAccordion.FLOW_CURVE,
+                            onToggleCurve = { toggleSection(BrushStudioAccordion.FLOW_CURVE) },
+                            curveConfig = if (flowInputSource == CurveInputSource.PRESSURE) flowBezierConfig else flowVelocityBezierConfig,
+                            onCurveConfigChange = if (flowInputSource == CurveInputSource.PRESSURE) onFlowBezierConfigChange else onFlowVelocityBezierConfigChange,
+                            inputSource = flowInputSource,
+                            onInputSourceChange = { flowInputSource = it },
+                            onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Flow") },
+                            onTextInputActiveChanged = onTextInputActiveChanged
+                        )
+                    }
 
                     PresetDiffSliderRow(
                         isChanged = diff.isChanged(BrushParamKey.WETNESS),

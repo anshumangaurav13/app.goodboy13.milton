@@ -4,6 +4,8 @@ import app.goodboy13.milton.core.layer.LayerGroup
 import app.goodboy13.milton.core.layer.LayerManager
 import app.goodboy13.milton.core.storage.DocumentMetadata
 import app.goodboy13.milton.core.storage.LayerDescriptor
+import app.goodboy13.milton.ui.components.LayerDisplayRow
+import app.goodboy13.milton.ui.components.computeReorderedBottomToTopIds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -114,5 +116,56 @@ class LayerGroupsTest {
         assertEquals(group.id, l1.groupId)
         assertEquals(group.id, l2.groupId)
         undo.release()
+    }
+
+    @Test fun dragReorderMapsDisplaySlotsAccuratelyWithCollapsedAndExpandedGroups() {
+        val manager = LayerManager(cacheBaseDir = null)
+        val l1 = manager.activeLayer
+        val l2 = manager.addLayer("L2")!!
+        val l3 = manager.addLayer("L3")!!
+        val l4 = manager.addLayer("L4")!!
+        val group = manager.createGroup("G1", listOf(l2.id, l3.id))
+        val reversed = manager.layers.reversed() // [l4, l3(G1), l2(G1), l1]
+
+        // Collapsed displayRows: [0]=L4, [1]=GroupHeader(G1), [2]=L1
+        val collapsedRows = listOf<LayerDisplayRow>(
+            LayerDisplayRow.LayerItem(l4, 0, false),
+            LayerDisplayRow.GroupHeader(group.copy(isCollapsed = true), 2),
+            LayerDisplayRow.LayerItem(l1, 3, false)
+        )
+        // Drag top L4 below collapsed group (slot 2 = before L1) -> keeps [L2, L3] together above L4
+        assertEquals(
+            listOf(l1.id, l4.id, l2.id, l3.id),
+            computeReorderedBottomToTopIds(reversed, collapsedRows, l4.id, dropDisplaySlot = 2)
+        )
+        // Drag bottom L1 above collapsed group (slot 1 = before GroupHeader G1)
+        assertEquals(
+            listOf(l2.id, l3.id, l1.id, l4.id),
+            computeReorderedBottomToTopIds(reversed, collapsedRows, l1.id, dropDisplaySlot = 1)
+        )
+        // Drag bottom L1 below collapsed group into its own spot (slot 2) -> unchanged
+        assertEquals(
+            listOf(l1.id, l2.id, l3.id, l4.id),
+            computeReorderedBottomToTopIds(reversed, collapsedRows, l1.id, dropDisplaySlot = 2)
+        )
+        // Drag top L4 to very bottom (slot 3 = displayRows.size)
+        assertEquals(
+            listOf(l4.id, l1.id, l2.id, l3.id),
+            computeReorderedBottomToTopIds(reversed, collapsedRows, l4.id, dropDisplaySlot = 3)
+        )
+
+        // Expanded displayRows: [0]=L4, [1]=GroupHeader(G1), [2]=L3, [3]=L2, [4]=L1
+        val expandedRows = listOf<LayerDisplayRow>(
+            LayerDisplayRow.LayerItem(l4, 0, false),
+            LayerDisplayRow.GroupHeader(group.copy(isCollapsed = false), 2),
+            LayerDisplayRow.LayerItem(l3, 1, true),
+            LayerDisplayRow.LayerItem(l2, 2, true),
+            LayerDisplayRow.LayerItem(l1, 3, false)
+        )
+        // Drag L3 below L2 inside expanded group (slot 4 = before L1)
+        assertEquals(
+            listOf(l1.id, l3.id, l2.id, l4.id),
+            computeReorderedBottomToTopIds(reversed, expandedRows, l3.id, dropDisplaySlot = 4)
+        )
     }
 }
