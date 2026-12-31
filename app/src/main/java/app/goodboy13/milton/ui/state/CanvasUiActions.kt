@@ -107,6 +107,7 @@ data class DocumentActions(
 data class LayerActions(
     val onSelectLayer: (Long) -> Unit = {},
     val onAddLayer: () -> Unit = {},
+    val onDuplicateLayer: (Long) -> Unit = {},
     val onDeleteLayer: (Long) -> Unit = {},
     val onMergeDownLayer: (Long) -> Unit = {},
     val onClearLayer: (Long) -> Unit = {},
@@ -118,6 +119,15 @@ data class LayerActions(
     val onMoveLayerUp: (Long) -> Unit = {},
     val onMoveLayerDown: (Long) -> Unit = {},
     val onReorderLayers: (List<Long>) -> Unit = {},
+    val onCreateGroup: (Long) -> Unit = {},
+    val onRenameGroup: (Long, String) -> Unit = { _, _ -> },
+    val onToggleGroupVisibility: (Long, Boolean) -> Unit = { _, _ -> },
+    val onGroupOpacityChange: (Long, Float) -> Unit = { _, _ -> },
+    val onToggleGroupCollapsed: (Long, Boolean) -> Unit = { _, _ -> },
+    val onMoveGroupUp: (Long) -> Unit = {},
+    val onMoveGroupDown: (Long) -> Unit = {},
+    val onUngroup: (Long) -> Unit = {},
+    val onMoveLayerToGroup: (Long, Long?) -> Unit = { _, _ -> },
     val onToggleTransformLayer: (Long) -> Unit = {},
     val onLayersPanelVisibleChanged: (Boolean) -> Unit = {}
 )

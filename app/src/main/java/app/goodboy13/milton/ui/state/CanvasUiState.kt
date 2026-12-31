@@ -6,6 +6,7 @@ import app.goodboy13.milton.core.brush.TipRotation
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
+import app.goodboy13.milton.core.layer.LayerGroup
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.storage.SavedProjectSummary
@@ -200,7 +201,8 @@ data class DocumentUiState(
  */
 data class LayersUiState(
     val layers: List<Layer> = emptyList(),
-    val activeLayerId: Long = 1L
+    val activeLayerId: Long = 1L,
+    val groups: List<LayerGroup> = emptyList()
 )
 
 /**

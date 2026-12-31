@@ -224,7 +224,8 @@ class CanvasEngine(
                 transform = transform,
                 viewport = viewport,
                 selectionState = selectionManager?.state?.value,
-                prediction = prediction
+                prediction = prediction,
+                groups = layerManager.groupsMap
             )
         } else if (count > 0) {
             sceneRenderer.renderFrontBufferRingDabs(
@@ -313,6 +314,15 @@ class CanvasEngine(
                 is GlRenderCommand.DeleteLayer -> {
                     executeDeleteLayerInternal(cmd.layerId)
                     hadLayerMutation = true
+                    cmd.onDone()
+                }
+                is GlRenderCommand.DuplicateLayer -> {
+                    val dupId = executeDuplicateLayerInternal(cmd.layerId)
+                    if (dupId != 0L) {
+                        hadLayerMutation = true
+                        layerManager.getLayer(dupId)?.isThumbnailDirty = true
+                        if (isLayersPanelVisible) pendingDirtyThumbnailCapture.set(true)
+                    }
                     cmd.onDone()
                 }
                 is GlRenderCommand.MergeDown -> {
@@ -431,7 +441,8 @@ class CanvasEngine(
             transform = transform,
             viewport = viewport,
             selectionState = selState,
-            nativeDoc = layerManager.nativeDoc
+            nativeDoc = layerManager.nativeDoc,
+            groups = layerManager.groupsMap
         )
 
         // Progressive streaming: if visible tiles on disk are pending restoration,
@@ -464,7 +475,8 @@ class CanvasEngine(
                     restoreFboId = bufferInfo.frameBufferId,
                     restoreWidth = bufferInfo.width,
                     restoreHeight = bufferInfo.height,
-                    onFrameReady = frameCb
+                    onFrameReady = frameCb,
+                    groups = layerManager.groupsMap
                 )
                 // Ask ViewModel to schedule a single idle-only PBO drain (never mid-stroke).
                 onTimelapsePboPending?.invoke()
@@ -486,13 +498,16 @@ class CanvasEngine(
             pendingDirtyThumbnailCapture.compareAndSet(true, false)
         ) {
             val allLayers = layerManager.layers
+            val groupsMap = layerManager.groupsMap
             for (idx in allLayers.indices) {
                 val layer = allLayers[idx]
                 if (!layer.isThumbnailDirty) continue
                 layer.isThumbnailDirty = false
                 val baseIdx = app.goodboy13.milton.core.layer.LayerCompositing.resolveBaseIndex(allLayers, idx)
                 val baseLayer = baseIdx?.let { allLayers[it] }
-                val baseOpacity = baseLayer?.let { if (it.isVisible) it.opacity else 0f } ?: 1.0f
+                val baseOpacity = baseLayer?.let {
+                    app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(it, groupsMap)
+                } ?: 1.0f
                 val thumb = sceneRenderer.captureThumbnail(
                     layer = layer,
                     visibleBounds = visibleBounds,
@@ -512,7 +527,8 @@ class CanvasEngine(
                 layers = layerManager.layers,
                 worldX = pickX,
                 worldY = pickY,
-                backgroundColorRgb = backgroundColorRgb
+                backgroundColorRgb = backgroundColorRgb,
+                groups = layerManager.groupsMap
             )
             onColorPicked?.invoke(color)
         }
@@ -536,6 +552,44 @@ class CanvasEngine(
             }
             syncFenceCallbacks.clear()
         }
+    }
+
+    private fun executeDuplicateLayerInternal(sourceLayerId: Long): Long {
+        if (!layerManager.canAddLayer()) return 0L
+        val src = layerManager.getLayer(sourceLayerId) ?: return 0L
+        val activeBefore = layerManager.activeLayerId
+        val srcTiles = src.tileMap.getAllTiles().filter { it.hasContent }
+        val dup = layerManager.duplicateLayerMetadataOnly(sourceLayerId) ?: return 0L
+        val storageIdx = layerManager.layers.indexOf(dup)
+        val snapshot = mutableMapOf<TileCoord, ByteArray>()
+        val autosaveDeltas = mutableListOf<TileDelta>()
+        for (srcTile in srcTiles) {
+            srcTile.ensureResident(src.tileMap.cacheDir)
+            val raw = srcTile.readPixels()
+            val dstTile = dup.tileMap.getOrCreateTile(srcTile.coord.tx, srcTile.coord.ty)
+            dstTile.ensureResident(dup.tileMap.cacheDir)
+            dstTile.writePixels(raw)
+            dstTile.hasContent = true
+            val compressed = UndoManager.compress(raw)
+            snapshot[srcTile.coord] = compressed
+            autosaveDeltas.add(TileDelta(dup.id, srcTile.coord, null, compressed))
+        }
+        undoManager.pushDuplicateLayer(
+            layerId = dup.id,
+            name = dup.name,
+            opacity = dup.opacity,
+            isVisible = dup.isVisible,
+            storageIndex = storageIdx,
+            activeLayerIdBefore = activeBefore,
+            isAlphaLocked = dup.isAlphaLocked,
+            isClippingMask = dup.isClippingMask,
+            groupId = dup.groupId,
+            tilesSnapshot = snapshot
+        )
+        if (autosaveDeltas.isNotEmpty()) {
+            undoManager.onTilesCommittedListener?.invoke(autosaveDeltas)
+        }
+        return dup.id
     }
 
     private fun executeDeleteLayerInternal(layerId: Long) {

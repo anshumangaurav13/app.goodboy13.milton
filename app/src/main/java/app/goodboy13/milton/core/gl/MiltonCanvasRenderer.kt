@@ -255,6 +255,16 @@ class MiltonCanvasRenderer(
         canvasView.requestRedraw()
     }
 
+    fun duplicateLayer(canvasView: MiltonCanvasView, layerId: Long) {
+        if (!layerManager.canAddLayer()) return
+        engine.enqueueCommand(
+            GlRenderCommand.DuplicateLayer(layerId) {
+                canvasView.post { canvasView.requestRedraw() }
+            }
+        )
+        canvasView.requestRedraw()
+    }
+
     fun mergeDownLayer(canvasView: MiltonCanvasView, layerId: Long) {
         val idx = layerManager.layers.indexOfFirst { it.id == layerId }
         if (idx <= 0) return
@@ -355,7 +365,8 @@ class MiltonCanvasRenderer(
                     viewport = viewport,
                     backgroundColorRgb = backgroundColorRgb,
                     exportWidth = exportWidth,
-                    exportHeight = exportHeight
+                    exportHeight = exportHeight,
+                    groups = layerManager.groupsMap
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Failed GL offscreen export", e)

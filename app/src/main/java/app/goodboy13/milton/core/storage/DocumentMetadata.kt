@@ -1,6 +1,7 @@
 package app.goodboy13.milton.core.storage
 
 import app.goodboy13.milton.core.constants.PaletteDefaults
+import app.goodboy13.milton.core.layer.LayerGroup
 import app.goodboy13.milton.core.symmetry.SymmetryState
 import app.goodboy13.milton.core.viewport.CanvasBookmark
 import org.json.JSONArray
@@ -24,6 +25,7 @@ data class DocumentMetadata(
     var projectId: String? = null,
     var hasUnsavedChanges: Boolean = false,
     val layers: MutableList<LayerDescriptor> = mutableListOf(),
+    val groups: MutableList<LayerGroup> = mutableListOf(),
     val bookmarks: MutableList<CanvasBookmark> = mutableListOf(),
     var symmetry: SymmetryState = SymmetryState()
 ) {
@@ -68,6 +70,13 @@ data class DocumentMetadata(
             layersArray.put(lObj)
         }
         root.put("layers", layersArray)
+        if (groups.isNotEmpty()) {
+            val gArray = JSONArray()
+            for (g in groups) {
+                gArray.put(g.toJson())
+            }
+            root.put("groups", gArray)
+        }
         if (bookmarks.isNotEmpty()) {
             val bmArray = JSONArray()
             for (bm in bookmarks) {
@@ -121,6 +130,13 @@ data class DocumentMetadata(
                         }
                     }
                     meta.layers.add(LayerDescriptor(id, name, opacity, isVis, tilesList, isAlphaLocked, isClippingMask, groupId))
+                }
+            }
+            val gArray = root.optJSONArray("groups")
+            if (gArray != null) {
+                for (i in 0 until gArray.length()) {
+                    val g = LayerGroup.fromJson(gArray.optJSONObject(i)) ?: continue
+                    meta.groups.add(g)
                 }
             }
             val bmArray = root.optJSONArray("bookmarks")

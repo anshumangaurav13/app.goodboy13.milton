@@ -390,6 +390,7 @@ class MainActivity : ComponentActivity() {
                         layers = LayerActions(
                             onSelectLayer = { id -> viewModel.selectLayer(id, canvasView) },
                             onAddLayer = { viewModel.addNewLayer(canvasView) },
+                            onDuplicateLayer = { id -> viewModel.duplicateLayer(id, canvasView) },
                             onDeleteLayer = { id -> viewModel.deleteLayer(id, canvasView) },
                             onMergeDownLayer = { id -> viewModel.mergeDownLayer(id, canvasView) },
                             onClearLayer = { id ->
@@ -430,6 +431,48 @@ class MainActivity : ComponentActivity() {
                             onReorderLayers = { newOrderIds ->
                                 layerManager.reorderLayersById(newOrderIds)
                                 viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onCreateGroup = { memberLayerId ->
+                                viewModel.recordGroupChange(canvasView) {
+                                    layerManager.createGroup(null, listOf(memberLayerId))
+                                }
+                            },
+                            onRenameGroup = { groupId, newName ->
+                                layerManager.renameGroup(groupId, newName)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                                viewModel.markUnsavedChanges()
+                            },
+                            onToggleGroupVisibility = { groupId, isVis ->
+                                layerManager.setGroupVisibility(groupId, isVis)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onGroupOpacityChange = { groupId, op ->
+                                layerManager.setGroupOpacity(groupId, op)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onToggleGroupCollapsed = { groupId, collapsed ->
+                                layerManager.setGroupCollapsed(groupId, collapsed)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onMoveGroupUp = { groupId ->
+                                viewModel.recordGroupChange(canvasView) {
+                                    layerManager.moveGroupUp(groupId)
+                                }
+                            },
+                            onMoveGroupDown = { groupId ->
+                                viewModel.recordGroupChange(canvasView) {
+                                    layerManager.moveGroupDown(groupId)
+                                }
+                            },
+                            onUngroup = { groupId ->
+                                viewModel.recordGroupChange(canvasView) {
+                                    layerManager.ungroup(groupId)
+                                }
+                            },
+                            onMoveLayerToGroup = { layerId, targetGroupId ->
+                                viewModel.recordGroupChange(canvasView) {
+                                    layerManager.setLayerGroup(layerId, targetGroupId)
+                                }
                             },
                             onToggleTransformLayer = { id -> viewModel.toggleTransformLayer(id, canvasView) },
                             onLayersPanelVisibleChanged = { visible ->

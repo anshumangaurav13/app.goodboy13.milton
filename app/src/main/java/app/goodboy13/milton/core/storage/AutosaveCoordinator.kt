@@ -232,6 +232,7 @@ class AutosaveCoordinator(
                 viewportRotation = viewport.rotationDegrees,
                 isFlippedHorizontally = viewport.isFlippedHorizontally,
                 activeLayerId = layerManager.activeLayerId,
+                groups = layerManager.groups.toMutableList(),
                 bookmarks = canvasView.bookmarks.toMutableList(),
                 symmetry = canvasView.symmetryState.sanitized()
             )
@@ -393,6 +394,7 @@ class AutosaveCoordinator(
                         tile.isOnDisk = true
                     }
                 }
+                layerManager.restoreGroups(metadata.groups)
                 renderer.undoManager.clear()
                 canvasView.requestRedraw()
                 canvasView.onViewportChanged?.invoke(viewport.zoom, viewport.rotationDegrees)
@@ -462,6 +464,7 @@ class AutosaveCoordinator(
             ) { layer, desc ->
                 restoreLayerTiles(layer, desc, sourceTilesDir)
             }
+            layerManager.restoreGroups(metadata.groups)
 
             // 4. Clear undo history and redraw on main UI thread
             renderer.undoManager.clear()

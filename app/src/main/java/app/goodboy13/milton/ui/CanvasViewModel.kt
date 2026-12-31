@@ -227,7 +227,11 @@ class CanvasViewModel : ViewModel() {
         canvasView.renderer.onLayerThumbnailUpdated = { layerId, bitmap ->
             viewModelScope.launch(Dispatchers.Main) {
                 canvasView.layerManager.updateLayerThumbnail(layerId, bitmap)
-                updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId)
+                updateLayers(
+                    canvasView.layerManager.layers.toList(),
+                    canvasView.layerManager.activeLayerId,
+                    groups = canvasView.layerManager.groups.toList()
+                )
             }
         }
 
@@ -240,7 +244,11 @@ class CanvasViewModel : ViewModel() {
                     timelapseRecorder?.notifyDebouncedAction(260L)
                 }
                 canvasView.requestRedraw()
-                updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId)
+                updateLayers(
+                    canvasView.layerManager.layers.toList(),
+                    canvasView.layerManager.activeLayerId,
+                    groups = canvasView.layerManager.groups.toList()
+                )
                 if (isNavigatorVisible) refreshNavigatorSnapshot(canvasView)
             }
         }
@@ -436,7 +444,8 @@ class CanvasViewModel : ViewModel() {
             val layersState = if (canvasView != null) {
                 LayersUiState(
                     layers = canvasView.layerManager.layers.toList(),
-                    activeLayerId = canvasView.layerManager.activeLayerId
+                    activeLayerId = canvasView.layerManager.activeLayerId,
+                    groups = canvasView.layerManager.groups.toList()
                 )
             } else {
                 state.layers
@@ -1307,7 +1316,11 @@ class CanvasViewModel : ViewModel() {
         val defaultTargets = setOf(id)
         _uiState.update {
             it.copy(
-                layers = LayersUiState(layers = canvasView.layerManager.layers.toList(), activeLayerId = id),
+                layers = LayersUiState(
+                    layers = canvasView.layerManager.layers.toList(),
+                    activeLayerId = id,
+                    groups = canvasView.layerManager.groups.toList()
+                ),
                 selectedTransformLayerIds = defaultTargets
             )
         }
@@ -1588,17 +1601,42 @@ class CanvasViewModel : ViewModel() {
     // Layers Operations
     // -------------------------------------------------------------
 
-    fun updateLayers(layers: List<Layer>, activeLayerId: Long, canvasView: MiltonCanvasView? = null) {
+    fun updateLayers(
+        layers: List<Layer>,
+        activeLayerId: Long,
+        canvasView: MiltonCanvasView? = null,
+        groups: List<app.goodboy13.milton.core.layer.LayerGroup>? = null
+    ) {
         val validIds = layers.map { it.id }.toSet()
         val currentTargets = _uiState.value.selectedTransformLayerIds.filter { it in validIds }.toSet()
         val finalTargets = if (currentTargets.isEmpty()) setOf(activeLayerId) else currentTargets
+        val resolvedGroups = groups ?: canvasView?.layerManager?.groups?.toList() ?: _uiState.value.layers.groups
         _uiState.update {
             it.copy(
-                layers = LayersUiState(layers = layers, activeLayerId = activeLayerId),
+                layers = LayersUiState(layers = layers, activeLayerId = activeLayerId, groups = resolvedGroups),
                 selectedTransformLayerIds = finalTargets
             )
         }
         canvasView?.selectedTransformLayerIds = finalTargets
+    }
+
+    fun recordGroupChange(canvasView: MiltonCanvasView, mutate: () -> Unit) {
+        val before = canvasView.layerManager.captureGroupSnapshot()
+        mutate()
+        val after = canvasView.layerManager.captureGroupSnapshot()
+        if (before != after) {
+            canvasView.renderer.undoManager.pushGroupChange(before, after)
+            updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId, canvasView)
+            markUnsavedChanges()
+        }
+    }
+
+    fun duplicateLayer(id: Long, canvasView: MiltonCanvasView) {
+        if (!canvasView.layerManager.canAddLayer()) {
+            showToast("Maximum 16 layers reached", isError = true)
+            return
+        }
+        canvasView.duplicateLayer(id)
     }
 
     // -------------------------------------------------------------
@@ -1838,7 +1876,8 @@ class CanvasViewModel : ViewModel() {
                     layerManager = canvasView.layerManager,
                     backgroundColorRgb = canvasView.backgroundColorRgb,
                     storageManager = storageManager,
-                    maxDimension = 4096
+                    maxDimension = 4096,
+                    groups = canvasView.layerManager.groupsMap
                 )
                 bitmap = rendered
 

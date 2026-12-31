@@ -595,6 +595,10 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.deleteLayer(this, layerId)
     }
 
+    fun duplicateLayer(layerId: Long) {
+        renderer.duplicateLayer(this, layerId)
+    }
+
     fun mergeDownLayer(layerId: Long) {
         renderer.mergeDownLayer(this, layerId)
     }

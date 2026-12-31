@@ -42,15 +42,20 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,6 +100,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.zIndex
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.layer.Layer
+import app.goodboy13.milton.core.layer.LayerGroup
 import app.goodboy13.milton.core.layer.LayerManager
 import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.ui.palette.SwatchRow
@@ -117,12 +123,14 @@ import kotlin.math.roundToInt
 @Composable
 fun LayersPopover(
     layers: List<Layer>,
+    groups: List<LayerGroup> = emptyList(),
     activeLayerId: Long,
     isTransformMode: Boolean = false,
     selectedTransformLayerIds: Set<Long> = emptySet(),
     onToggleTransformLayer: (Long) -> Unit = {},
     onSelectLayer: (Long) -> Unit,
     onAddLayer: () -> Unit,
+    onDuplicateLayer: (Long) -> Unit = {},
     onImportImage: () -> Unit = {},
     onDeleteLayer: (Long) -> Unit,
     onMergeDownLayer: (Long) -> Unit = {},
@@ -135,6 +143,15 @@ fun LayersPopover(
     onMoveLayerUp: (Long) -> Unit,
     onMoveLayerDown: (Long) -> Unit,
     onReorderLayers: (List<Long>) -> Unit = {},
+    onCreateGroup: (Long) -> Unit = {},
+    onRenameGroup: (Long, String) -> Unit = { _, _ -> },
+    onToggleGroupVisibility: (Long, Boolean) -> Unit = { _, _ -> },
+    onGroupOpacityChange: (Long, Float) -> Unit = { _, _ -> },
+    onToggleGroupCollapsed: (Long, Boolean) -> Unit = { _, _ -> },
+    onMoveGroupUp: (Long) -> Unit = {},
+    onMoveGroupDown: (Long) -> Unit = {},
+    onUngroup: (Long) -> Unit = {},
+    onMoveLayerToGroup: (Long, Long?) -> Unit = { _, _ -> },
     backgroundColorRgb: Int = PaletteDefaults.CANVAS_BACKGROUND_DEFAULT,
     onChangeBackgroundColor: (Int) -> Unit = {},
     onTextInputActiveChanged: (Boolean) -> Unit = {},
@@ -146,6 +163,22 @@ fun LayersPopover(
     val canDelete = layers.size > LayerManager.MIN_LAYERS
     val reversedLayers = layers.reversed()
     val currentReversedLayers by rememberUpdatedState(reversedLayers)
+    val groupMap = remember(groups) { groups.associateBy { it.id } }
+    val displayRows = remember(reversedLayers, groupMap) {
+        val seenHeader = HashSet<Long>()
+        reversedLayers.flatMapIndexed { revIdx, layer ->
+            val gid = layer.groupId
+            val grp = if (gid != null) groupMap[gid] else null
+            val header = if (grp != null && seenHeader.add(grp.id)) {
+                listOf(LayerDisplayRow.GroupHeader(grp, reversedLayers.count { it.groupId == grp.id }))
+            } else emptyList()
+            if (grp != null && grp.isCollapsed) {
+                header
+            } else {
+                header + LayerDisplayRow.LayerItem(layer, revIdx, grp != null)
+            }
+        }
+    }
 
     val listState = rememberLazyListState()
     var listHeightPx by remember { mutableFloatStateOf(0f) }
@@ -221,12 +254,16 @@ fun LayersPopover(
                 detail = if (isTransformMode) "${selectedTransformLayerIds.size} selected"
                     else "${layers.size}/${LayerManager.MAX_LAYERS}"
             ) {
-                IconButton(onImportImage, Modifier.size(40.dp), enabled = canAdd) {
-                    Icon(Icons.Default.AddPhotoAlternate, "Import Image Layer", Modifier.size(20.dp),
+                IconButton({ onCreateGroup(activeLayerId) }, Modifier.size(34.dp)) {
+                    Icon(Icons.Outlined.CreateNewFolder, "New Group from Active Layer", Modifier.size(18.dp),
+                        tint = MiltonUiTokens.TextSecondary)
+                }
+                IconButton(onImportImage, Modifier.size(34.dp), enabled = canAdd) {
+                    Icon(Icons.Default.AddPhotoAlternate, "Import Image Layer", Modifier.size(19.dp),
                         tint = if (canAdd) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled)
                 }
-                IconButton(onAddLayer, Modifier.size(40.dp), enabled = canAdd) {
-                    Icon(Icons.Default.Add, "Add Layer", Modifier.size(22.dp),
+                IconButton(onAddLayer, Modifier.size(34.dp), enabled = canAdd) {
+                    Icon(Icons.Default.Add, "Add Layer", Modifier.size(21.dp),
                         tint = if (canAdd) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextDisabled)
                 }
             }
@@ -249,9 +286,27 @@ fun LayersPopover(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         itemsIndexed(
-                            items = reversedLayers,
-                            key = { _, layer -> layer.id }
-                        ) { indexInReversed, layer ->
+                            items = displayRows,
+                            key = { _, row -> row.key }
+                        ) { _, row ->
+                            if (row is LayerDisplayRow.GroupHeader) {
+                                GroupHeaderRow(
+                                    group = row.group,
+                                    memberCount = row.memberCount,
+                                    onToggleCollapsed = { onToggleGroupCollapsed(row.group.id, !row.group.isCollapsed) },
+                                    onToggleVisibility = { onToggleGroupVisibility(row.group.id, !row.group.isVisible) },
+                                    onOpacityChange = { onGroupOpacityChange(row.group.id, it) },
+                                    onRename = { onRenameGroup(row.group.id, it) },
+                                    onMoveUp = { onMoveGroupUp(row.group.id) },
+                                    onMoveDown = { onMoveGroupDown(row.group.id) },
+                                    onUngroup = { onUngroup(row.group.id) },
+                                    onTextInputActiveChanged = onTextInputActiveChanged
+                                )
+                                return@itemsIndexed
+                            }
+                            val item = row as LayerDisplayRow.LayerItem
+                            val indexInReversed = item.indexInReversed
+                            val layer = item.layer
                             val isActive = (layer.id == activeLayerId)
                             val isTopmost = (indexInReversed == 0)
                             val isBottommost = (indexInReversed == reversedLayers.size - 1)
@@ -263,6 +318,7 @@ fun LayersPopover(
 
                             LayerCard(
                                 layer = layer,
+                                isGrouped = item.isGrouped,
                                 zebraBand = indexInReversed % 2 == 1,
                                 isActive = isActive,
                                 isDimmed = isBeingDragged,
@@ -271,11 +327,16 @@ fun LayersPopover(
                                 isTransformMode = isTransformMode,
                                 isTransformChecked = selectedTransformLayerIds.contains(layer.id),
                                 onToggleTransformCheck = { onToggleTransformLayer(layer.id) },
+                                canAdd = canAdd,
                                 canDelete = canDelete,
                                 canMergeDown = !isBottommost,
                                 canMoveUp = !isTopmost,
                                 canMoveDown = !isBottommost,
+                                groups = groups,
                                 onSelect = { onSelectLayer(layer.id) },
+                                onDuplicate = { onDuplicateLayer(layer.id) },
+                                onCreateGroup = { onCreateGroup(layer.id) },
+                                onMoveToGroup = { targetGroupId -> onMoveLayerToGroup(layer.id, targetGroupId) },
                                 onToggleVisibility = { onToggleVisibility(layer.id, !layer.isVisible) },
                                 onToggleAlphaLock = { onToggleAlphaLock(layer.id, !layer.isAlphaLocked) },
                                 onToggleClippingMask = { onToggleClippingMask(layer.id, !layer.isClippingMask) },
@@ -549,6 +610,7 @@ private fun CanvasBackgroundButton(
 @Composable
 private fun LayerCard(
     layer: Layer,
+    isGrouped: Boolean = false,
     zebraBand: Boolean = false,
     isActive: Boolean,
     isDimmed: Boolean = false,
@@ -557,11 +619,16 @@ private fun LayerCard(
     isTransformMode: Boolean = false,
     isTransformChecked: Boolean = false,
     onToggleTransformCheck: () -> Unit = {},
+    canAdd: Boolean = true,
     canDelete: Boolean,
     canMergeDown: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
+    groups: List<LayerGroup> = emptyList(),
     onSelect: () -> Unit,
+    onDuplicate: () -> Unit = {},
+    onCreateGroup: () -> Unit = {},
+    onMoveToGroup: (Long?) -> Unit = {},
     onToggleVisibility: () -> Unit,
     onToggleAlphaLock: () -> Unit = {},
     onToggleClippingMask: () -> Unit = {},
@@ -616,7 +683,7 @@ private fun LayerCard(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
             .background(rowBg)
             .clickable { onSelect() }
-            .padding(top = 6.dp, bottom = 4.dp, start = 4.dp, end = 4.dp),
+            .padding(top = 6.dp, bottom = 4.dp, start = if (isGrouped) 14.dp else 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Active layer geometry accent strip
@@ -889,6 +956,63 @@ private fun LayerCard(
                                 onToggleClippingMask()
                             }
                         )
+                        CompactLayerMenuItem(
+                            text = "Duplicate Layer",
+                            textColor = if (canAdd) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                            enabled = canAdd,
+                            icon = {
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = null,
+                                    tint = if (canAdd) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            onClick = {
+                                showActionsMenu = false
+                                onDuplicate()
+                            }
+                        )
+                        if (layer.groupId == null) {
+                            CompactLayerMenuItem(
+                                text = "New Group",
+                                textColor = MiltonUiTokens.TextPrimary,
+                                icon = {
+                                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, tint = MiltonUiTokens.TextSecondary, modifier = Modifier.size(15.dp))
+                                },
+                                onClick = {
+                                    showActionsMenu = false
+                                    onCreateGroup()
+                                }
+                            )
+                        } else {
+                            CompactLayerMenuItem(
+                                text = "Remove from Group",
+                                textColor = MiltonUiTokens.TextPrimary,
+                                icon = {
+                                    Icon(Icons.Default.Folder, contentDescription = null, tint = MiltonUiTokens.TextSecondary, modifier = Modifier.size(15.dp))
+                                },
+                                onClick = {
+                                    showActionsMenu = false
+                                    onMoveToGroup(null)
+                                }
+                            )
+                        }
+                        for (g in groups) {
+                            if (g.id != layer.groupId) {
+                                CompactLayerMenuItem(
+                                    text = "Move to ${g.name}",
+                                    textColor = MiltonUiTokens.TextSecondary,
+                                    icon = {
+                                        Icon(Icons.Default.Folder, contentDescription = null, tint = MiltonUiTokens.TextMuted, modifier = Modifier.size(14.dp))
+                                    },
+                                    onClick = {
+                                        showActionsMenu = false
+                                        onMoveToGroup(g.id)
+                                    }
+                                )
+                            }
+                        }
                         CompactLayerMenuItem(
                             text = "Rename",
                             textColor = MiltonUiTokens.TextPrimary,
@@ -1185,5 +1309,170 @@ private fun FloatingLayerCardPreview(layer: Layer) {
                 modifier = Modifier.size(16.dp)
             )
         }
+    }
+}
+
+private sealed interface LayerDisplayRow {
+    val key: String
+    data class GroupHeader(val group: LayerGroup, val memberCount: Int) : LayerDisplayRow {
+        override val key: String = "grp_${group.id}"
+    }
+    data class LayerItem(val layer: Layer, val indexInReversed: Int, val isGrouped: Boolean) : LayerDisplayRow {
+        override val key: String = "lyr_${layer.id}"
+    }
+}
+
+@Composable
+private fun GroupHeaderRow(
+    group: LayerGroup,
+    memberCount: Int,
+    onToggleCollapsed: () -> Unit,
+    onToggleVisibility: () -> Unit,
+    onOpacityChange: (Float) -> Unit,
+    onRename: (String) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onUngroup: () -> Unit,
+    onTextInputActiveChanged: (Boolean) -> Unit
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    var isRenaming by remember { mutableStateOf(false) }
+    var draft by remember(group.name) { mutableStateOf(group.name) }
+    var isOpacityDragging by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    DisposableEffect(Unit) { onDispose { onTextInputActiveChanged(false) } }
+    LaunchedEffect(isRenaming) {
+        onTextInputActiveChanged(isRenaming)
+        if (isRenaming) focusRequester.requestFocus() else {
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+            .background(MiltonUiTokens.Surface3)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            IconButton(onClick = onToggleCollapsed, modifier = Modifier.size(24.dp)) {
+                Icon(
+                    imageVector = if (group.isCollapsed) Icons.Default.ChevronRight else Icons.Default.ExpandMore,
+                    contentDescription = if (group.isCollapsed) "Expand group" else "Collapse group",
+                    tint = MiltonUiTokens.TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            IconButton(onClick = onToggleVisibility, modifier = Modifier.size(24.dp)) {
+                Icon(
+                    imageVector = if (group.isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    contentDescription = if (group.isVisible) "Hide group" else "Show group",
+                    tint = if (group.isVisible) MiltonUiTokens.TextSecondary else MiltonUiTokens.TextDisabled,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.Folder,
+                contentDescription = null,
+                tint = if (group.isVisible) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextDisabled,
+                modifier = Modifier.size(14.dp)
+            )
+            if (isRenaming) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontFamily = MiltonUiTokens.FontFamily,
+                        fontSize = MiltonUiTokens.TypeLabel,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiltonUiTokens.TextPrimary
+                    ),
+                    cursorBrush = SolidColor(MiltonUiTokens.AccentPrimary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = {
+                        onRename(draft.trim().ifEmpty { group.name })
+                        isRenaming = false
+                    }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .tonalWellInput(focused = true)
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .focusRequester(focusRequester)
+                )
+                IconButton(
+                    onClick = {
+                        onRename(draft.trim().ifEmpty { group.name })
+                        isRenaming = false
+                    },
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(Icons.Default.Check, "Confirm group rename", Modifier.size(14.dp), tint = MiltonUiTokens.AccentSuccess)
+                }
+            } else {
+                Text(
+                    text = "${group.name} ($memberCount)",
+                    fontSize = MiltonUiTokens.TypeLabel,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (group.isVisible) MiltonUiTokens.TextPrimary else MiltonUiTokens.TextDisabled,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).clickable { onToggleCollapsed() }
+                )
+                Text(
+                    text = "${(group.opacity.coerceIn(0f, 1f) * 100f).roundToInt()}%",
+                    fontFamily = MiltonUiTokens.MonoFontFamily,
+                    fontSize = MiltonUiTokens.TypeMicro,
+                    style = TextStyle(fontFeatureSettings = MiltonUiTokens.TabularNums),
+                    color = if (isOpacityDragging) MiltonUiTokens.AccentCoverageText else MiltonUiTokens.TextMuted
+                )
+            }
+            Box {
+                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.MoreVert, "Group options", Modifier.size(15.dp), tint = MiltonUiTokens.TextSecondary)
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    containerColor = MiltonUiTokens.Surface1,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, MiltonUiTokens.Hairline),
+                    shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter),
+                    modifier = Modifier.width(172.dp)
+                ) {
+                    CompactLayerMenuItem("Rename Group", MiltonUiTokens.TextPrimary,
+                        icon = { Icon(Icons.Default.Edit, null, Modifier.size(14.dp), tint = MiltonUiTokens.TextSecondary) },
+                        onClick = { showMenu = false; draft = group.name; isRenaming = true })
+                    CompactLayerMenuItem("Move Group Up", MiltonUiTokens.TextPrimary,
+                        icon = { Icon(Icons.Default.ArrowUpward, null, Modifier.size(14.dp), tint = MiltonUiTokens.TextSecondary) },
+                        onClick = { showMenu = false; onMoveUp() })
+                    CompactLayerMenuItem("Move Group Down", MiltonUiTokens.TextPrimary,
+                        icon = { Icon(Icons.Default.ArrowDownward, null, Modifier.size(14.dp), tint = MiltonUiTokens.TextSecondary) },
+                        onClick = { showMenu = false; onMoveDown() })
+                    CompactLayerMenuItem("Ungroup", MiltonUiTokens.TextPrimary,
+                        icon = { Icon(Icons.Default.Folder, null, Modifier.size(14.dp), tint = MiltonUiTokens.TextMuted) },
+                        onClick = { showMenu = false; onUngroup() })
+                }
+            }
+        }
+        LayerOpacityBar(
+            opacity = group.opacity,
+            onSelectLayer = {},
+            onOpacityChange = onOpacityChange,
+            isDragging = isOpacityDragging,
+            onDraggingChange = { isOpacityDragging = it },
+            modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 8.dp)
+        )
     }
 }

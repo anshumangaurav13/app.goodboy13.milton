@@ -70,6 +70,14 @@ sealed interface GlRenderCommand {
     ) : GlRenderCommand
 
     /**
+     * Duplicates a layer and its populated tile contents independently.
+     */
+    data class DuplicateLayer(
+        val layerId: Long,
+        val onDone: () -> Unit = {}
+    ) : GlRenderCommand
+
+    /**
      * Composites a layer onto the layer directly beneath it and deletes the source layer.
      */
     data class MergeDown(
