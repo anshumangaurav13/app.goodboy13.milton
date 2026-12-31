@@ -16,8 +16,8 @@ android {
         applicationId = "app.goodboy13.milton"
         minSdk = 26
         targetSdk = 35
-        versionCode = 47
-        versionName = "1.0.44"
+        versionCode = 48
+        versionName = "1.0.45"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -57,6 +57,12 @@ android {
     buildTypes {
         debug {
             val releaseSigning = signingConfigs.getByName("release"); signingConfig = if (releaseSigning.storeFile != null) releaseSigning else signingConfigs.getByName("debug")
+        }
+        create("benchmark") {
+            initWith(getByName("debug"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".benchmark"
+            matchingFallbacks += "debug"
         }
         release {
             isMinifyEnabled = true
