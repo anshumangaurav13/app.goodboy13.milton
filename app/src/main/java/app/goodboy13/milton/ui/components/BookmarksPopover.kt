@@ -1,5 +1,6 @@
 package app.goodboy13.milton.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,8 +24,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.core.viewport.CanvasBookmark
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
@@ -271,6 +275,7 @@ private fun BookmarkRow(
     onDelete: () -> Unit
 ) {
     var draft by remember(bookmark.id, bookmark.name) { mutableStateOf(bookmark.name) }
+    var showMenu by remember(bookmark.id) { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -357,12 +362,82 @@ private fun BookmarkRow(
                 Icon(Icons.Default.Check, "Save name", Modifier.size(15.dp), tint = MiltonUiTokens.AccentSuccess)
             }
         } else {
-            IconButton(onClick = onStartEdit, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Edit, "Rename bookmark", Modifier.size(14.dp), tint = MiltonUiTokens.TextSecondary)
+            Box {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Bookmark options",
+                        tint = if (showMenu) MiltonUiTokens.AccentPrimary else MiltonUiTokens.TextSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    offset = DpOffset(x = (-140).dp, y = 4.dp),
+                    containerColor = MiltonUiTokens.Surface1,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, MiltonUiTokens.Hairline),
+                    shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter),
+                    modifier = Modifier.width(196.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .clickable {
+                                showMenu = false
+                                onStartEdit()
+                            }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            tint = MiltonUiTokens.TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Rename",
+                            fontSize = MiltonUiTokens.TypeLabel,
+                            fontWeight = FontWeight.Medium,
+                            color = MiltonUiTokens.TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                    HorizontalDivider(
+                        color = MiltonUiTokens.Hairline,
+                        modifier = Modifier.padding(vertical = 3.dp, horizontal = 8.dp)
+                    )
+                    Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        HoldToSweepButton(
+                            idleLabel = "Delete Bookmark",
+                            holdingLabel = "Deleting…",
+                            height = 36.dp,
+                            horizontalPadding = 8.dp,
+                            leadingIcon = { tint ->
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            onConfirm = {
+                                showMenu = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
             }
-        }
-        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Default.DeleteOutline, "Delete bookmark", Modifier.size(14.dp), tint = MiltonUiTokens.TextMuted)
         }
     }
 }
