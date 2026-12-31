@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.goodboy13.milton.ui.StudioSettings
+import app.goodboy13.milton.ui.state.BrushFavorites
 import app.goodboy13.milton.ui.state.ToolActions
 import app.goodboy13.milton.ui.state.ToolUiState
 import app.goodboy13.milton.ui.studioMotion
@@ -36,6 +37,7 @@ internal fun MovableRail(
     tool: ToolUiState,
     actions: ToolActions,
     chrome: State<Float>,
+    favorites: BrushFavorites,
     studioOpen: Boolean,
     onStudio: (Boolean) -> Unit
 ) {
@@ -104,6 +106,8 @@ internal fun MovableRail(
                 grip = grip,
                 dockedRight = right,
                 showRecentColors = options.showRailColors,
+                favorites = favorites,
+                onFavoritesChange = studio::updateFavorites,
                 studioOpen = studioOpen,
                 onStudio = onStudio
             )

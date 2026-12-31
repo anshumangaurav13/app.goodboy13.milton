@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.goodboy13.milton.ui.state.BrushFavorites
 import app.goodboy13.milton.ui.theme.MiltonMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,14 @@ data class StudioOptions(
 
 class StudioSettings(context: Context) {
     private val prefs = context.getSharedPreferences("milton_studio", Context.MODE_PRIVATE)
+    private val pinned = mutableStateOf(BrushFavorites.decode(prefs.getString("brushFavorites", null)))
+    val favorites get() = pinned.value
+
+    fun updateFavorites(next: BrushFavorites) {
+        pinned.value = next
+        prefs.edit().putString("brushFavorites", next.encode()).apply()
+    }
+
     private val options = mutableStateOf(
         StudioOptions(
             dark = prefs.getBoolean("dark", false),

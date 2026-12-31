@@ -93,6 +93,10 @@ import app.goodboy13.milton.core.brush.TipRotation
 import app.goodboy13.milton.core.brush.TipMasks
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.GraphitePreset
+import app.goodboy13.milton.ui.rail.FavoriteStar
+import app.goodboy13.milton.ui.state.BrushFavorites
+import app.goodboy13.milton.ui.state.BrushPin
+import app.goodboy13.milton.ui.state.PresetFamily
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.model.PressureCurveDefaults
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
@@ -1223,13 +1227,16 @@ private enum class BrushStudioAccordion {
 
 @Composable
 private fun PresetChip(
-    label: String,
+    pin: BrushPin,
+    favorites: BrushFavorites,
+    onFavoritesChange: (BrushFavorites) -> Unit,
     isSelected: Boolean,
     onClick: () -> Unit,
     onDelete: (() -> Unit)? = null,
-    height: Dp = 28.dp,
+    height: Dp = 32.dp,
     modifier: Modifier = Modifier
 ) {
+    val label = pin.name
     val bg = if (isSelected) MiltonUiTokens.SelectionFill else MiltonUiTokens.Surface3
     val fg = if (isSelected) MiltonUiTokens.OnSelectionFill else MiltonUiTokens.TextSecondary
     Box(
@@ -1238,7 +1245,7 @@ private fun PresetChip(
             .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
             .background(bg)
             .detentClickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(start = 8.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
@@ -1255,13 +1262,15 @@ private fun PresetChip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            FavoriteStar(pin, favorites, fg, onFavoritesChange)
             if (onDelete != null) {
                 Box(
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(30.dp)
+                        .clickable(onClick = onDelete)
+                        .padding(7.dp)
                         .clip(CircleShape)
-                        .background(fg.copy(alpha = 0.16f))
-                        .clickable(onClick = onDelete),
+                        .background(fg.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1284,6 +1293,8 @@ private fun PresetChip(
 @Composable
 fun BrushStudioPopover(
     brushType: BrushType,
+    favorites: BrushFavorites,
+    onFavoritesChange: (BrushFavorites) -> Unit,
     onBrushTypeChange: (BrushType) -> Unit = {},
     brushSize: Float,
     onBrushSizeChange: (Float) -> Unit,
@@ -1427,6 +1438,7 @@ fun BrushStudioPopover(
                 val isPaint = brushType == BrushType.PAINTBRUSH
                 val isSketch = brushType == BrushType.PENCIL
                 if (isSketch || isPaint) {
+                    val family = if (isPaint) PresetFamily.PAINT else PresetFamily.SKETCH
                     val isSavingPreset = expandedSection == BrushStudioAccordion.SAVE_PRESET
                     val basePresets = if (isPaint) BrushDefaults.PAINT_PRESETS else BrushDefaults.GRAPHITE_PRESETS
                     val allPresets = remember(isPaint, customPresets) {
@@ -1474,11 +1486,13 @@ fun BrushStudioPopover(
                         allPresets.chunked(2).forEach { colPresets ->
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.width(98.dp)
+                                modifier = Modifier.width(if (colPresets.any { it.isCustom }) 156.dp else 128.dp)
                             ) {
                                 colPresets.forEach { preset ->
                                     PresetChip(
-                                        label = preset.name,
+                                        pin = BrushPin(family, preset.name, preset.isCustom),
+                                        favorites = favorites,
+                                        onFavoritesChange = onFavoritesChange,
                                         isSelected = activePreset == preset.name,
                                         onClick = { onSelectGraphitePreset(preset) },
                                         onDelete = if (preset.isCustom) ({ presetToDelete = preset.name }) else null,
@@ -1502,6 +1516,8 @@ fun BrushStudioPopover(
                                 height = 38.dp,
                                 horizontalPadding = 10.dp,
                                 onConfirm = {
+                                    val deleted = BrushPin(family, pending, custom = true)
+                                    if (deleted in favorites.pins) onFavoritesChange(favorites.unpin(deleted))
                                     onDeleteCustomPreset(pending)
                                     presetToDelete = null
                                 },

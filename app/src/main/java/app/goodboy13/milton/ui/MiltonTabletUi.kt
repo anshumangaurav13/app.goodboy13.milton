@@ -126,6 +126,9 @@ fun MiltonTabletUi(
     }
 
     val options = studio.current
+    val favorites = remember(studio.favorites, state.tool.customPresets, state.tool.customPaintPresets) {
+        studio.favorites.available(state.tool)
+    }
     val chrome = rememberChromeVisibility(drawing, options.autoHide)
     val right = options.railRight
     val side = if (right) 1 else -1
@@ -474,6 +477,7 @@ fun MiltonTabletUi(
         ) {
             MovableRail(
                 studio, state.tool, actions.tool, chrome,
+                favorites = favorites,
                 studioOpen = currentWindows.studioOpen,
                 onStudio = { open -> updateWindows { it.setStudio(open, compact) } }
             )
@@ -505,6 +509,8 @@ fun MiltonTabletUi(
                 borderBottom = true
             ) {
                 BrushStudioPopover(
+                    favorites = favorites,
+                    onFavoritesChange = studio::updateFavorites,
                     brushType = state.tool.brushType,
                     onBrushTypeChange = actions.tool.onBrushTypeChange,
                     brushSize = state.tool.brushSize,

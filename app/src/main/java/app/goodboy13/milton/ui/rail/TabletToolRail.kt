@@ -58,6 +58,7 @@ import app.goodboy13.milton.ui.components.PaintbrushIcon
 import app.goodboy13.milton.ui.components.PencilIcon
 import app.goodboy13.milton.ui.components.detentPress
 import app.goodboy13.milton.ui.components.thinAutoHideScrollbar
+import app.goodboy13.milton.ui.state.BrushFavorites
 import app.goodboy13.milton.ui.state.ToolActions
 import app.goodboy13.milton.ui.state.ToolUiState
 import app.goodboy13.milton.ui.theme.DockedSurface
@@ -78,6 +79,8 @@ fun TabletToolRail(
     grip: Modifier,
     dockedRight: Boolean = false,
     showRecentColors: Boolean = true,
+    favorites: BrushFavorites,
+    onFavoritesChange: (BrushFavorites) -> Unit,
     studioOpen: Boolean,
     onStudio: (Boolean) -> Unit
 ) {
@@ -151,6 +154,10 @@ fun TabletToolRail(
                     change = actions.onBrushOpacityChange,
                     adjust = actions.onBrushAdjustmentActiveChange
                 ) { onStudio(!studioOpen) }
+            }
+            if (favorites.pins.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 3.dp), color = Style.Hairline)
+                FavoriteButtons(favorites, tool, actions, onFavoritesChange)
             }
             if (showRecentColors && tool.recentColors.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 3.dp), color = Style.Hairline)
