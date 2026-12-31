@@ -103,6 +103,7 @@ internal fun MovableRail(
                 actions = actions,
                 grip = grip,
                 dockedRight = right,
+                showRecentColors = options.showRailColors,
                 studioOpen = studioOpen,
                 onStudio = onStudio
             )

@@ -77,6 +77,7 @@ fun TabletToolRail(
     actions: ToolActions,
     grip: Modifier,
     dockedRight: Boolean = false,
+    showRecentColors: Boolean = true,
     studioOpen: Boolean,
     onStudio: (Boolean) -> Unit
 ) {
@@ -150,6 +151,13 @@ fun TabletToolRail(
                     change = actions.onBrushOpacityChange,
                     adjust = actions.onBrushAdjustmentActiveChange
                 ) { onStudio(!studioOpen) }
+            }
+            if (showRecentColors && tool.recentColors.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 3.dp), color = Style.Hairline)
+                RecentColorStrip(tool.recentColors, tool.brushColorRgb) { color ->
+                    if (tool.isEyedropperActive) actions.onToggleEyedropper()
+                    actions.onBrushColorChange(color)
+                }
             }
             Spacer(Modifier.height(4.dp))
         }

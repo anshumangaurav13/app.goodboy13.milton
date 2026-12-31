@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
@@ -359,6 +360,13 @@ fun TabletTopLeftBar(
                                     text = "Hide while drawing",
                                     toggleValue = options.autoHide,
                                     onClick = { studio.update(options.copy(autoHide = !options.autoHide)) }
+                                )
+                                CompactMenuItem(
+                                    icon = Icons.Default.Palette,
+                                    iconTint = MiltonUiTokens.TextSecondary,
+                                    text = "Recent colors on rail",
+                                    toggleValue = options.showRailColors,
+                                    onClick = { studio.update(options.copy(showRailColors = !options.showRailColors)) }
                                 )
                                 CompactMenuItem(
                                     icon = Icons.Default.AddPhotoAlternate,
