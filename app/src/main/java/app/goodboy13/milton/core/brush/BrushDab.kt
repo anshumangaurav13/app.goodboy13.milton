@@ -1,5 +1,6 @@
 package app.goodboy13.milton.core.brush
 
+import app.goodboy13.milton.core.preferences.ToolPreferences
 import app.goodboy13.milton.core.constants.BrushDefaults
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.model.BezierControlPoints
@@ -308,7 +309,7 @@ data class BrushProperties(
 
         activePreset = selected?.name ?: BrushDefaults.DEFAULT_GRAPHITE_PRESET
         if (selected == null) {
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
+            ToolPreferences.editBrush(context) { saveToolActivePreset(activePreset) }
             pencilTip = BrushTip.GRAPHITE
             pencilRotation = BrushDefaults.SKETCH_ROTATION
         } else {
@@ -317,7 +318,7 @@ data class BrushProperties(
         }
         activePaintPreset = selectedPaint?.name ?: BrushDefaults.DEFAULT_PAINT_PRESET
         if (selectedPaint == null) {
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(context, activePaintPreset)
+            ToolPreferences.editBrush(context) { saveActivePaintPreset(activePaintPreset) }
             paintTip = BrushTip.ROUND
             paintRotation = BrushDefaults.PAINT_ROTATION
         } else {
@@ -358,44 +359,46 @@ data class BrushProperties(
         savedPaperBites[brushType] = paperBite
         savedColorMixes[brushType] = colorMix
         savedImpastos[brushType] = impasto
-        app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
-        app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(context, activePaintPreset)
-        app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(context, pencilTip)
-        app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(context, pencilRotation)
-        app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTip(context, paintTip)
-        app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTipRotation(context, paintRotation)
-        app.goodboy13.milton.core.preferences.ToolPreferences.saveActiveBrushType(context, brushType)
-        for (t in BrushType.values()) {
-            savedSizes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSize(context, t, it) }
-            savedOpacities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacity(context, t, it) }
-            savedTilts[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTilt(context, t, it) }
-            savedFlows[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlow(context, t, it) }
-            savedHardnesses[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardness(context, t, it) }
-            savedSpacings[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSpacing(context, t, it) }
-            savedSizeBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeBezier(context, t, it) }
-            savedSizeVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeVelocityBezier(context, t, it) }
-            savedOpacityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityBezier(context, t, it) }
-            savedOpacityVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityVelocityBezier(context, t, it) }
-            savedHardnessBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessBezier(context, t, it) }
-            savedHardnessVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessVelocityBezier(context, t, it) }
-            savedFlowBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowBezier(context, t, it) }
-            savedFlowVelocityBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowVelocityBezier(context, t, it) }
-            savedTiltBeziers[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTiltBezier(context, t, it) }
-            savedGrainTypes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainType(context, t, it) }
-            savedGrainScales[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainScale(context, t, it) }
-            savedGrainDepths[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainDepth(context, t, it) }
-            savedGrainRotations[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainRotation(context, t, it) }
-            savedParticleNoises[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolParticleNoise(context, t, it) }
-            savedMinDensities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMinDensity(context, t, it) }
-            savedMaxDensities[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMaxDensity(context, t, it) }
-            savedWetnesses[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolWetness(context, t, it) }
-            savedMultiplies[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMultiply(context, t, it) }
-            savedPoolings[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPooling(context, t, it) }
-            savedSkips[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSkip(context, t, it) }
-            savedJitters[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolJitter(context, t, it) }
-            savedPaperBites[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPaperBite(context, t, it) }
-            savedColorMixes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolColorMix(context, t, it) }
-            savedImpastos[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolImpasto(context, t, it) }
+        ToolPreferences.editBrush(context) {
+            saveToolActivePreset(activePreset)
+            saveActivePaintPreset(activePaintPreset)
+            savePencilTip(pencilTip)
+            saveTipRotation(pencilRotation)
+            savePaintTip(paintTip)
+            savePaintTipRotation(paintRotation)
+            saveActiveBrushType(brushType)
+            for (t in BrushType.entries) {
+                savedSizes[t]?.let { saveToolSize(t, it) }
+                savedOpacities[t]?.let { saveToolOpacity(t, it) }
+                savedTilts[t]?.let { saveToolTilt(t, it) }
+                savedFlows[t]?.let { saveToolFlow(t, it) }
+                savedHardnesses[t]?.let { saveToolHardness(t, it) }
+                savedSpacings[t]?.let { saveToolSpacing(t, it) }
+                savedSizeBeziers[t]?.let { saveToolSizeBezier(t, it) }
+                savedSizeVelocityBeziers[t]?.let { saveToolSizeVelocityBezier(t, it) }
+                savedOpacityBeziers[t]?.let { saveToolOpacityBezier(t, it) }
+                savedOpacityVelocityBeziers[t]?.let { saveToolOpacityVelocityBezier(t, it) }
+                savedHardnessBeziers[t]?.let { saveToolHardnessBezier(t, it) }
+                savedHardnessVelocityBeziers[t]?.let { saveToolHardnessVelocityBezier(t, it) }
+                savedFlowBeziers[t]?.let { saveToolFlowBezier(t, it) }
+                savedFlowVelocityBeziers[t]?.let { saveToolFlowVelocityBezier(t, it) }
+                savedTiltBeziers[t]?.let { saveToolTiltBezier(t, it) }
+                savedGrainTypes[t]?.let { saveToolGrainType(t, it) }
+                savedGrainScales[t]?.let { saveToolGrainScale(t, it) }
+                savedGrainDepths[t]?.let { saveToolGrainDepth(t, it) }
+                savedGrainRotations[t]?.let { saveToolGrainRotation(t, it) }
+                savedParticleNoises[t]?.let { saveToolParticleNoise(t, it) }
+                savedMinDensities[t]?.let { saveToolMinDensity(t, it) }
+                savedMaxDensities[t]?.let { saveToolMaxDensity(t, it) }
+                savedWetnesses[t]?.let { saveToolWetness(t, it) }
+                savedMultiplies[t]?.let { saveToolMultiply(t, it) }
+                savedPoolings[t]?.let { saveToolPooling(t, it) }
+                savedSkips[t]?.let { saveToolSkip(t, it) }
+                savedJitters[t]?.let { saveToolJitter(t, it) }
+                savedPaperBites[t]?.let { saveToolPaperBite(t, it) }
+                savedColorMixes[t]?.let { saveToolColorMix(t, it) }
+                savedImpastos[t]?.let { saveToolImpasto(t, it) }
+            }
         }
     }
 }

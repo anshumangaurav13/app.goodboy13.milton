@@ -33,8 +33,162 @@ object ToolPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    fun saveActiveBrushType(context: Context, type: BrushType) {
-        getPrefs(context).edit().putString(KEY_ACTIVE_BRUSH_TYPE, type.name).apply()
+    /** One editor per logical change, including the complete brush state on pause. */
+    internal fun editBrush(context: Context, change: BrushEdits.() -> Unit) {
+        val editor = getPrefs(context).edit()
+        BrushEdits(editor).change()
+        editor.apply()
+    }
+
+    internal class BrushEdits(private val editor: SharedPreferences.Editor) {
+        fun saveActiveBrushType(type: BrushType) {
+            editor.putString(KEY_ACTIVE_BRUSH_TYPE, type.name)
+        }
+
+        fun saveToolSize(type: BrushType, size: Float) {
+            editor.putFloat("size_${type.name}", size)
+        }
+
+        fun saveToolOpacity(type: BrushType, opacity: Float) {
+            editor.putFloat("opacity_${type.name}", opacity)
+        }
+
+        fun saveToolHardness(type: BrushType, hardness: Float) {
+            editor.putFloat("hardness_${type.name}", hardness)
+        }
+
+        fun saveToolSpacing(type: BrushType, spacing: Float) {
+            editor.putFloat("spacing_${type.name}", spacing)
+        }
+
+        fun saveToolTilt(type: BrushType, tilt: Float) {
+            editor.putFloat("tilt_${type.name}", tilt)
+        }
+
+        fun saveToolFlow(type: BrushType, flow: Float) {
+            editor.putFloat("flow_${type.name}", flow)
+        }
+
+        private fun saveBezier(keyPrefix: String, type: BrushType, curve: BezierControlPoints) {
+            val p = type.name
+            editor
+                .putFloat("${keyPrefix}_cp1x_$p", curve.cp1x)
+                .putFloat("${keyPrefix}_cp1y_$p", curve.cp1y)
+                .putFloat("${keyPrefix}_cp2x_$p", curve.cp2x)
+                .putFloat("${keyPrefix}_cp2y_$p", curve.cp2y)
+                .putFloat("${keyPrefix}_min_$p", curve.minPercent)
+                .putFloat("${keyPrefix}_max_$p", curve.maxPercent)
+        }
+
+        fun saveToolSizeBezier(type: BrushType, curve: BezierControlPoints) {
+            saveBezier("size_bezier", type, curve)
+        }
+
+        fun saveToolSizeVelocityBezier(type: BrushType, curve: BezierControlPoints) = saveBezier("size_vel_bezier", type, curve)
+
+        fun saveToolOpacityBezier(type: BrushType, curve: BezierControlPoints) = saveBezier("opacity_bezier", type, curve)
+
+        fun saveToolOpacityVelocityBezier(type: BrushType, curve: BezierControlPoints) = saveBezier("opacity_vel_bezier", type, curve)
+
+        fun saveToolHardnessBezier(type: BrushType, curve: BezierControlPoints) = saveBezier("hardness_bezier", type, curve)
+
+        fun saveToolHardnessVelocityBezier(type: BrushType, curve: BezierControlPoints) {
+            saveBezier("hardness_vel_bezier", type, curve)
+        }
+
+        fun saveToolFlowBezier(type: BrushType, curve: BezierControlPoints) = saveBezier("flow_bezier", type, curve)
+
+        fun saveToolFlowVelocityBezier(type: BrushType, curve: BezierControlPoints) = saveBezier("flow_vel_bezier", type, curve)
+
+        fun saveToolTiltBezier(type: BrushType, curve: BezierControlPoints) = saveBezier("tilt_bezier", type, curve)
+
+        fun saveTipRotation(rotation: TipRotation) {
+            editor
+                .putFloat("tip_degrees", rotation.degrees)
+                .putBoolean("tip_follow_stylus", rotation.followStylus)
+        }
+
+        fun savePencilTip(tip: BrushTip) {
+            editor.putString("pencil_tip", tip.name)
+        }
+
+        fun savePaintTip(tip: BrushTip) {
+            editor.putString("paint_tip", tip.name)
+        }
+
+        fun savePaintTipRotation(rotation: TipRotation) {
+            editor
+                .putFloat("paint_tip_degrees", rotation.degrees)
+                .putBoolean("paint_tip_follow_stylus", rotation.followStylus)
+        }
+
+        fun saveToolGrainType(type: BrushType, grainType: Int) {
+            editor.putInt("grain_type_${type.name}", grainType)
+        }
+
+        fun saveToolGrainScale(type: BrushType, grainScale: Float) {
+            editor.putFloat("grain_scale_${type.name}", grainScale)
+        }
+
+        fun saveToolGrainDepth(type: BrushType, grainDepth: Float) {
+            editor.putFloat("grain_depth_${type.name}", grainDepth)
+        }
+
+        fun saveToolGrainRotation(type: BrushType, grainRotation: Float) {
+            editor.putFloat("grain_rotation_${type.name}", grainRotation)
+        }
+
+        fun saveToolParticleNoise(type: BrushType, noise: Float) {
+            editor.putFloat("particle_noise_${type.name}", noise)
+        }
+
+        fun saveToolMinDensity(type: BrushType, density: Float) {
+            editor.putFloat("min_density_${type.name}", density)
+        }
+
+        fun saveToolMaxDensity(type: BrushType, density: Float) {
+            editor.putFloat("max_density_${type.name}", density)
+        }
+
+        fun saveToolWetness(type: BrushType, wetness: Float) {
+            editor.putFloat("wetness_${type.name}", wetness)
+        }
+
+        fun saveToolMultiply(type: BrushType, multiply: Float) {
+            editor.putFloat("multiply_${type.name}", multiply)
+        }
+
+        fun saveToolPooling(type: BrushType, pooling: Float) {
+            editor.putFloat("pooling_${type.name}", pooling)
+        }
+
+        fun saveToolSkip(type: BrushType, skip: Float) {
+            editor.putFloat("skip_${type.name}", skip)
+        }
+
+        fun saveToolJitter(type: BrushType, jitter: Float) {
+            editor.putFloat("jitter_${type.name}", jitter)
+        }
+
+        fun saveToolPaperBite(type: BrushType, paperBite: Float) {
+            editor.putFloat("paper_bite_${type.name}", paperBite)
+        }
+
+        fun saveToolColorMix(type: BrushType, colorMix: Float) {
+            editor.putFloat("color_mix_${type.name}", colorMix)
+        }
+
+        fun saveToolImpasto(type: BrushType, impasto: Float) {
+            editor.putFloat("impasto_${type.name}", impasto)
+        }
+
+        fun saveToolActivePreset(preset: String) {
+            editor.putString("active_graphite_preset", preset)
+        }
+
+        fun saveActivePaintPreset(preset: String) {
+            editor.putString("active_paint_preset", preset)
+        }
     }
 
     fun loadActiveBrushType(context: Context): BrushType {
@@ -47,18 +201,12 @@ object ToolPreferences {
     }
 
     // --- Per-Tool Size ---
-    fun saveToolSize(context: Context, type: BrushType, size: Float) {
-        getPrefs(context).edit().putFloat("size_${type.name}", size).apply()
-    }
 
     fun loadToolSize(context: Context, type: BrushType, defaultSize: Float = BrushDefaults.getDefaultSize(type)): Float {
         return getPrefs(context).getFloat("size_${type.name}", defaultSize)
     }
 
     // --- Per-Tool Opacity ---
-    fun saveToolOpacity(context: Context, type: BrushType, opacity: Float) {
-        getPrefs(context).edit().putFloat("opacity_${type.name}", opacity).apply()
-    }
 
     fun loadToolOpacity(context: Context, type: BrushType, defaultOpacity: Float = BrushDefaults.getDefaultOpacity(type)): Float {
         return getPrefs(context).getFloat("opacity_${type.name}", defaultOpacity)
@@ -88,51 +236,27 @@ object ToolPreferences {
     }
 
     // --- Per-Tool Hardness (Graphite Grade) ---
-    fun saveToolHardness(context: Context, type: BrushType, hardness: Float) {
-        getPrefs(context).edit().putFloat("hardness_${type.name}", hardness).apply()
-    }
 
     fun loadToolHardness(context: Context, type: BrushType, defaultHardness: Float = BrushDefaults.getDefaultHardness(type)): Float {
         return getPrefs(context).getFloat("hardness_${type.name}", defaultHardness)
     }
 
     // --- Per-Tool Spacing ---
-    fun saveToolSpacing(context: Context, type: BrushType, spacing: Float) {
-        getPrefs(context).edit().putFloat("spacing_${type.name}", spacing).apply()
-    }
 
     fun loadToolSpacing(context: Context, type: BrushType, defaultSpacing: Float = BrushDefaults.getDefaultSpacing(type)): Float {
         return getPrefs(context).getFloat("spacing_${type.name}", defaultSpacing)
     }
 
     // --- Per-Tool Tilt Sensitivity / Effect ---
-    fun saveToolTilt(context: Context, type: BrushType, tilt: Float) {
-        getPrefs(context).edit().putFloat("tilt_${type.name}", tilt).apply()
-    }
 
     fun loadToolTilt(context: Context, type: BrushType, defaultTilt: Float = BrushDefaults.getDefaultTilt(type)): Float {
         return getPrefs(context).getFloat("tilt_${type.name}", defaultTilt)
     }
 
     // --- Per-Tool Flow ---
-    fun saveToolFlow(context: Context, type: BrushType, flow: Float) {
-        getPrefs(context).edit().putFloat("flow_${type.name}", flow).apply()
-    }
 
     fun loadToolFlow(context: Context, type: BrushType, defaultFlow: Float = BrushDefaults.getDefaultFlow(type)): Float {
         return getPrefs(context).getFloat("flow_${type.name}", defaultFlow)
-    }
-
-    private fun saveBezier(context: Context, keyPrefix: String, type: BrushType, curve: BezierControlPoints) {
-        val p = type.name
-        getPrefs(context).edit()
-            .putFloat("${keyPrefix}_cp1x_$p", curve.cp1x)
-            .putFloat("${keyPrefix}_cp1y_$p", curve.cp1y)
-            .putFloat("${keyPrefix}_cp2x_$p", curve.cp2x)
-            .putFloat("${keyPrefix}_cp2y_$p", curve.cp2y)
-            .putFloat("${keyPrefix}_min_$p", curve.minPercent)
-            .putFloat("${keyPrefix}_max_$p", curve.maxPercent)
-            .apply()
     }
 
     private fun loadBezier(context: Context, keyPrefix: String, type: BrushType, defaultCurve: BezierControlPoints): BezierControlPoints {
@@ -150,46 +274,28 @@ object ToolPreferences {
     }
 
     // --- Per-Tool Bezier Curves (Pressure, Velocity, Tilt) ---
-    fun saveToolSizeBezier(context: Context, type: BrushType, curve: BezierControlPoints) {
-        saveBezier(context, "size_bezier", type, curve)
-    }
+
     fun loadToolSizeBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultSizeBezier(type)): BezierControlPoints {
         return loadBezier(context, "size_bezier", type, defaultCurve)
     }
 
-    fun saveToolSizeVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "size_vel_bezier", type, curve)
     fun loadToolSizeVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultSizeVelocityBezier(type)) = loadBezier(context, "size_vel_bezier", type, defaultCurve)
 
-    fun saveToolOpacityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "opacity_bezier", type, curve)
     fun loadToolOpacityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultOpacityBezier(type)) = loadBezier(context, "opacity_bezier", type, defaultCurve)
 
-    fun saveToolOpacityVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "opacity_vel_bezier", type, curve)
     fun loadToolOpacityVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultOpacityVelocityBezier(type)) = loadBezier(context, "opacity_vel_bezier", type, defaultCurve)
 
-    fun saveToolHardnessBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "hardness_bezier", type, curve)
     fun loadToolHardnessBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultHardnessBezier(type)) = loadBezier(context, "hardness_bezier", type, defaultCurve)
 
-    fun saveToolHardnessVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) {
-        saveBezier(context, "hardness_vel_bezier", type, curve)
-    }
     fun loadToolHardnessVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultHardnessVelocityBezier(type)) = loadBezier(context, "hardness_vel_bezier", type, defaultCurve)
 
-    fun saveToolFlowBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "flow_bezier", type, curve)
     fun loadToolFlowBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultFlowBezier(type)) = loadBezier(context, "flow_bezier", type, defaultCurve)
 
-    fun saveToolFlowVelocityBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "flow_vel_bezier", type, curve)
     fun loadToolFlowVelocityBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultFlowVelocityBezier(type)) = loadBezier(context, "flow_vel_bezier", type, defaultCurve)
 
-    fun saveToolTiltBezier(context: Context, type: BrushType, curve: BezierControlPoints) = saveBezier(context, "tilt_bezier", type, curve)
     fun loadToolTiltBezier(context: Context, type: BrushType, defaultCurve: BezierControlPoints = BrushDefaults.getDefaultTiltBezier(type)) = loadBezier(context, "tilt_bezier", type, defaultCurve)
 
     // --- Per-Tool Grain / Paper Texture ---
-    fun saveTipRotation(context: Context, rotation: TipRotation) {
-        getPrefs(context).edit()
-            .putFloat("tip_degrees", rotation.degrees)
-            .putBoolean("tip_follow_stylus", rotation.followStylus)
-            .apply()
-    }
 
     fun loadTipRotation(context: Context, fallback: TipRotation): TipRotation {
         val prefs = getPrefs(context)
@@ -199,26 +305,11 @@ object ToolPreferences {
         )
     }
 
-    fun savePencilTip(context: Context, tip: BrushTip) {
-        getPrefs(context).edit().putString("pencil_tip", tip.name).apply()
-    }
-
     fun loadPencilTip(context: Context, fallback: BrushTip): BrushTip =
         BrushTip.fromName(getPrefs(context).getString("pencil_tip", fallback.name))
 
-    fun savePaintTip(context: Context, tip: BrushTip) {
-        getPrefs(context).edit().putString("paint_tip", tip.name).apply()
-    }
-
     fun loadPaintTip(context: Context, fallback: BrushTip): BrushTip =
         BrushTip.fromName(getPrefs(context).getString("paint_tip", fallback.name))
-
-    fun savePaintTipRotation(context: Context, rotation: TipRotation) {
-        getPrefs(context).edit()
-            .putFloat("paint_tip_degrees", rotation.degrees)
-            .putBoolean("paint_tip_follow_stylus", rotation.followStylus)
-            .apply()
-    }
 
     fun loadPaintTipRotation(context: Context, fallback: TipRotation): TipRotation {
         val prefs = getPrefs(context)
@@ -228,32 +319,16 @@ object ToolPreferences {
         )
     }
 
-    fun saveToolGrainType(context: Context, type: BrushType, grainType: Int) {
-        getPrefs(context).edit().putInt("grain_type_${type.name}", grainType).apply()
-    }
-
     fun loadToolGrainType(context: Context, type: BrushType, defaultType: Int = BrushDefaults.getDefaultGrainType(type)): Int {
         return getPrefs(context).getInt("grain_type_${type.name}", defaultType)
-    }
-
-    fun saveToolGrainScale(context: Context, type: BrushType, grainScale: Float) {
-        getPrefs(context).edit().putFloat("grain_scale_${type.name}", grainScale).apply()
     }
 
     fun loadToolGrainScale(context: Context, type: BrushType, defaultScale: Float = BrushDefaults.getDefaultGrainScale(type)): Float {
         return getPrefs(context).getFloat("grain_scale_${type.name}", defaultScale)
     }
 
-    fun saveToolGrainDepth(context: Context, type: BrushType, grainDepth: Float) {
-        getPrefs(context).edit().putFloat("grain_depth_${type.name}", grainDepth).apply()
-    }
-
     fun loadToolGrainDepth(context: Context, type: BrushType, defaultDepth: Float = BrushDefaults.getDefaultGrainDepth(type)): Float {
         return getPrefs(context).getFloat("grain_depth_${type.name}", defaultDepth)
-    }
-
-    fun saveToolGrainRotation(context: Context, type: BrushType, grainRotation: Float) {
-        getPrefs(context).edit().putFloat("grain_rotation_${type.name}", grainRotation).apply()
     }
 
     fun loadToolGrainRotation(context: Context, type: BrushType, defaultRotation: Float = BrushDefaults.getDefaultGrainRotation(type)): Float {
@@ -261,104 +336,53 @@ object ToolPreferences {
     }
 
     // --- Per-Tool Physical / Graphite Parameters ---
-    fun saveToolParticleNoise(context: Context, type: BrushType, noise: Float) {
-        getPrefs(context).edit().putFloat("particle_noise_${type.name}", noise).apply()
-    }
 
     fun loadToolParticleNoise(context: Context, type: BrushType, defaultNoise: Float = BrushDefaults.DEFAULT_PARTICLE_NOISE): Float {
         return getPrefs(context).getFloat("particle_noise_${type.name}", defaultNoise)
-    }
-
-    fun saveToolMinDensity(context: Context, type: BrushType, density: Float) {
-        getPrefs(context).edit().putFloat("min_density_${type.name}", density).apply()
     }
 
     fun loadToolMinDensity(context: Context, type: BrushType, defaultDensity: Float = BrushDefaults.DEFAULT_MIN_DENSITY): Float {
         return getPrefs(context).getFloat("min_density_${type.name}", defaultDensity)
     }
 
-    fun saveToolMaxDensity(context: Context, type: BrushType, density: Float) {
-        getPrefs(context).edit().putFloat("max_density_${type.name}", density).apply()
-    }
-
     fun loadToolMaxDensity(context: Context, type: BrushType, defaultDensity: Float = BrushDefaults.DEFAULT_MAX_DENSITY): Float {
         return getPrefs(context).getFloat("max_density_${type.name}", defaultDensity)
-    }
-
-    fun saveToolWetness(context: Context, type: BrushType, wetness: Float) {
-        getPrefs(context).edit().putFloat("wetness_${type.name}", wetness).apply()
     }
 
     fun loadToolWetness(context: Context, type: BrushType, defaultWetness: Float = BrushDefaults.getDefaultWetness(type)): Float {
         return getPrefs(context).getFloat("wetness_${type.name}", defaultWetness)
     }
 
-    fun saveToolMultiply(context: Context, type: BrushType, multiply: Float) {
-        getPrefs(context).edit().putFloat("multiply_${type.name}", multiply).apply()
-    }
-
     fun loadToolMultiply(context: Context, type: BrushType, defaultMultiply: Float = BrushDefaults.getDefaultMultiply(type)): Float {
         return getPrefs(context).getFloat("multiply_${type.name}", defaultMultiply)
-    }
-
-    fun saveToolPooling(context: Context, type: BrushType, pooling: Float) {
-        getPrefs(context).edit().putFloat("pooling_${type.name}", pooling).apply()
     }
 
     fun loadToolPooling(context: Context, type: BrushType, defaultPooling: Float = BrushDefaults.getDefaultPooling(type)): Float {
         return getPrefs(context).getFloat("pooling_${type.name}", defaultPooling)
     }
 
-    fun saveToolSkip(context: Context, type: BrushType, skip: Float) {
-        getPrefs(context).edit().putFloat("skip_${type.name}", skip).apply()
-    }
-
     fun loadToolSkip(context: Context, type: BrushType, defaultSkip: Float = BrushDefaults.getDefaultSkip(type)): Float {
         return getPrefs(context).getFloat("skip_${type.name}", defaultSkip)
-    }
-
-    fun saveToolJitter(context: Context, type: BrushType, jitter: Float) {
-        getPrefs(context).edit().putFloat("jitter_${type.name}", jitter).apply()
     }
 
     fun loadToolJitter(context: Context, type: BrushType, defaultJitter: Float = BrushDefaults.getDefaultJitter(type)): Float {
         return getPrefs(context).getFloat("jitter_${type.name}", defaultJitter)
     }
 
-    fun saveToolPaperBite(context: Context, type: BrushType, paperBite: Float) {
-        getPrefs(context).edit().putFloat("paper_bite_${type.name}", paperBite).apply()
-    }
-
     fun loadToolPaperBite(context: Context, type: BrushType, defaultPaperBite: Float = BrushDefaults.getDefaultPaperBite(type)): Float {
         return getPrefs(context).getFloat("paper_bite_${type.name}", defaultPaperBite)
-    }
-
-    fun saveToolColorMix(context: Context, type: BrushType, colorMix: Float) {
-        getPrefs(context).edit().putFloat("color_mix_${type.name}", colorMix).apply()
     }
 
     fun loadToolColorMix(context: Context, type: BrushType, defaultColorMix: Float = BrushDefaults.getDefaultColorMix(type)): Float {
         return getPrefs(context).getFloat("color_mix_${type.name}", defaultColorMix)
     }
 
-    fun saveToolImpasto(context: Context, type: BrushType, impasto: Float) {
-        getPrefs(context).edit().putFloat("impasto_${type.name}", impasto).apply()
-    }
-
     fun loadToolImpasto(context: Context, type: BrushType, defaultImpasto: Float = BrushDefaults.getDefaultImpasto(type)): Float {
         return getPrefs(context).getFloat("impasto_${type.name}", defaultImpasto)
     }
 
-    fun saveToolActivePreset(context: Context, preset: String) {
-        getPrefs(context).edit().putString("active_graphite_preset", preset).apply()
-    }
-
     fun loadToolActivePreset(context: Context, defaultPreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET): String {
         return getPrefs(context).getString("active_graphite_preset", defaultPreset) ?: defaultPreset
-    }
-
-    fun saveActivePaintPreset(context: Context, preset: String) {
-        getPrefs(context).edit().putString("active_paint_preset", preset).apply()
     }
 
     fun loadActivePaintPreset(context: Context, defaultPreset: String = BrushDefaults.DEFAULT_PAINT_PRESET): String {

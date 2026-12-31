@@ -467,7 +467,7 @@ class CanvasViewModel : ViewModel() {
             canvasView.selectedTransformLayerIds = defaultTargets
         }
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveActiveBrushType(ctx, type)
+            ToolPreferences.editBrush(ctx) { saveActiveBrushType(type) }
         }
         _uiState.update {
             it.copy(
@@ -652,7 +652,7 @@ class CanvasViewModel : ViewModel() {
     fun setBrushSize(size: Float, canvasView: MiltonCanvasView) {
         canvasView.brushSize = size
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSize(ctx, canvasView.brushType, size)
+            ToolPreferences.editBrush(ctx) { saveToolSize(canvasView.brushType, size) }
         }
         _uiState.update { state ->
             val tool = state.tool
@@ -668,7 +668,7 @@ class CanvasViewModel : ViewModel() {
     fun setBrushOpacity(opacity: Float, canvasView: MiltonCanvasView) {
         canvasView.brushOpacity = opacity
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacity(ctx, canvasView.brushType, opacity)
+            ToolPreferences.editBrush(ctx) { saveToolOpacity(canvasView.brushType, opacity) }
         }
         _uiState.update { state ->
             val tool = state.tool
@@ -684,7 +684,7 @@ class CanvasViewModel : ViewModel() {
     fun setBrushHardness(hardness: Float, canvasView: MiltonCanvasView) {
         canvasView.brushHardness = hardness
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardness(ctx, canvasView.brushType, hardness)
+            ToolPreferences.editBrush(ctx) { saveToolHardness(canvasView.brushType, hardness) }
         }
         _uiState.update { state ->
             val tool = state.tool
@@ -700,7 +700,7 @@ class CanvasViewModel : ViewModel() {
     fun setBrushTilt(tilt: Float, canvasView: MiltonCanvasView) {
         canvasView.brushTilt = tilt
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTilt(ctx, canvasView.brushType, tilt)
+            ToolPreferences.editBrush(ctx) { saveToolTilt(canvasView.brushType, tilt) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushTilt = tilt)) }
     }
@@ -709,7 +709,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = spacing.coerceIn(0.02f, 0.35f)
         canvasView.brushSpacing = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSpacing(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolSpacing(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushSpacing = clamped)) }
     }
@@ -718,7 +718,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = flow.coerceIn(0.01f, 1f)
         canvasView.brushFlow = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlow(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolFlow(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushFlow = clamped)) }
     }
@@ -741,7 +741,7 @@ class CanvasViewModel : ViewModel() {
     fun setSizeBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.sizeBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolSizeBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(sizeBezierConfig = config)) }
     }
@@ -749,7 +749,7 @@ class CanvasViewModel : ViewModel() {
     fun setSizeVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.sizeVelocityBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSizeVelocityBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolSizeVelocityBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(sizeVelocityBezierConfig = config)) }
     }
@@ -757,7 +757,7 @@ class CanvasViewModel : ViewModel() {
     fun setOpacityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.opacityBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolOpacityBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(opacityBezierConfig = config)) }
     }
@@ -765,7 +765,7 @@ class CanvasViewModel : ViewModel() {
     fun setOpacityVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.opacityVelocityBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolOpacityVelocityBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolOpacityVelocityBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(opacityVelocityBezierConfig = config)) }
     }
@@ -773,7 +773,7 @@ class CanvasViewModel : ViewModel() {
     fun setHardnessBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.hardnessBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolHardnessBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(hardnessBezierConfig = config)) }
     }
@@ -781,7 +781,7 @@ class CanvasViewModel : ViewModel() {
     fun setHardnessVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.hardnessVelocityBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolHardnessVelocityBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolHardnessVelocityBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(hardnessVelocityBezierConfig = config)) }
     }
@@ -791,9 +791,11 @@ class CanvasViewModel : ViewModel() {
         canvasView.minDensity = config.minPercent
         canvasView.maxDensity = config.maxPercent
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowBezier(ctx, canvasView.brushType, config)
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMinDensity(ctx, canvasView.brushType, config.minPercent)
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMaxDensity(ctx, canvasView.brushType, config.maxPercent)
+            ToolPreferences.editBrush(ctx) {
+                saveToolFlowBezier(canvasView.brushType, config)
+                saveToolMinDensity(canvasView.brushType, config.minPercent)
+                saveToolMaxDensity(canvasView.brushType, config.maxPercent)
+            }
         }
         _uiState.update {
             it.copy(
@@ -809,7 +811,7 @@ class CanvasViewModel : ViewModel() {
     fun setFlowVelocityBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.flowVelocityBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolFlowVelocityBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolFlowVelocityBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(flowVelocityBezierConfig = config)) }
     }
@@ -817,7 +819,7 @@ class CanvasViewModel : ViewModel() {
     fun setTiltBezierConfig(config: BezierControlPoints, canvasView: MiltonCanvasView) {
         canvasView.tiltBezierConfig = config
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolTiltBezier(ctx, canvasView.brushType, config)
+            ToolPreferences.editBrush(ctx) { saveToolTiltBezier(canvasView.brushType, config) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(tiltBezierConfig = config)) }
     }
@@ -826,11 +828,11 @@ class CanvasViewModel : ViewModel() {
         when (canvasView.brushType) {
             BrushType.PENCIL -> {
                 canvasView.brushEngine.properties.pencilTip = tip
-                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(it, tip) }
+                appContext?.let { ToolPreferences.editBrush(it) { savePencilTip(tip) } }
             }
             BrushType.PAINTBRUSH -> {
                 canvasView.brushEngine.properties.paintTip = tip
-                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTip(it, tip) }
+                appContext?.let { ToolPreferences.editBrush(it) { savePaintTip(tip) } }
             }
             else -> return
         }
@@ -842,11 +844,11 @@ class CanvasViewModel : ViewModel() {
         when (canvasView.brushType) {
             BrushType.PENCIL -> {
                 canvasView.brushEngine.properties.pencilRotation = rotation
-                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveTipRotation(it, rotation) }
+                appContext?.let { ToolPreferences.editBrush(it) { saveTipRotation(rotation) } }
             }
             BrushType.PAINTBRUSH -> {
                 canvasView.brushEngine.properties.paintRotation = rotation
-                appContext?.let { app.goodboy13.milton.core.preferences.ToolPreferences.savePaintTipRotation(it, rotation) }
+                appContext?.let { ToolPreferences.editBrush(it) { savePaintTipRotation(rotation) } }
             }
             else -> return
         }
@@ -856,7 +858,7 @@ class CanvasViewModel : ViewModel() {
     fun setGrainType(type: Int, canvasView: MiltonCanvasView) {
         canvasView.grainType = type
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainType(ctx, canvasView.brushType, type)
+            ToolPreferences.editBrush(ctx) { saveToolGrainType(canvasView.brushType, type) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(grainType = type)) }
     }
@@ -864,7 +866,7 @@ class CanvasViewModel : ViewModel() {
     fun setGrainScale(scale: Float, canvasView: MiltonCanvasView) {
         canvasView.grainScale = scale
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainScale(ctx, canvasView.brushType, scale)
+            ToolPreferences.editBrush(ctx) { saveToolGrainScale(canvasView.brushType, scale) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(grainScale = scale)) }
     }
@@ -872,7 +874,7 @@ class CanvasViewModel : ViewModel() {
     fun setGrainDepth(depth: Float, canvasView: MiltonCanvasView) {
         canvasView.grainDepth = depth
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainDepth(ctx, canvasView.brushType, depth)
+            ToolPreferences.editBrush(ctx) { saveToolGrainDepth(canvasView.brushType, depth) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(grainDepth = depth)) }
     }
@@ -881,7 +883,7 @@ class CanvasViewModel : ViewModel() {
         val wrapped = ((rotationDeg % 360f) + 360f) % 360f
         canvasView.grainRotation = wrapped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolGrainRotation(ctx, canvasView.brushType, wrapped)
+            ToolPreferences.editBrush(ctx) { saveToolGrainRotation(canvasView.brushType, wrapped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(grainRotation = wrapped)) }
     }
@@ -890,7 +892,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = noise.coerceIn(0f, 1f)
         canvasView.particleNoise = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolParticleNoise(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolParticleNoise(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(particleNoise = clamped)) }
     }
@@ -899,7 +901,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = density.coerceIn(0f, 1f)
         canvasView.minDensity = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMinDensity(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolMinDensity(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(minDensity = clamped)) }
     }
@@ -908,7 +910,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = density.coerceIn(0f, 1f)
         canvasView.maxDensity = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMaxDensity(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolMaxDensity(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(maxDensity = clamped)) }
     }
@@ -917,7 +919,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = wetness.coerceIn(0f, 1f)
         canvasView.brushWetness = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolWetness(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolWetness(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushWetness = clamped)) }
     }
@@ -926,7 +928,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = multiply.coerceIn(0f, 1f)
         canvasView.brushMultiply = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolMultiply(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolMultiply(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushMultiply = clamped)) }
     }
@@ -935,7 +937,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = pooling.coerceIn(0f, 1f)
         canvasView.brushPooling = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPooling(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolPooling(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushPooling = clamped)) }
     }
@@ -944,7 +946,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = skip.coerceIn(0f, 1f)
         canvasView.brushSkip = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSkip(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolSkip(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushSkip = clamped)) }
     }
@@ -953,7 +955,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = jitter.coerceIn(0f, 1f)
         canvasView.brushJitter = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolJitter(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolJitter(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushJitter = clamped)) }
     }
@@ -962,7 +964,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = paperBite.coerceIn(0f, 1f)
         canvasView.paperBite = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPaperBite(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolPaperBite(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(paperBite = clamped)) }
     }
@@ -971,7 +973,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = colorMix.coerceIn(0f, 1f)
         canvasView.brushColorMix = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolColorMix(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolColorMix(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushColorMix = clamped)) }
     }
@@ -980,7 +982,7 @@ class CanvasViewModel : ViewModel() {
         val clamped = impasto.coerceIn(0f, 1f)
         canvasView.brushImpasto = clamped
         appContext?.let { ctx ->
-            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolImpasto(ctx, canvasView.brushType, clamped)
+            ToolPreferences.editBrush(ctx) { saveToolImpasto(canvasView.brushType, clamped) }
         }
         _uiState.update { it.copy(tool = it.tool.copy(brushImpasto = clamped)) }
     }
@@ -1114,7 +1116,7 @@ class CanvasViewModel : ViewModel() {
             val updated = _uiState.value.tool.customPaintPresets.filter { it.name != newPreset.name } + newPreset
             appContext?.let { ctx ->
                 app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPaintPresets(ctx, updated)
-                app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(ctx, cleanName)
+                ToolPreferences.editBrush(ctx) { saveActivePaintPreset(cleanName) }
             }
             canvasView.activePaintPreset = cleanName
             _uiState.update {
@@ -1124,7 +1126,7 @@ class CanvasViewModel : ViewModel() {
             val updated = _uiState.value.tool.customPresets.filter { it.name != newPreset.name } + newPreset
             appContext?.let { ctx ->
                 app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPresets(ctx, updated)
-                app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(ctx, cleanName)
+                ToolPreferences.editBrush(ctx) { saveToolActivePreset(cleanName) }
             }
             canvasView.activePreset = cleanName
             _uiState.update {
@@ -1142,7 +1144,7 @@ class CanvasViewModel : ViewModel() {
             appContext?.let { ctx ->
                 app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPaintPresets(ctx, updated)
                 if (wasActive) {
-                    app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(ctx, fallbackName)
+                    ToolPreferences.editBrush(ctx) { saveActivePaintPreset(fallbackName) }
                 }
             }
             if (wasActive && canvasView != null) {
@@ -1167,7 +1169,7 @@ class CanvasViewModel : ViewModel() {
         appContext?.let { ctx ->
             app.goodboy13.milton.core.preferences.ToolPreferences.saveCustomPresets(ctx, updated)
             if (wasActive) {
-                app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(ctx, fallbackName)
+                ToolPreferences.editBrush(ctx) { saveToolActivePreset(fallbackName) }
             }
         }
         if (wasActive && canvasView != null) {
