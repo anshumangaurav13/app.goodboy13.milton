@@ -511,7 +511,11 @@ impl BrushEngine {
         let screen_dist = raw_dist_world * zoom;
         let inst_speed = screen_dist / dt_seconds.max(0.001);
         let inst_v_norm = (inst_speed / 2500.0).clamp(0.0, 1.0) as f32;
-        let tau_v = 0.006_f64;
+        let tau_v = if self.properties.stabilizer > 0.001 {
+            0.035_f64.max((self.properties.stabilizer as f64) * 0.08)
+        } else {
+            0.035
+        };
         let v_weight = (1.0 - (-dt_seconds / tau_v).exp()).clamp(0.01, 1.0) as f32;
         let current_v_norm = self.last_velocity_norm + (inst_v_norm - self.last_velocity_norm) * v_weight;
         self.last_velocity_norm = current_v_norm;
@@ -541,13 +545,14 @@ impl BrushEngine {
             let tx = pred_x + (world_x - pred_x) * weight;
             let ty = pred_y + (world_y - pred_y) * weight;
 
-            // StreamLine smooths position and tilt while keeping pressure instantaneous
+            // StreamLine smooths pressure and tilt along with position
             let clamped_p = if pressure <= 0.001 { self.last_raw_p } else { pressure.clamp(0.01, 1.0) };
-            let tilt_weight = weight.powf(0.7).clamp(0.1, 1.0);
+            let p_weight = weight.powf(0.7).clamp(0.1, 1.0);
+            let tp = self.last_raw_p + (clamped_p - self.last_raw_p) * p_weight;
             let clamped_tilt = tilt.clamp(0.0, 1.0);
-            let tt = self.last_tilt + (clamped_tilt - self.last_tilt) * tilt_weight;
+            let tt = self.last_tilt + (clamped_tilt - self.last_tilt) * p_weight;
 
-            (tx, ty, clamped_p, tt)
+            (tx, ty, tp, tt)
         } else {
             let clamped_p = if pressure <= 0.001 { self.last_raw_p } else { pressure.clamp(0.01, 1.0) };
             (world_x, world_y, clamped_p, tilt.clamp(0.0, 1.0))
@@ -1224,58 +1229,24 @@ mod tests {
     }
 
     #[test]
-    fn test_streamline_pressure_is_instantaneous() {
+    fn test_streamline_pressure_smoothing() {
         let mut props = BrushProperties::default();
         props.size = 20.0;
         props.spacing = 0.1;
-        props.stabilizer = 0.9; // Strong StreamLine active
-        props.size_curve = BezierCurve::new(0.0, 0.0, 1.0, 1.0, 0.0, 1.0);
+        props.stabilizer = 0.6; // StreamLine active
         let mut engine = BrushEngine::new(props);
 
         let mut out = [0.0f32; STRIDE_FLOATS * 100];
         // Start stroke with low pressure 0.2
         engine.start_stroke(0.0, 0.0, 0.2, 1000, 0.0, &mut out);
 
-        // Sudden pressure jump to 1.0 reaches full pressure immediately despite StreamLine
+        // Sudden pressure jump to 1.0
         let c = engine.add_point(50.0, 0.0, 1.0, 1016, 0.0, &mut out);
         assert!(c > 0);
-        assert!((engine.last_raw_p - 1.0).abs() < 1e-4, "Expected instantaneous pressure 1.0, got {}", engine.last_raw_p);
+        // Under StreamLine, initial dabs along segment should transition smoothly rather than jump to max radius
         let first_r = out[2];
         let last_r = out[(c - 1) * STRIDE_FLOATS + 2];
-        assert!(first_r < last_r, "Radius should interpolate along the segment");
-        assert!(last_r > 8.5, "Expected end of segment near full radius 10.0, got {}", last_r);
-    }
-
-    #[test]
-    fn test_velocity_minimal_filter_decoupled_from_stabilizer() {
-        let make_engine = |stabilizer: f32| {
-            let mut props = BrushProperties::default();
-            props.size = 40.0;
-            props.spacing = 0.2;
-            props.stabilizer = stabilizer;
-            props.size_curve = BezierCurve::neutral();
-            props.size_velocity_curve = BezierCurve::new(0.0, 0.0, 1.0, 1.0, 1.0, 0.2);
-            BrushEngine::new(props)
-        };
-
-        let mut out = [0.0f32; STRIDE_FLOATS * 100];
-        let mut e0 = make_engine(0.0);
-        let mut e1 = make_engine(1.0);
-        e0.start_stroke(0.0, 0.0, 1.0, 0, 0.0, &mut out);
-        e1.start_stroke(0.0, 0.0, 1.0, 0, 0.0, &mut out);
-
-        // Single 10ms step at 2500 px/s (inst_v_norm = 1.0)
-        e0.add_point(25.0, 0.0, 1.0, 10, 0.0, &mut out);
-        e1.add_point(25.0, 0.0, 1.0, 10, 0.0, &mut out);
-
-        // tau_v = 6ms -> 1 - exp(-10/6) ~= 0.811 regardless of stabilizer
-        assert!(e0.last_velocity_norm > 0.78, "Expected fast 6ms EMA response, got {}", e0.last_velocity_norm);
-        assert!(
-            (e0.last_velocity_norm - e1.last_velocity_norm).abs() < 1e-5,
-            "Expected velocity filter decoupled from stabilizer: s0={}, s1={}",
-            e0.last_velocity_norm,
-            e1.last_velocity_norm
-        );
+        assert!(first_r < last_r, "Radius should smoothly ramp up along the spline");
     }
 
     #[test]
