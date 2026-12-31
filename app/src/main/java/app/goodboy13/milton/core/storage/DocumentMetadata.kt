@@ -1,6 +1,7 @@
 package app.goodboy13.milton.core.storage
 
 import app.goodboy13.milton.core.constants.PaletteDefaults
+import app.goodboy13.milton.core.viewport.CanvasBookmark
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,7 +22,8 @@ data class DocumentMetadata(
     var activeLayerId: Long = 1L,
     var projectId: String? = null,
     var hasUnsavedChanges: Boolean = false,
-    val layers: MutableList<LayerDescriptor> = mutableListOf()
+    val layers: MutableList<LayerDescriptor> = mutableListOf(),
+    val bookmarks: MutableList<CanvasBookmark> = mutableListOf()
 ) {
     fun toJson(): String {
         val root = JSONObject()
@@ -60,6 +62,13 @@ data class DocumentMetadata(
             layersArray.put(lObj)
         }
         root.put("layers", layersArray)
+        if (bookmarks.isNotEmpty()) {
+            val bmArray = JSONArray()
+            for (bm in bookmarks) {
+                bmArray.put(bm.sanitized().toJson())
+            }
+            root.put("bookmarks", bmArray)
+        }
         return root.toString(2)
     }
 
@@ -100,6 +109,16 @@ data class DocumentMetadata(
                         }
                     }
                     meta.layers.add(LayerDescriptor(id, name, opacity, isVis, tilesList, isAlphaLocked))
+                }
+            }
+            val bmArray = root.optJSONArray("bookmarks")
+            if (bmArray != null) {
+                for (i in 0 until bmArray.length()) {
+                    val obj = bmArray.optJSONObject(i) ?: continue
+                    val bm = CanvasBookmark.fromJson(obj) ?: continue
+                    if (meta.bookmarks.size < CanvasBookmark.MAX_BOOKMARKS) {
+                        meta.bookmarks.add(bm)
+                    }
                 }
             }
             return meta

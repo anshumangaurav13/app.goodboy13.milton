@@ -195,6 +195,38 @@ class Viewport(
         }
     }
 
+    fun setCenterWorld(worldX: Float, worldY: Float) {
+        val rad = Math.toRadians(rotationDegrees.toDouble())
+        val cosR = kotlin.math.cos(rad).toFloat()
+        val sinR = kotlin.math.sin(rad).toFloat()
+        val rx = (worldX * cosR - worldY * sinR) * zoom
+        val ry = (worldX * sinR + worldY * cosR) * zoom
+        panX = screenWidth * 0.5f - rx
+        panY = screenHeight * 0.5f - ry
+    }
+
+    fun captureBookmark(id: String, name: String): CanvasBookmark {
+        val center = screenToWorld(screenWidth * 0.5f, screenHeight * 0.5f)
+        return CanvasBookmark(
+            id = id,
+            name = name,
+            centerWorldX = center.x,
+            centerWorldY = center.y,
+            zoom = zoom,
+            rotationDegrees = rotationDegrees,
+            isFlippedHorizontally = isFlippedHorizontally
+        ).sanitized()
+    }
+
+    fun applyBookmark(bookmark: CanvasBookmark) {
+        val safe = bookmark.sanitized()
+        hasRestoredState = true
+        isFlippedHorizontally = safe.isFlippedHorizontally
+        rotationDegrees = safe.rotationDegrees
+        zoom = safe.zoom
+        setCenterWorld(safe.centerWorldX, safe.centerWorldY)
+    }
+
     fun reset() {
         hasRestoredState = false
         if (nativePtr != 0L) {

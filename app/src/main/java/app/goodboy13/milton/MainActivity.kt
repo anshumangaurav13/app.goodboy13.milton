@@ -313,7 +313,14 @@ class MainActivity : ComponentActivity() {
                             onToggleRotationLock = { viewModel.toggleRotationLock(canvasView) },
                             onResetCanvas = { viewModel.resetCanvas(canvasView) },
                             onToggleZenMode = { viewModel.setZenMode(it) },
-                            onSetWindowsState = { viewModel.setWorkspaceWindows(it) }
+                            onSetWindowsState = { viewModel.setWorkspaceWindows(it) },
+                            onAddBookmark = { name -> viewModel.addBookmark(name, canvasView, storageManager) },
+                            onRecallBookmark = { bm, animate -> viewModel.recallBookmark(bm, animate, canvasView) },
+                            onRenameBookmark = { id, name -> viewModel.renameBookmark(id, name, canvasView, storageManager) },
+                            onDeleteBookmark = { id -> viewModel.deleteBookmark(id, canvasView, storageManager) },
+                            onFitArtwork = { animate -> viewModel.fitArtwork(animate, canvasView) },
+                            onPanToWorld = { wx, wy -> viewModel.panToWorld(wx, wy, canvasView) },
+                            onSetNavigatorVisible = { visible -> viewModel.setNavigatorVisible(visible, canvasView) }
                         ),
                         document = DocumentActions(
                             onTitleChange = { viewModel.setDocumentTitle(it, canvasView, storageManager) },

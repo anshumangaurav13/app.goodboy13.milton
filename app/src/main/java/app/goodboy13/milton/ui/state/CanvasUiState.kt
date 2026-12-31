@@ -9,6 +9,8 @@ import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.storage.SavedProjectSummary
+import app.goodboy13.milton.core.viewport.CanvasBookmark
+import app.goodboy13.milton.core.viewport.NavigatorSnapshot
 import app.goodboy13.milton.ui.EyedropperReticleState
 
 /**
@@ -80,7 +82,7 @@ data class ToolUiState(
 /**
  * State representing open anchored utility popovers in standard layout mode.
  */
-enum class CanvasPanel { Closed, Color, Layers }
+enum class CanvasPanel { Closed, Color, Layers, Bookmarks }
 
 data class WorkspaceWindowsState(
     val studioOpen: Boolean = false,
@@ -146,7 +148,9 @@ data class ViewportUiState(
     val layoutMode: WorkspaceLayoutMode = WorkspaceLayoutMode.Standard(),
     val isModifierHeld: Boolean = false,
     val activeModifierHint: String? = null,
-    val viewportRevision: Long = 0L
+    val viewportRevision: Long = 0L,
+    val bookmarks: List<CanvasBookmark> = emptyList(),
+    val navigatorSnapshot: NavigatorSnapshot = NavigatorSnapshot()
 ) {
     val isZenMode: Boolean get() = layoutMode is WorkspaceLayoutMode.Zen
 

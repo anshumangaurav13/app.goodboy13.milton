@@ -19,6 +19,8 @@ import app.goodboy13.milton.core.history.AddLayerCommand
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.selection.SelectionTransformManager
+import app.goodboy13.milton.core.viewport.CanvasBookmark
+import app.goodboy13.milton.core.viewport.NavigatorSnapshot
 import app.goodboy13.milton.input.CanvasGestureDetector
 
 data class EyedropperReticleState(
@@ -113,7 +115,7 @@ class MiltonCanvasView @JvmOverloads constructor(
             }
 
             override fun onGestureStart() {
-                // Optional: gesture start hook
+                cancelViewAnimation()
             }
 
             override fun onGestureEnd() {
@@ -163,6 +165,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         }
 
     fun toggleCanvasFlip(): Boolean {
+        cancelViewAnimation()
         renderer.viewport.isFlippedHorizontally = !renderer.viewport.isFlippedHorizontally
         requestRedraw()
         post { onViewportSettled?.invoke() }
@@ -674,7 +677,108 @@ class MiltonCanvasView @JvmOverloads constructor(
     private fun tipAngle(tilt: Float, azimuth: Float) =
         tipOrientation.sample(tilt, azimuth, currentRotation, isCanvasFlipped)
 
+    var bookmarks: List<CanvasBookmark> = emptyList()
+
+    private var viewAnimStart: CanvasBookmark? = null
+    private var viewAnimTarget: CanvasBookmark? = null
+    private var viewAnimStartMs: Long = 0L
+    private val viewAnimDurationMs: Long = 240L
+    private val viewAnimRunnable = object : Runnable {
+        override fun run() {
+            val start = viewAnimStart ?: return
+            val target = viewAnimTarget ?: return
+            val elapsed = android.os.SystemClock.uptimeMillis() - viewAnimStartMs
+            val t = (elapsed.toFloat() / viewAnimDurationMs.toFloat()).coerceIn(0f, 1f)
+            val next = CanvasBookmark.interpolate(start, target, t)
+            renderer.viewport.applyBookmark(next)
+            requestRedraw()
+            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+            if (t < 1f) {
+                postOnAnimation(this)
+            } else {
+                viewAnimStart = null
+                viewAnimTarget = null
+                onViewportSettled?.invoke()
+            }
+        }
+    }
+
+    fun cancelViewAnimation() {
+        if (viewAnimStart != null || viewAnimTarget != null) {
+            removeCallbacks(viewAnimRunnable)
+            viewAnimStart = null
+            viewAnimTarget = null
+        }
+    }
+
+    fun animateToBookmark(target: CanvasBookmark, animate: Boolean) {
+        cancelViewAnimation()
+        val safeTarget = target.sanitized()
+        if (!animate) {
+            renderer.viewport.applyBookmark(safeTarget)
+            requestRedraw()
+            post {
+                onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+                onViewportSettled?.invoke()
+            }
+            return
+        }
+        viewAnimStart = renderer.viewport.captureBookmark("anim_start", "Current")
+        viewAnimTarget = safeTarget
+        viewAnimStartMs = android.os.SystemClock.uptimeMillis()
+        postOnAnimation(viewAnimRunnable)
+    }
+
+    fun panToWorld(worldX: Float, worldY: Float) {
+        cancelViewAnimation()
+        renderer.viewport.setCenterWorld(worldX, worldY)
+        requestRedraw()
+        post {
+            onViewportChanged?.invoke(renderer.viewport.zoom, renderer.viewport.rotationDegrees)
+            onViewportSettled?.invoke()
+        }
+    }
+
+    fun buildNavigatorSnapshot(): NavigatorSnapshot {
+        val tileSize = app.goodboy13.milton.core.tile.TileCoord.TILE_SIZE.toFloat()
+        val tileRects = ArrayList<app.goodboy13.milton.core.model.WorldRect>()
+        for (layer in layerManager.layers) {
+            if (!layer.isVisible || layer.opacity <= 0.001f) continue
+            for (tile in layer.tileMap.getAllTiles()) {
+                if (!tile.hasContent) continue
+                val left = tile.coord.tx * tileSize
+                val top = tile.coord.ty * tileSize
+                tileRects.add(
+                    app.goodboy13.milton.core.model.WorldRect(left, top, left + tileSize, top + tileSize)
+                )
+            }
+        }
+        val vp = renderer.viewport
+        val sw = vp.screenWidth.toFloat()
+        val sh = vp.screenHeight.toFloat()
+        val corners = listOf(
+            vp.screenToWorld(0f, 0f),
+            vp.screenToWorld(sw, 0f),
+            vp.screenToWorld(sw, sh),
+            vp.screenToWorld(0f, sh)
+        )
+        return NavigatorSnapshot(
+            populatedTiles = tileRects,
+            viewportCorners = corners,
+            viewportBounds = vp.getVisibleWorldBounds()
+        )
+    }
+
+    fun fitArtwork(animate: Boolean): Boolean {
+        val vp = renderer.viewport
+        val snapshot = buildNavigatorSnapshot()
+        val fit = CanvasBookmark.computeFitView(snapshot.populatedTiles, vp.screenWidth, vp.screenHeight) ?: return false
+        animateToBookmark(fit, animate)
+        return true
+    }
+
     fun resetCanvas() {
+        cancelViewAnimation()
         val currentZoom = renderer.viewport.zoom
         val targetZoom = if (kotlin.math.abs(currentZoom - 0.5f) < 0.08f) 1.0f else 0.5f
         renderer.viewport.reset()
@@ -689,6 +793,7 @@ class MiltonCanvasView @JvmOverloads constructor(
     }
 
     fun resetRotation() {
+        cancelViewAnimation()
         val cx = renderer.viewport.screenWidth * 0.5f
         val cy = renderer.viewport.screenHeight * 0.5f
         val cur = ((renderer.viewport.rotationDegrees % 360f) + 360f) % 360f
@@ -708,6 +813,7 @@ class MiltonCanvasView @JvmOverloads constructor(
      * without translating back to the world origin.
      */
     fun cycleRotation90() {
+        cancelViewAnimation()
         val cx = renderer.viewport.screenWidth * 0.5f
         val cy = renderer.viewport.screenHeight * 0.5f
         val cur = ((renderer.viewport.rotationDegrees % 360f) + 360f) % 360f
@@ -732,6 +838,7 @@ class MiltonCanvasView @JvmOverloads constructor(
      * Cycles zoom between 50% and 100% pivoted around screen center without translating to world origin.
      */
     fun toggleZoom50or100() {
+        cancelViewAnimation()
         val targetZoom = if (kotlin.math.abs(renderer.viewport.zoom - 0.5f) < 0.04f) 1.0f else 0.5f
         val cx = renderer.viewport.screenWidth * 0.5f
         val cy = renderer.viewport.screenHeight * 0.5f
@@ -832,6 +939,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         frontBufferedRenderer?.release(true) {
             renderer.cleanup()
         }
+        cancelViewAnimation()
         frontBufferedRenderer = null
         super.onDetachedFromWindow()
         Log.i(TAG, "GLFrontBufferedRenderer released")
@@ -918,6 +1026,7 @@ class MiltonCanvasView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            cancelViewAnimation()
             requestUnbufferedDispatch(event)
             if (eyedropperInteractionState is EyedropperInteractionState.Hovering) {
                 eyedropperInteractionState = EyedropperInteractionState.Inactive

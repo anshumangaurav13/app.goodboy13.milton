@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -367,6 +368,13 @@ fun TabletTopLeftBar(
                                     text = "Recent colors on rail",
                                     toggleValue = options.showRailColors,
                                     onClick = { studio.update(options.copy(showRailColors = !options.showRailColors)) }
+                                )
+                                CompactMenuItem(
+                                    icon = Icons.Outlined.Map,
+                                    iconTint = MiltonUiTokens.TextSecondary,
+                                    text = "Navigator map",
+                                    toggleValue = options.showNavigator,
+                                    onClick = { studio.update(options.copy(showNavigator = !options.showNavigator)) }
                                 )
                                 CompactMenuItem(
                                     icon = Icons.Default.AddPhotoAlternate,

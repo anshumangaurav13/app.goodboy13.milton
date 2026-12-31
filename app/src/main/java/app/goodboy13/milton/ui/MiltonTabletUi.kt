@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,8 +54,10 @@ import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.viewport.Viewport
+import app.goodboy13.milton.ui.components.BookmarksPopover
 import app.goodboy13.milton.ui.components.BrushStampPreviewOverlay
 import app.goodboy13.milton.ui.components.BrushStudioPopover
+import app.goodboy13.milton.ui.components.CanvasNavigatorOverlay
 import app.goodboy13.milton.ui.components.LayersPopover
 import app.goodboy13.milton.ui.components.LiquifyOverlay
 import app.goodboy13.milton.ui.components.StudioToastMessage
@@ -139,6 +142,7 @@ fun MiltonTabletUi(
     val visible = !state.viewport.isZenMode
     val showLayers = visible && currentWindows.canvas == CanvasPanel.Layers
     val showColorPalette = visible && currentWindows.canvas == CanvasPanel.Color
+    val showBookmarks = visible && currentWindows.canvas == CanvasPanel.Bookmarks
     val selectionTool = state.tool.brushType == BrushType.LASSO || state.tool.brushType == BrushType.LIQUIFY
     val showToolParameters = visible && currentWindows.studioOpen
 
@@ -159,6 +163,10 @@ fun MiltonTabletUi(
 
     LaunchedEffect(options.timelapseEnabled) {
         actions.timelapse.onEnabledChanged(options.timelapseEnabled)
+    }
+
+    LaunchedEffect(options.showNavigator) {
+        actions.viewport.onSetNavigatorVisible(options.showNavigator)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -537,7 +545,34 @@ fun MiltonTabletUi(
                             )
                         }
                     }
-                    ViewportControls(state.viewport, actions.viewport)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 34.dp, height = MiltonUiTokens.StatusBarHeight - 6.dp)
+                                .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                .background(if (showBookmarks) MiltonUiTokens.SelectionFill else androidx.compose.ui.graphics.Color.Transparent)
+                                .semantics { contentDescription = "View bookmarks" }
+                                .detentClickable(role = Role.Button) {
+                                    updateWindows { it.toggle(CanvasPanel.Bookmarks, compact) }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Bookmarks,
+                                contentDescription = null,
+                                tint = when {
+                                    showBookmarks -> MiltonUiTokens.OnSelectionFill
+                                    state.viewport.bookmarks.isNotEmpty() || options.showNavigator -> MiltonUiTokens.AccentPrimaryText
+                                    else -> MiltonUiTokens.TextSecondary
+                                },
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        ViewportControls(state.viewport, actions.viewport)
+                    }
                 }
             }
         }
@@ -732,6 +767,62 @@ fun MiltonTabletUi(
                     containerHeight = containerH
                 )
             }
+        }
+
+        // 5d. Docked Inspector: Canvas Bookmarks
+        AnimatedVisibility(
+            visible = showBookmarks,
+            enter = fadeIn(tween(MiltonMotion.EnterDurationMs, easing = MiltonMotion.DecelerateEasing)) +
+                slideInHorizontally(tween(MiltonMotion.SpatialEnterMs, easing = MiltonMotion.DetentEasing)) { -side * it / 20 },
+            exit = fadeOut(tween(MiltonMotion.ExitDurationMs, easing = MiltonMotion.AccelerateEasing)) +
+                slideOutHorizontally(tween(MiltonMotion.SpatialExitMs, easing = MiltonMotion.AccelerateEasing)) { -side * it / 20 },
+            modifier = canvasPanelModifier
+        ) {
+            DockedSurface(
+                color = MiltonUiTokens.Surface1,
+                borderStart = !(right && !compact),
+                borderEnd = right && !compact,
+                borderBottom = true
+            ) {
+                BookmarksPopover(
+                    bookmarks = state.viewport.bookmarks,
+                    showNavigator = options.showNavigator,
+                    onToggleNavigator = { enabled -> studio.update(options.copy(showNavigator = enabled)) },
+                    onAddBookmark = actions.viewport.onAddBookmark,
+                    onRecallBookmark = actions.viewport.onRecallBookmark,
+                    onRenameBookmark = actions.viewport.onRenameBookmark,
+                    onDeleteBookmark = actions.viewport.onDeleteBookmark,
+                    onFitArtwork = actions.viewport.onFitArtwork,
+                    onTextInputActiveChanged = { active -> actions.document.onTextInputActiveChanged("bookmark_name", active) },
+                    onClose = { updateWindows { it.copy(canvas = CanvasPanel.Closed) } },
+                    containerHeight = containerH
+                )
+            }
+        }
+
+        // 5e. Optional Floating Navigator Minimap (off by default; sits opposite the tool rail)
+        AnimatedVisibility(
+            visible = options.showNavigator && visible && !editing && !showBookmarks,
+            enter = chromeEnter,
+            exit = chromeExit,
+            modifier = Modifier
+                .align(if (right) Alignment.BottomStart else Alignment.BottomEnd)
+                .safeDrawingPadding()
+                .padding(
+                    start = if (right) 12.dp else 0.dp,
+                    end = if (right) 0.dp else 12.dp,
+                    bottom = bottomInset + 12.dp
+                )
+                .zIndex(7f)
+                .studioMotion(chrome, x = -side * 8, y = 8)
+        ) {
+            CanvasNavigatorOverlay(
+                snapshot = state.viewport.navigatorSnapshot,
+                bookmarks = state.viewport.bookmarks,
+                onPanToWorld = actions.viewport.onPanToWorld,
+                onFitArtwork = actions.viewport.onFitArtwork,
+                onClose = { studio.update(options.copy(showNavigator = false)) }
+            )
         }
 
         // 6. Active Modifier Key HUD

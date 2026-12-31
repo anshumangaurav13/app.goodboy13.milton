@@ -193,6 +193,7 @@ class CanvasViewModel : ViewModel() {
         }
         canvasView.onViewportSettled = {
             timelapseRecorder?.notifyDebouncedAction(300L)
+            if (isNavigatorVisible) refreshNavigatorSnapshot(canvasView)
         }
         canvasView.onSurfaceSizeChanged = { w, h ->
             timelapseRecorder?.onSurfaceSizeChanged(w, h)
@@ -240,6 +241,7 @@ class CanvasViewModel : ViewModel() {
                 }
                 canvasView.requestRedraw()
                 updateLayers(canvasView.layerManager.layers.toList(), canvasView.layerManager.activeLayerId)
+                if (isNavigatorVisible) refreshNavigatorSnapshot(canvasView)
             }
         }
 
@@ -247,10 +249,10 @@ class CanvasViewModel : ViewModel() {
             // The view already posts to the main thread. Only selection overlays need
             // pan-only revisions, since the GL surface handles normal panning itself.
             val state = _uiState.value
-            if (state.selectionState !is SelectionState.Idle ||
+            if (isNavigatorVisible || state.selectionState !is SelectionState.Idle ||
                 zoom != state.viewport.zoomLevel || rot != state.viewport.rotationDegrees
             ) {
-                onViewportChanged(zoom, rot)
+                onViewportChanged(zoom, rot, if (isNavigatorVisible) canvasView.buildNavigatorSnapshot() else null)
             }
         }
 
@@ -268,6 +270,7 @@ class CanvasViewModel : ViewModel() {
             viewModelScope.launch(Dispatchers.Main) {
                 markUnsavedChanges()
                 onStrokeCompleted(strokeColor, storageManager)
+                if (isNavigatorVisible) refreshNavigatorSnapshot(canvasView)
             }
         }
 
@@ -423,6 +426,11 @@ class CanvasViewModel : ViewModel() {
     }
 
     private fun applyDocumentMetadata(metadata: DocumentMetadata, canvasView: MiltonCanvasView? = null) {
+        val restoredBookmarks = metadata.bookmarks.toList()
+        if (canvasView != null) {
+            canvasView.bookmarks = restoredBookmarks
+        }
+        val snapshot = if (isNavigatorVisible && canvasView != null) canvasView.buildNavigatorSnapshot() else null
         _uiState.update { state ->
             val layersState = if (canvasView != null) {
                 LayersUiState(
@@ -442,7 +450,9 @@ class CanvasViewModel : ViewModel() {
                     rotationDegrees = metadata.viewportRotation,
                     isCanvasFlipped = metadata.isFlippedHorizontally,
                     canUndo = false,
-                    canRedo = false
+                    canRedo = false,
+                    bookmarks = restoredBookmarks,
+                    navigatorSnapshot = snapshot ?: state.viewport.navigatorSnapshot
                 ),
                 layers = layersState
             )
@@ -1344,13 +1354,85 @@ class CanvasViewModel : ViewModel() {
     // Viewport & Navigation Operations
     // -------------------------------------------------------------
 
-    fun onViewportChanged(zoom: Float, rotationDegrees: Float) {
+    private var isNavigatorVisible: Boolean = false
+
+    fun setNavigatorVisible(visible: Boolean, canvasView: MiltonCanvasView) {
+        isNavigatorVisible = visible
+        if (visible) {
+            refreshNavigatorSnapshot(canvasView)
+        }
+    }
+
+    fun refreshNavigatorSnapshot(canvasView: MiltonCanvasView) {
+        val snapshot = canvasView.buildNavigatorSnapshot()
+        _uiState.update { it.copy(viewport = it.viewport.copy(navigatorSnapshot = snapshot)) }
+    }
+
+    fun addBookmark(name: String, canvasView: MiltonCanvasView, storageManager: DocumentStorageManager) {
+        val existing = _uiState.value.viewport.bookmarks
+        if (existing.size >= app.goodboy13.milton.core.viewport.CanvasBookmark.MAX_BOOKMARKS) return
+        val id = "bm_${System.nanoTime()}"
+        val bm = canvasView.renderer.viewport.captureBookmark(id, name.trim().ifEmpty { "View ${existing.size + 1}" })
+        val updated = existing + bm
+        canvasView.bookmarks = updated
+        _uiState.update { it.copy(viewport = it.viewport.copy(bookmarks = updated)) }
+        markUnsavedChanges()
+        storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+        showToast("Saved view '${bm.name}'")
+    }
+
+    fun recallBookmark(bookmark: app.goodboy13.milton.core.viewport.CanvasBookmark, animate: Boolean, canvasView: MiltonCanvasView) {
+        canvasView.animateToBookmark(bookmark, animate)
+        _uiState.update {
+            it.copy(
+                viewport = it.viewport.copy(
+                    isCanvasFlipped = bookmark.isFlippedHorizontally,
+                    viewportRevision = it.viewport.viewportRevision + 1L
+                )
+            )
+        }
+    }
+
+    fun renameBookmark(id: String, newName: String, canvasView: MiltonCanvasView, storageManager: DocumentStorageManager) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        val updated = _uiState.value.viewport.bookmarks.map { if (it.id == id) it.copy(name = trimmed) else it }
+        canvasView.bookmarks = updated
+        _uiState.update { it.copy(viewport = it.viewport.copy(bookmarks = updated)) }
+        markUnsavedChanges()
+        storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+    }
+
+    fun deleteBookmark(id: String, canvasView: MiltonCanvasView, storageManager: DocumentStorageManager) {
+        val updated = _uiState.value.viewport.bookmarks.filterNot { it.id == id }
+        canvasView.bookmarks = updated
+        _uiState.update { it.copy(viewport = it.viewport.copy(bookmarks = updated)) }
+        markUnsavedChanges()
+        storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+    }
+
+    fun fitArtwork(animate: Boolean, canvasView: MiltonCanvasView) {
+        if (!canvasView.fitArtwork(animate)) {
+            showToast("Canvas is empty")
+        }
+    }
+
+    fun panToWorld(worldX: Float, worldY: Float, canvasView: MiltonCanvasView) {
+        canvasView.panToWorld(worldX, worldY)
+    }
+
+    fun onViewportChanged(
+        zoom: Float,
+        rotationDegrees: Float,
+        navigatorSnapshot: app.goodboy13.milton.core.viewport.NavigatorSnapshot? = null
+    ) {
         _uiState.update {
             it.copy(
                 viewport = it.viewport.copy(
                     zoomLevel = zoom,
                     rotationDegrees = rotationDegrees,
-                    viewportRevision = it.viewport.viewportRevision + 1L
+                    viewportRevision = it.viewport.viewportRevision + 1L,
+                    navigatorSnapshot = navigatorSnapshot ?: it.viewport.navigatorSnapshot
                 )
             )
         }

@@ -4,6 +4,7 @@ import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.brush.TipRotation
 import app.goodboy13.milton.core.model.BezierControlPoints
+import app.goodboy13.milton.core.viewport.CanvasBookmark
 
 /**
  * Callbacks for stylus brush and color operations.
@@ -64,7 +65,14 @@ data class ViewportActions(
     val onToggleRotationLock: () -> Unit = {},
     val onResetCanvas: () -> Unit = {},
     val onToggleZenMode: (Boolean) -> Unit = {},
-    val onSetWindowsState: (WorkspaceWindowsState) -> Unit = {}
+    val onSetWindowsState: (WorkspaceWindowsState) -> Unit = {},
+    val onAddBookmark: (String) -> Unit = {},
+    val onRecallBookmark: (CanvasBookmark, Boolean) -> Unit = { _, _ -> },
+    val onRenameBookmark: (String, String) -> Unit = { _, _ -> },
+    val onDeleteBookmark: (String) -> Unit = {},
+    val onFitArtwork: (Boolean) -> Unit = {},
+    val onPanToWorld: (Float, Float) -> Unit = { _, _ -> },
+    val onSetNavigatorVisible: (Boolean) -> Unit = {}
 )
 
 /**

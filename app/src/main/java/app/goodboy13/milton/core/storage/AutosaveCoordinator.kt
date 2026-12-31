@@ -231,7 +231,8 @@ class AutosaveCoordinator(
                 viewportZoom = viewport.zoom,
                 viewportRotation = viewport.rotationDegrees,
                 isFlippedHorizontally = viewport.isFlippedHorizontally,
-                activeLayerId = layerManager.activeLayerId
+                activeLayerId = layerManager.activeLayerId,
+                bookmarks = canvasView.bookmarks.toMutableList()
             )
 
             for (layer in layerManager.layers) {
@@ -341,6 +342,7 @@ class AutosaveCoordinator(
 
             canvasView.backgroundColorRgb = metadata.backgroundColorRgb
             renderer.backgroundColorRgb = metadata.backgroundColorRgb
+            canvasView.bookmarks = metadata.bookmarks.toList()
 
             viewport.hasRestoredState = true
             viewport.panX = metadata.viewportPanX
@@ -437,6 +439,7 @@ class AutosaveCoordinator(
             // 1. Restore background color
             canvasView.backgroundColorRgb = metadata.backgroundColorRgb
             renderer.backgroundColorRgb = metadata.backgroundColorRgb
+            canvasView.bookmarks = metadata.bookmarks.toList()
 
             // 2. Restore viewport (mark restored so initial layout onSizeChanged preserves saved camera)
             viewport.hasRestoredState = true
