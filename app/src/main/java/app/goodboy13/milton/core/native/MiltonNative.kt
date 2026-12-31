@@ -814,7 +814,8 @@ object MiltonNative {
         maxTy: Int,
         nowNs: Long,
         maxEvictions: Int,
-        outEvictKeys: LongArray
+        outEvictKeys: LongArray,
+        target: Int
     ): Int
 
     @JvmStatic

@@ -10,6 +10,7 @@ import app.goodboy13.milton.core.gl.GlSceneRenderer
 import app.goodboy13.milton.core.gl.GlTexturePool
 import app.goodboy13.milton.core.history.UndoManager
 import app.goodboy13.milton.core.memory.NativeDabRingBuffer
+import app.goodboy13.milton.core.memory.TileBudget
 import app.goodboy13.milton.core.tile.TileMap
 import java.util.zip.CRC32
 import kotlin.concurrent.thread
@@ -52,7 +53,7 @@ class RenderBenchmark : Activity() {
     }
 
     private fun measure() {
-        val scene = GlSceneRenderer()
+        val scene = GlSceneRenderer(TileBudget.forDevice(this))
         val tiles = TileMap(cacheDir.resolve("probe"))
         val undo = UndoManager()
         val start = System.nanoTime()
@@ -108,6 +109,7 @@ class RenderBenchmark : Activity() {
                 runBlocking { undo.awaitPendingCommits() }
                 check(UndoManager.decompress(checkNotNull(autosaved)).contentEquals(tile.readPixels()))
                 val transferred = undo.readbackBytes - bytes
+                if (tip == BrushTip.ROUND) Log.i(TAG, "smallEditBytes=$transferred")
                 check(transferred in 1..4096) { "Small edit transferred $transferred bytes" }
                 check(undo.undo(tiles))
                 check(pixels() == erased)

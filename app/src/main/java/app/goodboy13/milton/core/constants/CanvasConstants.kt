@@ -13,7 +13,7 @@ object CanvasConstants {
     /** Uncompressed byte size of a 512x512 RGBA tile buffer (1 MB = 1,048,576 bytes). */
     const val TILE_BYTE_SIZE: Int = TILE_SIZE * TILE_SIZE * BYTES_PER_PIXEL
 
-    /** Default maximum resident uncompressed tiles kept in RAM/VRAM cache (256 MB budget). */
+    /** Upper bound for the texture array. The device memory budget can be smaller. */
     const val DEFAULT_MAX_RESIDENT_TILES: Int = 512
 
     /** Number of direct off-heap native 1MB ByteBuffers to pre-allocate in pool. */

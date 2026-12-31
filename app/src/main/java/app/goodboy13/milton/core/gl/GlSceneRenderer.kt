@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
  * low-latency front-buffering, and offscreen exports.
  * Contains ZERO domain logic (undo history, layer editing, project files).
  */
-class GlSceneRenderer {
+class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_POOL_SIZE) {
 
     companion object {
         private const val TAG = "GlSceneRenderer"
@@ -127,7 +127,7 @@ class GlSceneRenderer {
 
     fun ensureGlInitialized() {
         if (!isGlInitialized) {
-            GlTexturePool.ensureGlInitialized()
+            GlTexturePool.ensureGlInitialized(tileBudget)
             dabShader.initGl()
             tileBlitShader.initGl()
             tileArrayBlitShader.initGl()
@@ -929,6 +929,17 @@ class GlSceneRenderer {
 
         val mvp = computeFinalMvpMatrix(viewport, bufferInfo, transform)
         val useMinFilter = viewport.zoom < MIN_FILTER_ZOOM_THRESHOLD
+        // Restore before binding the blit texture: uploads change GL bindings and can
+        // exhaust array slices, in which case this very frame must use the mixed path.
+        var remaining = app.goodboy13.milton.core.constants.CanvasConstants.MAX_TILE_RESTORES_PER_FRAME
+        for (layer in layers) {
+            if (!layer.isVisible || layer.opacity <= 0.001f) continue
+            val map = layer.tileMap
+            if (map.onDiskCount > 0 || map.hasPendingRestores) {
+                map.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = remaining)
+                remaining -= map.lastRestoreAttempts
+            }
+        }
         val textureArrayId = GlTexturePool.textureArrayId
         val useArrayBlit = allowArrayBlit && GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
 
@@ -939,12 +950,6 @@ class GlSceneRenderer {
                 (selectionState == null || selectionState is app.goodboy13.milton.core.selection.SelectionState.Idle) &&
                 GlTexturePool.activeFallbackCount == 0
             ) {
-                for (layer in layers) {
-                    if (layer.isVisible && layer.opacity > 0.001f && layer.tileMap.onDiskCount > 0) {
-                        layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 32)
-                    }
-                }
-
                 val count = nativeDoc.generateRenderPacket(
                     viewLeft = visibleBounds.left,
                     viewTop = visibleBounds.top,
@@ -966,7 +971,7 @@ class GlSceneRenderer {
             for (layer in layers) {
                 if (!layer.isVisible || layer.opacity <= 0.001f) continue
 
-                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 32)
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 0)
                 if (visibleTiles.isNotEmpty()) {
                     val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
                         selectionState.session.targetLayerIds.contains(layer.id)
@@ -1056,7 +1061,7 @@ class GlSceneRenderer {
 
             for (layer in layers) {
                 if (!layer.isVisible || layer.opacity <= 0.001f) continue
-                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 32)
+                val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 0)
                 if (visibleTiles.isNotEmpty()) {
                     tileBlitShader.setOpacity(layer.opacity)
                     val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&

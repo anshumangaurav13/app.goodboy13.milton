@@ -296,11 +296,12 @@ impl SpatialTileMap {
         max_ty: i32,
         now_ns: u64,
         max_evictions: usize,
+        target: usize,
         out_evictions: &mut Vec<u64>,
     ) -> usize {
-        let slack = self.max_resident_tiles / TILE_EVICTION_SLACK_DIVISOR;
+        let slack = target / TILE_EVICTION_SLACK_DIVISOR;
         let resident_count = self.count_resident();
-        let threshold = self.max_resident_tiles + slack;
+        let threshold = target + slack;
 
         if resident_count <= threshold {
             return 0;
@@ -308,7 +309,7 @@ impl SpatialTileMap {
 
         let excess = resident_count - threshold;
         let limit = excess.min(max_evictions);
-        let enforce_grace_period = resident_count <= self.max_resident_tiles * 2;
+        let enforce_grace_period = resident_count <= target * 2;
 
         let mut candidates: Vec<(u64, u64)> = self.tiles.iter()
             .filter(|(_, meta)| {
@@ -438,9 +439,16 @@ mod tests {
 
         let mut evictions = Vec::new();
         // Visible bounds is tile (0, 0)
-        let count = map.find_eviction_candidates_for_bounds(0, 0, 0, 0, now, 4, &mut evictions);
+        let count = map.find_eviction_candidates_for_bounds(0, 0, 0, 0, now, 4, 2, &mut evictions);
 
         assert_eq!(count, 1);
         assert_eq!(evictions[0], pack_coord(1, 0));
+
+        evictions.clear();
+        // A tighter per-layer share must still respect the frame cap.
+        assert_eq!(map.find_eviction_candidates_for_bounds(
+            0, 0, 0, 0, now, 1, 0, &mut evictions
+        ), 1);
+        assert_eq!(evictions, vec![pack_coord(1, 0)]);
     }
 }

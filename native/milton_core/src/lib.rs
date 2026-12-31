@@ -2841,6 +2841,7 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_spatia
     now_ns: jlong,
     max_evictions: jint,
     out_evict_keys: JLongArray<'local>,
+    target: jint,
 ) -> jint {
     if map_ptr == 0 { return 0; }
     let map = unsafe { &*(map_ptr as *mut spatial_map::SpatialTileMap) };
@@ -2853,6 +2854,7 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_spatia
         max_ty,
         now_ns as u64,
         max_evictions as usize,
+        target.max(0) as usize,
         &mut evict_candidates,
     );
 

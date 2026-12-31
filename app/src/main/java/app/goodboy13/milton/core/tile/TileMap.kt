@@ -59,9 +59,12 @@ class TileMap(
 
     val count: Int get() = tiles.size
 
-    val residentCount: Int get() = tiles.values.count { it.isInitialized }
-
-    val onDiskCount: Int get() = tiles.values.count { it.isOnDisk }
+    private val residentTiles = java.util.concurrent.atomic.AtomicInteger()
+    private val swappedTiles = java.util.concurrent.atomic.AtomicInteger()
+    val residentCount: Int get() = residentTiles.get()
+    val onDiskCount: Int get() = swappedTiles.get()
+    internal var lastRestoreAttempts = 0
+        private set
 
     val overviewCount: Int get() = overviewTiles.size
 
@@ -169,47 +172,7 @@ class TileMap(
         }
     }
 
-    fun getOrCreateTile(tx: Int, ty: Int): RasterTile {
-        val key = TileCoord.pack(tx, ty)
-        var created = false
-        val tile = tiles.computeIfAbsent(key) {
-            created = true
-            RasterTile(TileCoord(tx, ty)) { t ->
-                if (nativePtr != 0L) {
-                    MiltonNative.spatialMapUpdateTileState(
-                        nativePtr,
-                        t.coord.tx,
-                        t.coord.ty,
-                        t.sliceIndex,
-                        t.hasContent,
-                        t.isResident
-                    )
-                }
-                onTileStateChanged?.invoke(t.coord.tx, t.coord.ty, t.sliceIndex, t.hasContent)
-            }
-        }
-        val now = System.nanoTime()
-        if (nativePtr != 0L) {
-            if (created) {
-                MiltonNative.spatialMapUpdateTileState(
-                    nativePtr,
-                    tx,
-                    ty,
-                    tile.sliceIndex,
-                    tile.hasContent,
-                    tile.isResident
-                )
-                tile.lastAccessTime = now
-                MiltonNative.spatialMapTouchTile(nativePtr, tx, ty, now)
-            } else if (now - tile.lastAccessTime >= 50_000_000L) {
-                tile.lastAccessTime = now
-                MiltonNative.spatialMapTouchTile(nativePtr, tx, ty, now)
-            }
-        } else {
-            tile.lastAccessTime = now
-        }
-        return tile
-    }
+    fun getOrCreateTile(tx: Int, ty: Int): RasterTile = getOrCreateTile(TileCoord.pack(tx, ty))
 
     fun getOrCreateTile(packed: Long): RasterTile {
         var created = false
@@ -217,7 +180,17 @@ class TileMap(
             created = true
             val tx = TileCoord.unpackTx(packed)
             val ty = TileCoord.unpackTy(packed)
+            var resident = false
+            var swapped = false
             RasterTile(TileCoord(tx, ty)) { t ->
+                if (resident != t.isResident) {
+                    resident = t.isResident
+                    residentTiles.addAndGet(if (resident) 1 else -1)
+                }
+                if (swapped != t.isOnDisk) {
+                    swapped = t.isOnDisk
+                    swappedTiles.addAndGet(if (swapped) 1 else -1)
+                }
                 if (nativePtr != 0L) {
                     MiltonNative.spatialMapUpdateTileState(
                         nativePtr,
@@ -290,7 +263,7 @@ class TileMap(
 
         outTiles.clear()
         val now = System.nanoTime()
-        var restoreCount = 0
+        lastRestoreAttempts = 0
         var pendingFound = false
 
         if (nativePtr != 0L) {
@@ -308,9 +281,9 @@ class TileMap(
                 val tile = tiles[packed] ?: continue
                 tile.lastAccessTime = now
                 if (tile.isOnDisk) {
-                    if (restoreCount < maxRestores) {
+                    if (lastRestoreAttempts < maxRestores) {
                         tile.restoreFromDisk(cacheDir)
-                        restoreCount++
+                        lastRestoreAttempts++
                     } else {
                         pendingFound = true
                     }
@@ -328,17 +301,13 @@ class TileMap(
         return getVisibleTiles(bounds, mutableListOf(), maxRestores)
     }
 
-    /**
-     * Enforces the VRAM tile budget by paging out the least recently used
-     * non-visible tiles to disk storage.
-     * Backed by native Rust LRU candidate evaluation.
-     */
-    /**
-     * Enforces the VRAM tile budget by paging out the least recently used
-     * non-visible tiles to disk storage based directly on viewport world bounds.
-     * Evaluates candidates entirely in native Rust with zero intermediate allocations.
-     */
-    fun trimToBudget(bounds: WorldRect) {
+    /** Count failed attempts too, so slow storage cannot exceed the per-frame limit. */
+    fun trimToBudget(
+        bounds: WorldRect,
+        target: Int = maxResidentTiles,
+        limit: Int = CanvasConstants.MAX_TILE_EVICTIONS_PER_FRAME
+    ): Int {
+        if (limit <= 0 || residentCount <= target || cacheDir == null) return 0
         if (nativePtr != 0L) {
             val minTx = floor(bounds.left / TileCoord.TILE_SIZE.toFloat()).toInt()
             val maxTx = floor(bounds.right / TileCoord.TILE_SIZE.toFloat()).toInt()
@@ -349,19 +318,18 @@ class TileMap(
                 nativePtr,
                 minTx, minTy, maxTx, maxTy,
                 now,
-                CanvasConstants.MAX_TILE_EVICTIONS_PER_FRAME,
-                candidateEvictKeys
+                limit.coerceAtMost(candidateEvictKeys.size),
+                candidateEvictKeys,
+                target
             )
             for (i in 0 until evictCount) {
                 val packed = candidateEvictKeys[i]
                 val tile = tiles[packed]
                 tile?.evictToDisk(cacheDir)
             }
-            return
+            return evictCount
         }
-        val visibleTiles = mutableListOf<RasterTile>()
-        getVisibleTiles(bounds, visibleTiles)
-        trimToBudget(visibleTiles)
+        return 0
     }
 
     fun trimToBudget(visibleTiles: Collection<RasterTile>) {
@@ -422,10 +390,14 @@ class TileMap(
         }
         val oldTiles = tiles.values.toList()
         for (tile in oldTiles) {
+            tile.onStateChanged = null
             tile.hasContent = false
             tile.deleteDiskSwap(cacheDir)
         }
         tiles.clear()
+        residentTiles.set(0)
+        swappedTiles.set(0)
+        hasPendingRestores = false
         cacheDir?.deleteRecursively()
         cacheDir?.mkdirs()
         if (renderer != null) {
@@ -446,6 +418,9 @@ class TileMap(
             tile.deleteDiskSwap(cacheDir)
         }
         tiles.clear()
+        residentTiles.set(0)
+        swappedTiles.set(0)
+        hasPendingRestores = false
         cacheDir?.deleteRecursively()
     }
 }

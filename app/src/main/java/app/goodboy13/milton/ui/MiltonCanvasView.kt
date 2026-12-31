@@ -45,10 +45,11 @@ class MiltonCanvasView @JvmOverloads constructor(
         private const val TAG = "MiltonCanvasView"
     }
 
+    private val tileBudget = app.goodboy13.milton.core.memory.TileBudget.forDevice(context)
     val renderer = MiltonCanvasRenderer(
         layerManager = app.goodboy13.milton.core.layer.LayerManager(
             cacheBaseDir = context.cacheDir.resolve("milton_tile_cache"),
-            maxResidentTilesPerLayer = 256
+            maxResidentTilesPerLayer = tileBudget
         )
     )
     val layerManager: app.goodboy13.milton.core.layer.LayerManager get() = renderer.layerManager

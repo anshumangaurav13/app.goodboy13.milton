@@ -70,7 +70,7 @@ class MiltonCanvasRenderer(
         private const val TAG = "MiltonCanvasRenderer"
     }
 
-    val sceneRenderer = GlSceneRenderer()
+    val sceneRenderer = GlSceneRenderer(layerManager.maxResidentTilesPerLayer)
     val engine = CanvasEngine(
         layerManager = layerManager,
         viewport = viewport,

@@ -59,13 +59,13 @@ object GlTexturePool {
     /**
      * Initializes the OpenGL ES 3.0 2D texture array and slice FBOs on the GL thread.
      */
-    fun ensureGlInitialized() {
+    fun ensureGlInitialized(requestedSlices: Int = maxPoolSize) {
         if (isGlInitialized) return
 
         val maxLayers = IntArray(1)
         GLES30.glGetIntegerv(GLES30.GL_MAX_ARRAY_TEXTURE_LAYERS, maxLayers, 0)
         val supportedLayers = maxLayers[0].coerceAtLeast(1)
-        val poolSize = minOf(maxPoolSize, supportedLayers)
+        val poolSize = minOf(requestedSlices, maxPoolSize, supportedLayers).coerceAtLeast(1)
 
         val textures = IntArray(1)
         GLES30.glGenTextures(1, textures, 0)
@@ -99,8 +99,7 @@ object GlTexturePool {
                             GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
                             textureArrayId, 0, i
                         )
-                        GLES30.glClearColor(0f, 0f, 0f, 0f)
-                        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                        // acquire() clears each slice before first use and on reuse.
                         freeSlices.push(i)
                     }
                 }
@@ -171,7 +170,7 @@ object GlTexturePool {
         // Fallback individual texture release
         val shouldPool = synchronized(lock) {
             if (activeFallbackCount > 0) activeFallbackCount--
-            if (fallbackPool.size < maxPoolSize) {
+            if (fallbackPool.size < minOf(8, maxPoolSize)) {
                 fallbackPool.push(PooledEntry(textureId, fboId, -1))
                 true
             } else {

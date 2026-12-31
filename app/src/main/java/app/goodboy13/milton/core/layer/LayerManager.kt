@@ -1,6 +1,7 @@
 package app.goodboy13.milton.core.layer
 
 import android.graphics.Bitmap
+import app.goodboy13.milton.core.constants.CanvasConstants
 import app.goodboy13.milton.core.document.NativeMiltonDocument
 import app.goodboy13.milton.core.model.WorldRect
 import app.goodboy13.milton.core.tile.RasterTile
@@ -31,7 +32,7 @@ class LayerManager(
     val layers: List<Layer> get() = _layers
 
     val hasPendingRestores: Boolean
-        get() = _layers.any { it.tileMap.hasPendingRestores }
+        get() = _layers.any { it.isVisible && it.opacity > 0.001f && it.tileMap.hasPendingRestores }
 
     @Volatile
     var structuralRevision: Long = 0L
@@ -268,8 +269,17 @@ class LayerManager(
     }
 
     fun trimAllToBudget(visibleBounds: WorldRect) {
-        for (layer in _layers) {
-            layer.tileMap.trimToBudget(visibleBounds)
+        // Share one document budget. Visible tiles remain pinned even over budget.
+        val total = _layers.sumOf { it.tileMap.residentCount }
+        val budget = maxResidentTilesPerLayer
+        if (total <= budget + budget / CanvasConstants.TILE_EVICTION_SLACK_DIVISOR) return
+
+        var remaining = CanvasConstants.MAX_TILE_EVICTIONS_PER_FRAME
+        for (layer in _layers.sortedByDescending { it.tileMap.residentCount }) {
+            val map = layer.tileMap
+            val target = (map.residentCount.toLong() * budget / total).toInt()
+            remaining -= map.trimToBudget(visibleBounds, target, remaining)
+            if (remaining == 0) break
         }
     }
 
