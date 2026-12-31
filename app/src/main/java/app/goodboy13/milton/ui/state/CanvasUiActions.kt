@@ -4,6 +4,7 @@ import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.brush.TipRotation
 import app.goodboy13.milton.core.model.BezierControlPoints
+import app.goodboy13.milton.core.symmetry.SymmetryMode
 import app.goodboy13.milton.core.viewport.CanvasBookmark
 
 /**
@@ -72,7 +73,11 @@ data class ViewportActions(
     val onDeleteBookmark: (String) -> Unit = {},
     val onFitArtwork: (Boolean) -> Unit = {},
     val onPanToWorld: (Float, Float) -> Unit = { _, _ -> },
-    val onSetNavigatorVisible: (Boolean) -> Unit = {}
+    val onSetNavigatorVisible: (Boolean) -> Unit = {},
+    val onSetSymmetryMode: (SymmetryMode) -> Unit = {},
+    val onSetSymmetryAxis: (Float) -> Unit = {},
+    val onSetSymmetryEditing: (Boolean) -> Unit = {},
+    val onCenterSymmetryAxis: () -> Unit = {}
 )
 
 /**

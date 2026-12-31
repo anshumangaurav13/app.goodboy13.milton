@@ -19,6 +19,8 @@ import app.goodboy13.milton.core.history.AddLayerCommand
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.selection.SelectionTransformManager
+import app.goodboy13.milton.core.symmetry.SymmetryMath
+import app.goodboy13.milton.core.symmetry.SymmetryState
 import app.goodboy13.milton.core.viewport.CanvasBookmark
 import app.goodboy13.milton.core.viewport.NavigatorSnapshot
 import app.goodboy13.milton.input.CanvasGestureDetector
@@ -427,8 +429,12 @@ class MiltonCanvasView @JvmOverloads constructor(
         }
 
     private fun dispatchFrontBufferUpdate(startHead: Long, isEraser: Boolean, pressure: Float) {
+        val primaryCount = (strokeRingBuffer.headIndex - startHead).toInt()
+        if (symmetryState.isActive && primaryCount > 0) {
+            SymmetryMath.appendMirroredDabs(strokeRingBuffer, startHead, primaryCount, symmetryState)
+        }
         val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
-        val canPredict = isStrokePredictionEnabled && !isEraser
+        val canPredict = isStrokePredictionEnabled && !isEraser && !symmetryState.isActive
         val prediction = if (canPredict && brushEngine.getPredictionState(predictionStateBuffer)) {
             app.goodboy13.milton.core.brush.StrokePredictor.buildPrediction(
                 state = predictionStateBuffer,
@@ -678,6 +684,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         tipOrientation.sample(tilt, azimuth, currentRotation, isCanvasFlipped)
 
     var bookmarks: List<CanvasBookmark> = emptyList()
+    var symmetryState: SymmetryState = SymmetryState()
 
     private var viewAnimStart: CanvasBookmark? = null
     private var viewAnimTarget: CanvasBookmark? = null
@@ -1556,6 +1563,10 @@ class MiltonCanvasView @JvmOverloads constructor(
                 val isEraser = brushEngine.properties.isEraser
                 val startHead = strokeRingBuffer.headIndex
                 brushEngine.endStroke(strokeRingBuffer)
+                val primaryCount = (strokeRingBuffer.headIndex - startHead).toInt()
+                if (symmetryState.isActive && primaryCount > 0) {
+                    SymmetryMath.appendMirroredDabs(strokeRingBuffer, startHead, primaryCount, symmetryState)
+                }
                 val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
                 if (addedCount > 0) {
                     renderer.queueRingDabs(strokeRingBuffer, startHead, addedCount)

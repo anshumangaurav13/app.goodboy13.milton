@@ -320,7 +320,11 @@ class MainActivity : ComponentActivity() {
                             onDeleteBookmark = { id -> viewModel.deleteBookmark(id, canvasView, storageManager) },
                             onFitArtwork = { animate -> viewModel.fitArtwork(animate, canvasView) },
                             onPanToWorld = { wx, wy -> viewModel.panToWorld(wx, wy, canvasView) },
-                            onSetNavigatorVisible = { visible -> viewModel.setNavigatorVisible(visible, canvasView) }
+                            onSetNavigatorVisible = { visible -> viewModel.setNavigatorVisible(visible, canvasView) },
+                            onSetSymmetryMode = { mode -> viewModel.setSymmetryMode(mode, canvasView, storageManager) },
+                            onSetSymmetryAxis = { axis -> viewModel.setSymmetryAxis(axis, canvasView, storageManager) },
+                            onSetSymmetryEditing = { editing -> viewModel.setSymmetryEditing(editing, canvasView) },
+                            onCenterSymmetryAxis = { viewModel.centerSymmetryAxis(canvasView, storageManager) }
                         ),
                         document = DocumentActions(
                             onTitleChange = { viewModel.setDocumentTitle(it, canvasView, storageManager) },

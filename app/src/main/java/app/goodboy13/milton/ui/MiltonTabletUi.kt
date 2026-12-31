@@ -29,6 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +56,7 @@ import androidx.compose.ui.zIndex
 import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.constants.PaletteDefaults
 import app.goodboy13.milton.core.selection.SelectionState
+import app.goodboy13.milton.core.symmetry.SymmetryMode
 import app.goodboy13.milton.core.viewport.Viewport
 import app.goodboy13.milton.ui.components.BookmarksPopover
 import app.goodboy13.milton.ui.components.BrushStampPreviewOverlay
@@ -62,6 +66,7 @@ import app.goodboy13.milton.ui.components.LayersPopover
 import app.goodboy13.milton.ui.components.LiquifyOverlay
 import app.goodboy13.milton.ui.components.StudioToastMessage
 import app.goodboy13.milton.ui.components.StudioToastPill
+import app.goodboy13.milton.ui.components.SymmetryAxisOverlay
 import app.goodboy13.milton.ui.components.TransformGizmoOverlay
 import app.goodboy13.milton.ui.components.detentClickable
 import app.goodboy13.milton.ui.dialogs.KeyboardShortcutsDialog
@@ -243,6 +248,17 @@ fun MiltonTabletUi(
         }
 
         // 1. Live Transform / Lasso & Liquify Overlays
+        if (viewport != null && state.symmetry.isActive && !editing) {
+            SymmetryAxisOverlay(
+                symmetry = state.symmetry,
+                viewport = viewport,
+                viewportRevision = state.viewport.viewportRevision,
+                onAxisChange = actions.viewport.onSetSymmetryAxis,
+                onFinishEditing = { actions.viewport.onSetSymmetryEditing(false) },
+                modifier = Modifier.zIndex(if (state.symmetry.isEditingAxis) 16f else 3f)
+            )
+        }
+
         if (viewport != null) {
             when (val sel = state.selectionState) {
                 is SelectionState.ActiveLiquify -> {
@@ -549,6 +565,91 @@ fun MiltonTabletUi(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        var showSymmetryMenu by remember { mutableStateOf(false) }
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 34.dp, height = MiltonUiTokens.StatusBarHeight - 6.dp)
+                                    .clip(RoundedCornerShape(MiltonUiTokens.RadiusInner))
+                                    .background(
+                                        when {
+                                            state.symmetry.isEditingAxis -> MiltonUiTokens.SelectionFill
+                                            state.symmetry.isActive -> MiltonUiTokens.AccentSurface.copy(alpha = 0.22f)
+                                            else -> androidx.compose.ui.graphics.Color.Transparent
+                                        }
+                                    )
+                                    .semantics { contentDescription = "Symmetry axis: ${state.symmetry.mode.name}" }
+                                    .detentClickable(role = Role.Button) { showSymmetryMenu = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Flip,
+                                    contentDescription = null,
+                                    tint = when {
+                                        state.symmetry.isEditingAxis -> MiltonUiTokens.OnSelectionFill
+                                        state.symmetry.isActive -> MiltonUiTokens.AccentPrimaryText
+                                        else -> MiltonUiTokens.TextSecondary
+                                    },
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showSymmetryMenu,
+                                onDismissRequest = { showSymmetryMenu = false },
+                                containerColor = MiltonUiTokens.Surface1,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 6.dp,
+                                shape = RoundedCornerShape(MiltonUiTokens.RadiusOuter)
+                            ) {
+                                for ((mode, label) in listOf(
+                                    SymmetryMode.OFF to "Symmetry Off",
+                                    SymmetryMode.VERTICAL to "Vertical Axis",
+                                    SymmetryMode.HORIZONTAL to "Horizontal Axis"
+                                )) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (state.symmetry.mode == mode) "✓ $label" else label,
+                                                fontSize = MiltonUiTokens.TypeLabel,
+                                                color = if (state.symmetry.mode == mode) MiltonUiTokens.AccentPrimaryText else MiltonUiTokens.TextPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            showSymmetryMenu = false
+                                            actions.viewport.onSetSymmetryMode(mode)
+                                        }
+                                    )
+                                }
+                                if (state.symmetry.isActive) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (state.symmetry.isEditingAxis) "Finish Moving Axis" else "Move Axis",
+                                                fontSize = MiltonUiTokens.TypeLabel,
+                                                color = MiltonUiTokens.TextPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            showSymmetryMenu = false
+                                            actions.viewport.onSetSymmetryEditing(!state.symmetry.isEditingAxis)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "Center Axis in View",
+                                                fontSize = MiltonUiTokens.TypeLabel,
+                                                color = MiltonUiTokens.TextPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            showSymmetryMenu = false
+                                            actions.viewport.onCenterSymmetryAxis()
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .size(width = 34.dp, height = MiltonUiTokens.StatusBarHeight - 6.dp)

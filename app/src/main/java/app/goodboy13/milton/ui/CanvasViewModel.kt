@@ -249,7 +249,7 @@ class CanvasViewModel : ViewModel() {
             // The view already posts to the main thread. Only selection overlays need
             // pan-only revisions, since the GL surface handles normal panning itself.
             val state = _uiState.value
-            if (isNavigatorVisible || state.selectionState !is SelectionState.Idle ||
+            if (isNavigatorVisible || state.selectionState !is SelectionState.Idle || state.symmetry.isActive ||
                 zoom != state.viewport.zoomLevel || rot != state.viewport.rotationDegrees
             ) {
                 onViewportChanged(zoom, rot, if (isNavigatorVisible) canvasView.buildNavigatorSnapshot() else null)
@@ -429,6 +429,7 @@ class CanvasViewModel : ViewModel() {
         val restoredBookmarks = metadata.bookmarks.toList()
         if (canvasView != null) {
             canvasView.bookmarks = restoredBookmarks
+            canvasView.symmetryState = metadata.symmetry.sanitized()
         }
         val snapshot = if (isNavigatorVisible && canvasView != null) canvasView.buildNavigatorSnapshot() else null
         _uiState.update { state ->
@@ -454,6 +455,7 @@ class CanvasViewModel : ViewModel() {
                     bookmarks = restoredBookmarks,
                     navigatorSnapshot = snapshot ?: state.viewport.navigatorSnapshot
                 ),
+                symmetry = metadata.symmetry.sanitized(),
                 layers = layersState
             )
         }
@@ -1419,6 +1421,54 @@ class CanvasViewModel : ViewModel() {
 
     fun panToWorld(worldX: Float, worldY: Float, canvasView: MiltonCanvasView) {
         canvasView.panToWorld(worldX, worldY)
+    }
+
+    fun setSymmetryMode(
+        mode: app.goodboy13.milton.core.symmetry.SymmetryMode,
+        canvasView: MiltonCanvasView,
+        storageManager: DocumentStorageManager
+    ) {
+        val current = _uiState.value.symmetry
+        val vp = canvasView.renderer.viewport
+        val center = vp.screenToWorld(vp.screenWidth * 0.5f, vp.screenHeight * 0.5f)
+        val axis = when {
+            mode == current.mode -> current.axisWorld
+            mode == app.goodboy13.milton.core.symmetry.SymmetryMode.VERTICAL -> center.x
+            mode == app.goodboy13.milton.core.symmetry.SymmetryMode.HORIZONTAL -> center.y
+            else -> current.axisWorld
+        }
+        val next = current.copy(
+            mode = mode,
+            axisWorld = axis,
+            isEditingAxis = current.isEditingAxis && mode != app.goodboy13.milton.core.symmetry.SymmetryMode.OFF
+        ).sanitized()
+        canvasView.symmetryState = next
+        _uiState.update { it.copy(symmetry = next) }
+        markUnsavedChanges()
+        storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+    }
+
+    fun setSymmetryAxis(axisWorld: Float, canvasView: MiltonCanvasView, storageManager: DocumentStorageManager) {
+        val next = _uiState.value.symmetry.copy(axisWorld = axisWorld).sanitized()
+        canvasView.symmetryState = next
+        _uiState.update { it.copy(symmetry = next) }
+        markUnsavedChanges()
+        storageManager.scheduleAutosave(_uiState.value.document.documentTitle, canvasView)
+    }
+
+    fun setSymmetryEditing(editing: Boolean, canvasView: MiltonCanvasView) {
+        val next = _uiState.value.symmetry.copy(isEditingAxis = editing).sanitized()
+        canvasView.symmetryState = next
+        _uiState.update { it.copy(symmetry = next) }
+    }
+
+    fun centerSymmetryAxis(canvasView: MiltonCanvasView, storageManager: DocumentStorageManager) {
+        val cur = _uiState.value.symmetry
+        if (!cur.isActive) return
+        val vp = canvasView.renderer.viewport
+        val center = vp.screenToWorld(vp.screenWidth * 0.5f, vp.screenHeight * 0.5f)
+        val axis = if (cur.mode == app.goodboy13.milton.core.symmetry.SymmetryMode.VERTICAL) center.x else center.y
+        setSymmetryAxis(axis, canvasView, storageManager)
     }
 
     fun onViewportChanged(

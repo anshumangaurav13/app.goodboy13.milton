@@ -9,6 +9,7 @@ import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.model.BezierControlPoints
 import app.goodboy13.milton.core.selection.SelectionState
 import app.goodboy13.milton.core.storage.SavedProjectSummary
+import app.goodboy13.milton.core.symmetry.SymmetryState
 import app.goodboy13.milton.core.viewport.CanvasBookmark
 import app.goodboy13.milton.core.viewport.NavigatorSnapshot
 import app.goodboy13.milton.ui.EyedropperReticleState
@@ -209,6 +210,7 @@ data class CanvasUiState(
     val tool: ToolUiState = ToolUiState(),
     val stabilizer: Float = BrushDefaults.DEFAULT_STABILIZER,
     val viewport: ViewportUiState = ViewportUiState(),
+    val symmetry: SymmetryState = SymmetryState(),
     val document: DocumentUiState = DocumentUiState(),
     val layers: LayersUiState = LayersUiState(),
     val selectionState: SelectionState = SelectionState.Idle,

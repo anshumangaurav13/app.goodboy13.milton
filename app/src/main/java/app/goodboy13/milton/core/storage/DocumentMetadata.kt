@@ -1,6 +1,7 @@
 package app.goodboy13.milton.core.storage
 
 import app.goodboy13.milton.core.constants.PaletteDefaults
+import app.goodboy13.milton.core.symmetry.SymmetryState
 import app.goodboy13.milton.core.viewport.CanvasBookmark
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,7 +24,8 @@ data class DocumentMetadata(
     var projectId: String? = null,
     var hasUnsavedChanges: Boolean = false,
     val layers: MutableList<LayerDescriptor> = mutableListOf(),
-    val bookmarks: MutableList<CanvasBookmark> = mutableListOf()
+    val bookmarks: MutableList<CanvasBookmark> = mutableListOf(),
+    var symmetry: SymmetryState = SymmetryState()
 ) {
     fun toJson(): String {
         val root = JSONObject()
@@ -69,6 +71,9 @@ data class DocumentMetadata(
             }
             root.put("bookmarks", bmArray)
         }
+        if (symmetry.isActive) {
+            root.put("symmetry", symmetry.sanitized().toJson())
+        }
         return root.toString(2)
     }
 
@@ -88,7 +93,8 @@ data class DocumentMetadata(
                 isFlippedHorizontally = root.optBoolean("isFlippedHorizontally", false),
                 activeLayerId = root.optLong("activeLayerId", 1L),
                 projectId = if (root.has("projectId") && !root.isNull("projectId")) root.getString("projectId") else null,
-                hasUnsavedChanges = root.optBoolean("hasUnsavedChanges", false)
+                hasUnsavedChanges = root.optBoolean("hasUnsavedChanges", false),
+                symmetry = SymmetryState.fromJson(root.optJSONObject("symmetry"))
             )
 
             val layersArray = root.optJSONArray("layers")
