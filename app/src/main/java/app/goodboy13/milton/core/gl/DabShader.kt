@@ -19,17 +19,8 @@ class DabShader {
     private data class ProgramHandles(
         val programId: Int,
         val uProjectionLoc: Int,
-        val uCenterLoc: Int,
-        val uRadiusLoc: Int,
-        val uColorLoc: Int,
-        val uHardnessLoc: Int,
-        val uBrushModeLoc: Int,
-        val uTipLoc: Int,
-        val uTipAxisLoc: Int,
         val uMasksLoc: Int,
-        val uPressureLoc: Int,
         val uWorldOffsetLoc: Int,
-        val uIsEraserLoc: Int,
         val uGrainTypeLoc: Int,
         val uGrainScaleLoc: Int,
         val uGrainDepthLoc: Int,
@@ -37,34 +28,20 @@ class DabShader {
         val uParticleNoiseLoc: Int,
         val uMinDensityLoc: Int,
         val uMaxDensityLoc: Int,
-        val uFlowLoc: Int,
         val uWetnessLoc: Int,
         val uMultiplyLoc: Int,
-        val uArcLengthLoc: Int,
         val uMaxEnvelopeLoc: Int,
         val uAaScaleLoc: Int,
         val uQuadPadLoc: Int,
         val uPaperBiteLoc: Int,
-        val uSkipFactorLoc: Int,
-        val uPoolFactorLoc: Int,
-        val uTravelAxisLoc: Int,
         val uImpastoLoc: Int
     ) {
         companion object {
             fun fromProgram(programId: Int): ProgramHandles = ProgramHandles(
                 programId = programId,
                 uProjectionLoc = GLES30.glGetUniformLocation(programId, "uProjection"),
-                uCenterLoc = GLES30.glGetUniformLocation(programId, "uCenter"),
-                uRadiusLoc = GLES30.glGetUniformLocation(programId, "uRadius"),
-                uColorLoc = GLES30.glGetUniformLocation(programId, "uColor"),
-                uHardnessLoc = GLES30.glGetUniformLocation(programId, "uHardness"),
-                uTipAxisLoc = GLES30.glGetUniformLocation(programId, "uTipAxis"),
-                uTipLoc = GLES30.glGetUniformLocation(programId, "uTip"),
                 uMasksLoc = GLES30.glGetUniformLocation(programId, "uMasks"),
-                uBrushModeLoc = GLES30.glGetUniformLocation(programId, "uBrushMode"),
-                uPressureLoc = GLES30.glGetUniformLocation(programId, "uPressure"),
                 uWorldOffsetLoc = GLES30.glGetUniformLocation(programId, "uWorldOffset"),
-                uIsEraserLoc = GLES30.glGetUniformLocation(programId, "uIsEraser"),
                 uGrainTypeLoc = GLES30.glGetUniformLocation(programId, "uGrainType"),
                 uGrainScaleLoc = GLES30.glGetUniformLocation(programId, "uGrainScale"),
                 uGrainDepthLoc = GLES30.glGetUniformLocation(programId, "uGrainDepth"),
@@ -72,17 +49,12 @@ class DabShader {
                 uParticleNoiseLoc = GLES30.glGetUniformLocation(programId, "uParticleNoise"),
                 uMinDensityLoc = GLES30.glGetUniformLocation(programId, "uMinDensity"),
                 uMaxDensityLoc = GLES30.glGetUniformLocation(programId, "uMaxDensity"),
-                uFlowLoc = GLES30.glGetUniformLocation(programId, "uFlow"),
                 uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness"),
                 uMultiplyLoc = GLES30.glGetUniformLocation(programId, "uMultiply"),
-                uArcLengthLoc = GLES30.glGetUniformLocation(programId, "uArcLength"),
                 uMaxEnvelopeLoc = GLES30.glGetUniformLocation(programId, "uMaxEnvelope"),
                 uAaScaleLoc = GLES30.glGetUniformLocation(programId, "uAaScale"),
                 uQuadPadLoc = GLES30.glGetUniformLocation(programId, "uQuadPad"),
                 uPaperBiteLoc = GLES30.glGetUniformLocation(programId, "uPaperBite"),
-                uSkipFactorLoc = GLES30.glGetUniformLocation(programId, "uSkipFactor"),
-                uPoolFactorLoc = GLES30.glGetUniformLocation(programId, "uPoolFactor"),
-                uTravelAxisLoc = GLES30.glGetUniformLocation(programId, "uTravelAxis"),
                 uImpastoLoc = GLES30.glGetUniformLocation(programId, "uImpasto")
             )
         }
@@ -99,22 +71,14 @@ class DabShader {
     private var vaoId: Int = 0
     private var vboId: Int = 0
 
-    // Per-batch uniform state cache to avoid redundant glUniform calls across consecutive dabs
-    private var hasCachedUniforms: Boolean = false
-    private var cachedWorldOffsetX: Float = Float.NaN
-    private var cachedWorldOffsetY: Float = Float.NaN
-    private var cachedColorRgb: Int = 0
-    private var cachedAlpha: Float = Float.NaN
-    private var cachedHardness: Float = Float.NaN
-    private var cachedBrushMode: Int = Int.MIN_VALUE
-    private var cachedPressure: Float = Float.NaN
-    private var cachedFlow: Float = Float.NaN
-    private var cachedArcLength: Float = Float.NaN
-    private var cachedIsEraser: Int = Int.MIN_VALUE
-    private var cachedSkipFactor: Float = Float.NaN
-    private var cachedPoolFactor: Float = Float.NaN
-    private var cachedDirX: Float = Float.NaN
-    private var cachedDirY: Float = Float.NaN
+    private var instanceVbo = 0
+    private val instances = ByteBuffer.allocateDirect(MAX_INSTANCES * STRIDE_BYTES)
+        .order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private var offsetX = 0f
+    private var offsetY = 0f
+    private var cachedAngle = -1
+    private var axisX = 1f
+    private var axisY = 0f
 
     var grainType: Int = 1
     var grainScale: Float = 1.0f
@@ -181,8 +145,16 @@ class DabShader {
             precision highp int;
             layout(location = 0) in vec2 aPosition; // Unit quad [-1..1, -1..1]
             uniform mat4 uProjection;
-            uniform vec2 uCenter;
-            uniform float uRadius;
+            layout(location = 1) in vec4 aGeometry;
+            layout(location = 2) in vec4 aColor;
+            layout(location = 3) in vec4 aDynamics;
+            layout(location = 4) in vec4 aTexture;
+            layout(location = 5) in vec4 aTip;
+            flat out vec4 vColor;
+            flat out vec4 vDynamics;
+            flat out vec4 vTexture;
+            flat out vec4 vTip;
+            flat out float vHardness;
             uniform float uQuadPad;
             uniform vec2 uWorldOffset;
             out vec2 vLocalCoord;
@@ -190,6 +162,13 @@ class DabShader {
             out vec2 vDabCenter;
             out float vRadius;
             void main() {
+                vec2 uCenter = aGeometry.xy;
+                float uRadius = aGeometry.z;
+                vHardness = aGeometry.w;
+                vColor = aColor;
+                vDynamics = aDynamics;
+                vTexture = aTexture;
+                vTip = aTip;
                 vDabCenter = uWorldOffset + uCenter;
                 vRadius = uRadius;
                 float quadRadius = uRadius + uQuadPad;
@@ -206,14 +185,13 @@ class DabShader {
             in vec2 vDabCenter;
             in float vRadius;
 
-            uniform vec4 uColor;
-            uniform float uHardness;
+            flat in vec4 vColor;
+            flat in vec4 vDynamics;
+            flat in vec4 vTexture;
+            flat in vec4 vTip;
+            flat in float vHardness;
+
             uniform highp sampler2DArray uMasks;
-            uniform int uTip;
-            uniform vec2 uTipAxis;
-            uniform int uBrushMode; // 0 = Pen, 1 = Pencil, 2 = Paintbrush
-            uniform float uPressure;
-            uniform int uIsEraser;
             uniform int uGrainType;
             uniform float uGrainScale;
             uniform float uGrainDepth;
@@ -221,17 +199,25 @@ class DabShader {
             uniform float uParticleNoise;
             uniform float uMinDensity;
             uniform float uMaxDensity;
-            uniform float uFlow;
             uniform float uWetness;
             uniform float uMultiply;
-            uniform float uArcLength;
             uniform int uMaxEnvelope;
             uniform float uAaScale;
             uniform float uPaperBite;
-            uniform float uSkipFactor;
-            uniform float uPoolFactor;
-            uniform vec2 uTravelAxis;
             uniform float uImpasto;
+
+            #define uColor vColor
+            #define uHardness vHardness
+            #define uPressure vDynamics.x
+            #define uFlow vDynamics.y
+            #define uArcLength vDynamics.z
+            #define uIsEraser int(vDynamics.w)
+            #define uSkipFactor vTexture.x
+            #define uPoolFactor vTexture.y
+            #define uTravelAxis vTexture.zw
+            #define uTipAxis vTip.xy
+            #define uTip int(vTip.z)
+            #define uBrushMode int(vTip.w)
         """.trimIndent()
 
         val commonDabAlphaEval = """
@@ -640,6 +626,14 @@ $commonDabAlphaEval
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 2 * 4, 0)
 
+        GLES30.glGenBuffers(1, vbos, 0)
+        instanceVbo = vbos[0]
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instanceVbo)
+        for (slot in 1..DAB_ATTRIBUTES) {
+            GLES30.glEnableVertexAttribArray(slot)
+            GLES30.glVertexAttribPointer(slot, 4, GLES30.GL_FLOAT, false, STRIDE_BYTES, (slot - 1) * 16)
+            GLES30.glVertexAttribDivisor(slot, 1)
+        }
         GLES30.glBindVertexArray(0)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
 
@@ -686,7 +680,6 @@ $commonDabAlphaEval
         if (handles.uAaScaleLoc != -1) GLES30.glUniform1f(handles.uAaScaleLoc, aaScale)
         if (handles.uQuadPadLoc != -1) GLES30.glUniform1f(handles.uQuadPadLoc, quadPadWorld)
         GLES30.glBindVertexArray(vaoId)
-        hasCachedUniforms = false
     }
 
     fun renderDabFast(
@@ -711,94 +704,50 @@ $commonDabAlphaEval
         val handles = activeHandles ?: return
         if (handles.programId == 0) return
 
-        GLES30.glUniform2f(handles.uCenterLoc, centerX, centerY)
-        GLES30.glUniform1f(handles.uRadiusLoc, radius)
-
-        if (!hasCachedUniforms || worldOffsetX != cachedWorldOffsetX || worldOffsetY != cachedWorldOffsetY) {
-            cachedWorldOffsetX = worldOffsetX
-            cachedWorldOffsetY = worldOffsetY
-            GLES30.glUniform2f(handles.uWorldOffsetLoc, worldOffsetX, worldOffsetY)
+        // Changing the tile origin is a batch boundary. Never sort overlapping dabs.
+        if (instances.position() > 0 && (worldOffsetX != offsetX || worldOffsetY != offsetY)) {
+            flushInstances()
         }
-
-        if (!hasCachedUniforms || colorRgb != cachedColorRgb || alpha != cachedAlpha) {
-            cachedColorRgb = colorRgb
-            cachedAlpha = alpha
-            val red = ((colorRgb shr 16) and 0xFF) / 255.0f
-            val green = ((colorRgb shr 8) and 0xFF) / 255.0f
-            val blue = (colorRgb and 0xFF) / 255.0f
-            GLES30.glUniform4f(handles.uColorLoc, red, green, blue, alpha)
+        if (instances.position() == 0) {
+            offsetX = worldOffsetX
+            offsetY = worldOffsetY
+            GLES30.glUniform2f(handles.uWorldOffsetLoc, offsetX, offsetY)
         }
-
-        val clampedHardness = hardness.coerceIn(0.01f, 0.99f)
-        if (!hasCachedUniforms || clampedHardness != cachedHardness) {
-            cachedHardness = clampedHardness
-            GLES30.glUniform1f(handles.uHardnessLoc, clampedHardness)
-        }
-
-        val changed = brushMode xor cachedBrushMode
-        if (!hasCachedUniforms || (changed and 0xffff) != 0) {
-            GLES30.glUniform1i(handles.uBrushModeLoc, brushMode and 0xff)
-            GLES30.glUniform1i(handles.uTipLoc, BrushTip.fromMode(brushMode).ordinal)
-        }
-        if (!hasCachedUniforms || (changed ushr 16) != 0) {
+        val angleCode = brushMode ushr 16
+        if (cachedAngle != angleCode) {
             val angle = Math.toRadians(TipRotation.fromMode(brushMode).toDouble())
-            GLES30.glUniform2f(handles.uTipAxisLoc, Math.cos(angle).toFloat(), Math.sin(angle).toFloat())
-        }
-        cachedBrushMode = brushMode
-
-        val clampedPressure = pressure.coerceIn(0.01f, 1.0f)
-        if (!hasCachedUniforms || clampedPressure != cachedPressure) {
-            cachedPressure = clampedPressure
-            GLES30.glUniform1f(handles.uPressureLoc, clampedPressure)
+            axisX = Math.cos(angle).toFloat()
+            axisY = Math.sin(angle).toFloat()
+            cachedAngle = angleCode
         }
 
-        if (handles.uFlowLoc != -1) {
-            val clampedFlow = flow.coerceIn(0.0f, 1.0f)
-            if (!hasCachedUniforms || clampedFlow != cachedFlow) {
-                cachedFlow = clampedFlow
-                GLES30.glUniform1f(handles.uFlowLoc, clampedFlow)
-            }
-        }
-        if (handles.uArcLengthLoc != -1) {
-            if (!hasCachedUniforms || arcLength != cachedArcLength) {
-                cachedArcLength = arcLength
-                GLES30.glUniform1f(handles.uArcLengthLoc, arcLength)
-            }
-        }
-        val eraserInt = if (isEraser) 1 else 0
-        if (handles.uIsEraserLoc != -1 && (!hasCachedUniforms || eraserInt != cachedIsEraser)) {
-            cachedIsEraser = eraserInt
-            GLES30.glUniform1i(handles.uIsEraserLoc, eraserInt)
-        }
-        if (handles.uSkipFactorLoc != -1) {
-            val clampedSkip = skipFactor.coerceIn(0.0f, 1.0f)
-            if (!hasCachedUniforms || clampedSkip != cachedSkipFactor) {
-                cachedSkipFactor = clampedSkip
-                GLES30.glUniform1f(handles.uSkipFactorLoc, clampedSkip)
-            }
-        }
-        if (handles.uPoolFactorLoc != -1) {
-            val clampedPool = poolFactor.coerceIn(0.0f, 1.0f)
-            if (!hasCachedUniforms || clampedPool != cachedPoolFactor) {
-                cachedPoolFactor = clampedPool
-                GLES30.glUniform1f(handles.uPoolFactorLoc, clampedPool)
-            }
-        }
-        if (handles.uTravelAxisLoc != -1 && (!hasCachedUniforms || dirX != cachedDirX || dirY != cachedDirY)) {
-            cachedDirX = dirX
-            cachedDirY = dirY
-            GLES30.glUniform2f(handles.uTravelAxisLoc, dirX, dirY)
-        }
-        hasCachedUniforms = true
+        instances.put(centerX).put(centerY).put(radius).put(hardness.coerceIn(0.01f, 0.99f))
+        instances.put(((colorRgb shr 16) and 255) / 255f).put(((colorRgb shr 8) and 255) / 255f)
+            .put((colorRgb and 255) / 255f).put(alpha)
+        instances.put(pressure.coerceIn(0.01f, 1f)).put(flow.coerceIn(0f, 1f))
+            .put(arcLength).put(if (isEraser) 1f else 0f)
+        instances.put(skipFactor.coerceIn(0f, 1f)).put(poolFactor.coerceIn(0f, 1f)).put(dirX).put(dirY)
+        instances.put(axisX).put(axisY).put(BrushTip.fromMode(brushMode).ordinal.toFloat())
+            .put((brushMode and 255).toFloat())
+        if (!instances.hasRemaining()) flushInstances()
+    }
 
-        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+    private fun flushInstances() {
+        val bytes = instances.position() * Float.SIZE_BYTES
+        if (bytes == 0) return
+        instances.flip()
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instanceVbo)
+        GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, bytes, instances, GLES30.GL_STREAM_DRAW)
+        GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES, 0, 6, bytes / STRIDE_BYTES)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        instances.clear()
     }
 
     fun endBatch() {
+        flushInstances()
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, 0)
         GLES30.glBindVertexArray(0)
         activeHandles = null
-        hasCachedUniforms = false
     }
 
     fun renderDab(
@@ -835,6 +784,11 @@ $commonDabAlphaEval
     }
 
     fun releaseGl() {
+        instances.clear()
+        if (instanceVbo != 0) {
+            GLES30.glDeleteBuffers(1, intArrayOf(instanceVbo), 0)
+            instanceVbo = 0
+        }
         if (maskTexture != 0) {
             GLES30.glDeleteTextures(1, intArrayOf(maskTexture), 0)
             maskTexture = 0
@@ -866,6 +820,9 @@ $commonDabAlphaEval
     }
 
     companion object {
+        private const val MAX_INSTANCES = 1024
+        private const val DAB_ATTRIBUTES = 5
+        private const val STRIDE_BYTES = DAB_ATTRIBUTES * 4 * Float.SIZE_BYTES
         const val ENVELOPE_NORMAL = 0
         const val ENVELOPE_MAX = 1
         const val ENVELOPE_PAINT_FLOW = 2

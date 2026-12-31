@@ -1258,14 +1258,14 @@ class GlSceneRenderer {
 
                         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, scratchFboId)
                         GLES30.glViewport(0, 0, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE)
-                        GLES30.glDrawBuffers(3, drawBuffers3, 0)
-                        GLES30.glClearColor(0f, 0f, 0f, 0f)
-                        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
                         when {
                             useSelfMultiplyMrt -> GLES30.glDrawBuffers(3, drawBuffers3, 0)
                             usePaintHeightMrt -> GLES30.glDrawBuffers(2, drawBuffers2, 0)
                             else -> GLES30.glDrawBuffers(1, drawBuffers1, 0)
                         }
+                        // Only clear attachments read by this stroke's accumulation shader.
+                        GLES30.glClearColor(0f, 0f, 0f, 0f)
+                        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
 
                         if (dabShader.usesFramebufferFetch) {
                             GLES30.glDisable(GLES30.GL_BLEND)
