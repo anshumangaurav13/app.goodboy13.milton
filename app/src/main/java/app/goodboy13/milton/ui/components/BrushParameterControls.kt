@@ -98,6 +98,11 @@ import app.goodboy13.milton.core.model.PressureCurveDefaults
 import app.goodboy13.milton.ui.theme.MiltonPopoverSurface
 import app.goodboy13.milton.ui.theme.MiltonUiTokens
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.PI
@@ -564,6 +569,9 @@ private fun evaluatePreviewPaperGrain(
     }
 }
 
+// Four exact rotations occupy about 383 KiB, including all twelve paper types.
+private val paperPreviews = android.util.LruCache<Float, Map<Int, ImageBitmap>>(4)
+
 private fun renderGrainThumbnailBitmap(
     grainType: Int,
     grainRotationDeg: Float,
@@ -604,7 +612,21 @@ private class StrokePreviewScratch(val width: Int, val height: Int) {
     val basePremulR = FloatArray(count)
     val basePremulG = FloatArray(count)
     val basePremulB = FloatArray(count)
-    val grainCache = FloatArray(count)
+    val renderLock = Mutex()
+    private var grainType = -1
+    private var grainScale = Float.NaN
+    private var grainRotation = Float.NaN
+    private val grainCache = FloatArray(count)
+
+    fun grainFor(type: Int, scale: Float, rotation: Float): FloatArray {
+        if (type != grainType || scale != grainScale || rotation != grainRotation) {
+            grainCache.fill(-1f)
+            grainType = type
+            grainScale = scale
+            grainRotation = rotation
+        }
+        return grainCache
+    }
     val heightAccum = FloatArray(count)
     val bitmaps = arrayOf(
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888),
@@ -613,7 +635,7 @@ private class StrokePreviewScratch(val width: Int, val height: Int) {
     var activeBufferIdx = 0
 }
 
-private fun renderStrokePreviewIntoScratch(
+private suspend fun renderStrokePreviewIntoScratch(
     bgColorInt: Int,
     strokeColorInt: Int,
     brushType: BrushType,
@@ -657,7 +679,7 @@ private fun renderStrokePreviewIntoScratch(
     val basePremulR = scratch.basePremulR
     val basePremulG = scratch.basePremulG
     val basePremulB = scratch.basePremulB
-    val grainCache = scratch.grainCache
+    val grainCache = scratch.grainFor(grainType, grainScale, grainRotation)
 
     pixels.fill(bgColorInt)
     alphaAccum.fill(0f)
@@ -665,7 +687,6 @@ private fun renderStrokePreviewIntoScratch(
     basePremulR.fill(0f)
     basePremulG.fill(0f)
     basePremulB.fill(0f)
-    grainCache.fill(-1f)
     scratch.heightAccum.fill(0f)
 
     val sr = (strokeColorInt ushr 16) and 0xFF
@@ -718,6 +739,7 @@ private fun renderStrokePreviewIntoScratch(
     var t = 0f
     var i = 0
     while (t <= 1f) {
+        currentCoroutineContext().ensureActive()
         val omt = 1f - t
         val baseCx = omt * omt * omt * startX + 3f * omt * omt * t * cp1X + 3f * omt * t * t * cp2X + t * t * t * endX
         val baseCy = omt * omt * omt * startY + 3f * omt * omt * t * cp1Y + 3f * omt * t * t * cp2Y + t * t * t * endY
@@ -1089,12 +1111,8 @@ fun StrokePreviewBox(
     val previewScratch = remember { StrokePreviewScratch(width = 224, height = 44) }
     var renderedBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            previewScratch.bitmaps.forEach { if (!it.isRecycled) it.recycle() }
-        }
-    }
-
+    // The UI and an outgoing worker may still reference a bitmap on disposal.
+    // Allow collection once both release it instead of recycling a bitmap in use.
     LaunchedEffect(
         brushType,
         brushSize,
@@ -1131,42 +1149,44 @@ fun StrokePreviewBox(
         impasto
     ) {
         val bmp = withContext(Dispatchers.Default) {
-            renderStrokePreviewIntoScratch(
-                bgColorInt = previewBgInt,
-                strokeColorInt = effectiveStrokeRgb,
-                brushType = brushType,
-                brushSize = brushSize,
-                brushOpacity = brushOpacity,
-                sizeBezierConfig = sizeBezierConfig,
-                opacityBezierConfig = opacityBezierConfig,
-                brushTilt = brushTilt,
-                tiltBezierConfig = tiltBezierConfig,
-                brushHardness = brushHardness,
-                brushFlow = brushFlow,
-                customSpacing = brushSpacing,
-                sizeVelocityBezierConfig = sizeVelocityBezierConfig,
-                opacityVelocityBezierConfig = opacityVelocityBezierConfig,
-                hardnessBezierConfig = hardnessBezierConfig,
-                hardnessVelocityBezierConfig = hardnessVelocityBezierConfig,
-                flowBezierConfig = flowBezierConfig,
-                flowVelocityBezierConfig = flowVelocityBezierConfig,
-                tip = tip,
-                tipDegrees = tipDegrees,
-                grainType = grainType,
-                grainScale = grainScale,
-                grainDepth = grainDepth,
-                grainRotation = grainRotation,
-                particleNoise = particleNoise,
-                wetness = wetness,
-                multiply = multiply,
-                pooling = pooling,
-                skip = skip,
-                jitter = jitter,
-                paperBite = paperBite,
-                colorMix = colorMix,
-                impasto = impasto,
-                scratch = previewScratch
-            )
+            previewScratch.renderLock.withLock {
+                renderStrokePreviewIntoScratch(
+                    bgColorInt = previewBgInt,
+                    strokeColorInt = effectiveStrokeRgb,
+                    brushType = brushType,
+                    brushSize = brushSize,
+                    brushOpacity = brushOpacity,
+                    sizeBezierConfig = sizeBezierConfig,
+                    opacityBezierConfig = opacityBezierConfig,
+                    brushTilt = brushTilt,
+                    tiltBezierConfig = tiltBezierConfig,
+                    brushHardness = brushHardness,
+                    brushFlow = brushFlow,
+                    customSpacing = brushSpacing,
+                    sizeVelocityBezierConfig = sizeVelocityBezierConfig,
+                    opacityVelocityBezierConfig = opacityVelocityBezierConfig,
+                    hardnessBezierConfig = hardnessBezierConfig,
+                    hardnessVelocityBezierConfig = hardnessVelocityBezierConfig,
+                    flowBezierConfig = flowBezierConfig,
+                    flowVelocityBezierConfig = flowVelocityBezierConfig,
+                    tip = tip,
+                    tipDegrees = tipDegrees,
+                    grainType = grainType,
+                    grainScale = grainScale,
+                    grainDepth = grainDepth,
+                    grainRotation = grainRotation,
+                    particleNoise = particleNoise,
+                    wetness = wetness,
+                    multiply = multiply,
+                    pooling = pooling,
+                    skip = skip,
+                    jitter = jitter,
+                    paperBite = paperBite,
+                    colorMix = colorMix,
+                    impasto = impasto,
+                    scratch = previewScratch
+                )
+            }
         }
         renderedBitmap = bmp.asImageBitmap()
     }
@@ -1801,13 +1821,21 @@ fun BrushStudioPopover(
                     AnimatedVisibility(visible = isTextureExpanded) {
                         var grainThumbnails by remember { mutableStateOf<Map<Int, ImageBitmap>>(emptyMap()) }
                         LaunchedEffect(isTextureExpanded, grainRotation) {
-                            if (isTextureExpanded) {
-                                grainThumbnails = withContext(Dispatchers.Default) {
-                                    BrushDefaults.GRAIN_NAMES.indices.associateWith { id ->
-                                        renderGrainThumbnailBitmap(id, grainRotation)
-                                    }
+                            if (!isTextureExpanded) return@LaunchedEffect
+                            val cached = paperPreviews.get(grainRotation)
+                            if (cached != null) {
+                                grainThumbnails = cached
+                                return@LaunchedEffect
+                            }
+                            // Keep the current swatches during a drag. The live stroke still updates.
+                            if (grainThumbnails.isNotEmpty()) delay(60)
+                            grainThumbnails = withContext(Dispatchers.Default) {
+                                BrushDefaults.GRAIN_NAMES.indices.associateWith { id ->
+                                    currentCoroutineContext().ensureActive()
+                                    renderGrainThumbnailBitmap(id, grainRotation)
                                 }
                             }
+                            paperPreviews.put(grainRotation, grainThumbnails)
                         }
 
                         Column(

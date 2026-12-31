@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -255,235 +256,237 @@ class MainActivity : ComponentActivity() {
                     viewModel.bindCanvasEvents(canvasView, storageManager)
                 }
 
-                val actions = CanvasUiActions(
-                    onStabilizerChange = { viewModel.setStabilizer(it, canvasView) },
-                    tool = ToolActions(
-                        onBrushTypeChange = { viewModel.setBrushType(it, canvasView) },
-                        onBrushSizeChange = { viewModel.setBrushSize(it, canvasView) },
-                        onBrushOpacityChange = { viewModel.setBrushOpacity(it, canvasView) },
-                        onBrushHardnessChange = { viewModel.setBrushHardness(it, canvasView) },
-                        onBrushSpacingChange = { viewModel.setBrushSpacing(it, canvasView) },
-                        onBrushTiltChange = { viewModel.setBrushTilt(it, canvasView) },
-                        onBrushFlowChange = { viewModel.setBrushFlow(it, canvasView) },
-                        onBrushColorChange = { viewModel.setBrushColor(it, canvasView) },
-                        onSizeBezierConfigChange = { viewModel.setSizeBezierConfig(it, canvasView) },
-                        onSizeVelocityBezierConfigChange = { viewModel.setSizeVelocityBezierConfig(it, canvasView) },
-                        onOpacityBezierConfigChange = { viewModel.setOpacityBezierConfig(it, canvasView) },
-                        onOpacityVelocityBezierConfigChange = { viewModel.setOpacityVelocityBezierConfig(it, canvasView) },
-                        onHardnessBezierConfigChange = { viewModel.setHardnessBezierConfig(it, canvasView) },
-                        onHardnessVelocityBezierConfigChange = { viewModel.setHardnessVelocityBezierConfig(it, canvasView) },
-                        onFlowBezierConfigChange = { viewModel.setFlowBezierConfig(it, canvasView) },
-                        onFlowVelocityBezierConfigChange = { viewModel.setFlowVelocityBezierConfig(it, canvasView) },
-                        onTiltBezierConfigChange = { viewModel.setTiltBezierConfig(it, canvasView) },
-                        onTipRotationChange = { viewModel.setTipRotation(it, canvasView) },
-                        onBrushTipChange = { viewModel.setBrushTip(it, canvasView) },
-                        onGrainTypeChange = { viewModel.setGrainType(it, canvasView) },
-                        onGrainScaleChange = { viewModel.setGrainScale(it, canvasView) },
-                        onGrainDepthChange = { viewModel.setGrainDepth(it, canvasView) },
-                        onGrainRotationChange = { viewModel.setGrainRotation(it, canvasView) },
-                        onParticleNoiseChange = { viewModel.setParticleNoise(it, canvasView) },
-                        onMinDensityChange = { viewModel.setMinDensity(it, canvasView) },
-                        onMaxDensityChange = { viewModel.setMaxDensity(it, canvasView) },
-                        onBrushWetnessChange = { viewModel.setBrushWetness(it, canvasView) },
-                        onBrushMultiplyChange = { viewModel.setBrushMultiply(it, canvasView) },
-                        onBrushPoolingChange = { viewModel.setBrushPooling(it, canvasView) },
-                        onBrushSkipChange = { viewModel.setBrushSkip(it, canvasView) },
-                        onBrushJitterChange = { viewModel.setBrushJitter(it, canvasView) },
-                        onPaperBiteChange = { viewModel.setPaperBite(it, canvasView) },
-                        onBrushColorMixChange = { viewModel.setBrushColorMix(it, canvasView) },
-                        onBrushImpastoChange = { viewModel.setBrushImpasto(it, canvasView) },
-                        onSelectGraphitePreset = { viewModel.selectGraphitePreset(it, canvasView) },
-                        onSaveCustomPreset = { viewModel.saveCurrentAsPreset(it, canvasView) },
-                        onDeleteCustomPreset = { viewModel.deleteCustomPreset(it, canvasView) },
-                        onToggleEyedropper = { viewModel.toggleEyedropper(canvasView) },
-                        onToggleStrokePrediction = { viewModel.toggleStrokePrediction(canvasView) },
-                        onBrushAdjustmentActiveChange = { active, label ->
-                            viewModel.setBrushStampAdjustmentPreview(active, label)
-                        }
-                    ),
-                    viewport = ViewportActions(
-                        onUndo = { canvasView.undo() },
-                        onRedo = { canvasView.redo() },
-                        onToggleFlipCanvas = { viewModel.toggleCanvasFlip(canvasView) },
-                        onToggleZoom50or100 = { viewModel.toggleZoom50or100(canvasView) },
-                        onToggleZoomLock = { viewModel.toggleZoomLock(canvasView) },
-                        onCycleRotation90 = { viewModel.cycleRotation90(canvasView) },
-                        onToggleRotationLock = { viewModel.toggleRotationLock(canvasView) },
-                        onResetCanvas = { viewModel.resetCanvas(canvasView) },
-                        onToggleZenMode = { viewModel.setZenMode(it) },
-                        onSetWindowsState = { viewModel.setWorkspaceWindows(it) }
-                    ),
-                    document = DocumentActions(
-                        onTitleChange = { viewModel.setDocumentTitle(it, canvasView, storageManager) },
-                        onCanvasBackgroundColorChange = { viewModel.setCanvasBackgroundColor(it, canvasView, storageManager) },
-                        onNewProjectClick = {
-                            viewModel.handleNewProjectClick(canvasView, storageManager) {
-                                viewModel.showToast("Created new project")
+                val actions = remember(canvasView, layerManager, importMiltonLauncher, importImageLauncher) {
+                    CanvasUiActions(
+                        onStabilizerChange = { viewModel.setStabilizer(it, canvasView) },
+                        tool = ToolActions(
+                            onBrushTypeChange = { viewModel.setBrushType(it, canvasView) },
+                            onBrushSizeChange = { viewModel.setBrushSize(it, canvasView) },
+                            onBrushOpacityChange = { viewModel.setBrushOpacity(it, canvasView) },
+                            onBrushHardnessChange = { viewModel.setBrushHardness(it, canvasView) },
+                            onBrushSpacingChange = { viewModel.setBrushSpacing(it, canvasView) },
+                            onBrushTiltChange = { viewModel.setBrushTilt(it, canvasView) },
+                            onBrushFlowChange = { viewModel.setBrushFlow(it, canvasView) },
+                            onBrushColorChange = { viewModel.setBrushColor(it, canvasView) },
+                            onSizeBezierConfigChange = { viewModel.setSizeBezierConfig(it, canvasView) },
+                            onSizeVelocityBezierConfigChange = { viewModel.setSizeVelocityBezierConfig(it, canvasView) },
+                            onOpacityBezierConfigChange = { viewModel.setOpacityBezierConfig(it, canvasView) },
+                            onOpacityVelocityBezierConfigChange = { viewModel.setOpacityVelocityBezierConfig(it, canvasView) },
+                            onHardnessBezierConfigChange = { viewModel.setHardnessBezierConfig(it, canvasView) },
+                            onHardnessVelocityBezierConfigChange = { viewModel.setHardnessVelocityBezierConfig(it, canvasView) },
+                            onFlowBezierConfigChange = { viewModel.setFlowBezierConfig(it, canvasView) },
+                            onFlowVelocityBezierConfigChange = { viewModel.setFlowVelocityBezierConfig(it, canvasView) },
+                            onTiltBezierConfigChange = { viewModel.setTiltBezierConfig(it, canvasView) },
+                            onTipRotationChange = { viewModel.setTipRotation(it, canvasView) },
+                            onBrushTipChange = { viewModel.setBrushTip(it, canvasView) },
+                            onGrainTypeChange = { viewModel.setGrainType(it, canvasView) },
+                            onGrainScaleChange = { viewModel.setGrainScale(it, canvasView) },
+                            onGrainDepthChange = { viewModel.setGrainDepth(it, canvasView) },
+                            onGrainRotationChange = { viewModel.setGrainRotation(it, canvasView) },
+                            onParticleNoiseChange = { viewModel.setParticleNoise(it, canvasView) },
+                            onMinDensityChange = { viewModel.setMinDensity(it, canvasView) },
+                            onMaxDensityChange = { viewModel.setMaxDensity(it, canvasView) },
+                            onBrushWetnessChange = { viewModel.setBrushWetness(it, canvasView) },
+                            onBrushMultiplyChange = { viewModel.setBrushMultiply(it, canvasView) },
+                            onBrushPoolingChange = { viewModel.setBrushPooling(it, canvasView) },
+                            onBrushSkipChange = { viewModel.setBrushSkip(it, canvasView) },
+                            onBrushJitterChange = { viewModel.setBrushJitter(it, canvasView) },
+                            onPaperBiteChange = { viewModel.setPaperBite(it, canvasView) },
+                            onBrushColorMixChange = { viewModel.setBrushColorMix(it, canvasView) },
+                            onBrushImpastoChange = { viewModel.setBrushImpasto(it, canvasView) },
+                            onSelectGraphitePreset = { viewModel.selectGraphitePreset(it, canvasView) },
+                            onSaveCustomPreset = { viewModel.saveCurrentAsPreset(it, canvasView) },
+                            onDeleteCustomPreset = { viewModel.deleteCustomPreset(it, canvasView) },
+                            onToggleEyedropper = { viewModel.toggleEyedropper(canvasView) },
+                            onToggleStrokePrediction = { viewModel.toggleStrokePrediction(canvasView) },
+                            onBrushAdjustmentActiveChange = { active, label ->
+                                viewModel.setBrushStampAdjustmentPreview(active, label)
                             }
-                        },
-                        onManualSave = {
-                            viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
-                                viewModel.showToast("Saved project to library")
-                            }
-                        },
-                        onLoadProject = { projId ->
-                            val target = storageManager.listSavedProjects().find { it.id == projId }
-                            val title = target?.title ?: "Project"
-                            viewModel.handleLoadProjectClick(canvasView, storageManager, projId, title) { loadedTitle ->
-                                viewModel.showToast("Loaded '$loadedTitle'")
-                            }
-                        },
-                        onDeleteSavedProject = { projId ->
-                            val target = storageManager.listSavedProjects().find { it.id == projId }
-                            val title = target?.title ?: "Project"
-                            viewModel.deleteProjectFromLibrary(storageManager, projId) {
-                                viewModel.showToast("Deleted '$title'")
-                            }
-                        },
-                        onMenuOpened = { viewModel.refreshProjectMetrics(storageManager) },
-                        onExportMilton = {
-                            viewModel.exportMiltonProject(canvasView, storageManager, this@MainActivity) { filename, saved ->
-                                if (saved) {
-                                    viewModel.showToast("Saved $filename to Downloads/Milton")
-                                } else {
-                                    viewModel.showToast("Could not save $filename to Downloads/Milton", isError = true)
+                        ),
+                        viewport = ViewportActions(
+                            onUndo = { canvasView.undo() },
+                            onRedo = { canvasView.redo() },
+                            onToggleFlipCanvas = { viewModel.toggleCanvasFlip(canvasView) },
+                            onToggleZoom50or100 = { viewModel.toggleZoom50or100(canvasView) },
+                            onToggleZoomLock = { viewModel.toggleZoomLock(canvasView) },
+                            onCycleRotation90 = { viewModel.cycleRotation90(canvasView) },
+                            onToggleRotationLock = { viewModel.toggleRotationLock(canvasView) },
+                            onResetCanvas = { viewModel.resetCanvas(canvasView) },
+                            onToggleZenMode = { viewModel.setZenMode(it) },
+                            onSetWindowsState = { viewModel.setWorkspaceWindows(it) }
+                        ),
+                        document = DocumentActions(
+                            onTitleChange = { viewModel.setDocumentTitle(it, canvasView, storageManager) },
+                            onCanvasBackgroundColorChange = { viewModel.setCanvasBackgroundColor(it, canvasView, storageManager) },
+                            onNewProjectClick = {
+                                viewModel.handleNewProjectClick(canvasView, storageManager) {
+                                    viewModel.showToast("Created new project")
                                 }
-                            }
-                        },
-                        onExportPng = {
-                            viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, true) { saved ->
-                                if (saved) {
-                                    viewModel.showToast("Saved PNG to Pictures/Milton")
-                                } else {
-                                    viewModel.showToast("Could not save PNG to Pictures/Milton", isError = true)
+                            },
+                            onManualSave = {
+                                viewModel.saveCurrentProjectToLibrary(canvasView, storageManager) {
+                                    viewModel.showToast("Saved project to library")
                                 }
-                            }
-                        },
-                        onExportJpg = {
-                            viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, false) { saved ->
-                                if (saved) {
-                                    viewModel.showToast("Saved JPG to Pictures/Milton")
-                                } else {
-                                    viewModel.showToast("Could not save JPG to Pictures/Milton", isError = true)
+                            },
+                            onLoadProject = { projId ->
+                                val target = storageManager.listSavedProjects().find { it.id == projId }
+                                val title = target?.title ?: "Project"
+                                viewModel.handleLoadProjectClick(canvasView, storageManager, projId, title) { loadedTitle ->
+                                    viewModel.showToast("Loaded '$loadedTitle'")
                                 }
-                            }
-                        },
-                        onImportMilton = { importMiltonLauncher.launch(arrayOf("*/*")) },
-                        onImportImage = { importImageLauncher.launch("image/*") },
-                        onTextInputActiveChanged = { token, active -> viewModel.setTextInputActive(token, active) },
-                        onShowKeyboardShortcuts = { viewModel.setModalDialog(CanvasModalDialog.KeyboardShortcuts) },
-                        onDismissModalDialog = { viewModel.dismissModalDialog() }
-                    ),
-                    layers = LayerActions(
-                        onSelectLayer = { id -> viewModel.selectLayer(id, canvasView) },
-                        onAddLayer = { viewModel.addNewLayer(canvasView) },
-                        onDeleteLayer = { id -> viewModel.deleteLayer(id, canvasView) },
-                        onMergeDownLayer = { id -> viewModel.mergeDownLayer(id, canvasView) },
-                        onClearLayer = { id ->
-                            canvasView.clearLayer(id)
-                            viewModel.markUnsavedChanges()
-                        },
-                        onRenameLayer = { id, newName ->
-                            layerManager.renameLayer(id, newName)
-                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
-                            viewModel.markUnsavedChanges()
-                        },
-                        onToggleLayerVisibility = { id, isVis ->
-                            layerManager.setLayerVisibility(id, isVis)
-                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
-                        },
-                        onLayerOpacityChange = { id, op ->
-                            layerManager.setLayerOpacity(id, op)
-                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
-                        },
-                        onMoveLayerUp = { id ->
-                            layerManager.moveLayerUp(id)
-                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
-                        },
-                        onMoveLayerDown = { id ->
-                            layerManager.moveLayerDown(id)
-                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
-                        },
-                        onReorderLayers = { newOrderIds ->
-                            layerManager.reorderLayersById(newOrderIds)
-                            viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
-                        },
-                        onToggleTransformLayer = { id -> viewModel.toggleTransformLayer(id, canvasView) },
-                        onLayersPanelVisibleChanged = { visible ->
-                            canvasView.renderer.setLayersPanelVisible(canvasView, visible)
-                        }
-                    ),
-                    transform = app.goodboy13.milton.ui.state.TransformActions(
-                        onUpdateTransform = { dx, dy, sx, sy, rot, flipH, flipV ->
-                            viewModel.updateTransform(dx, dy, sx, sy, rot, flipH, flipV, canvasView)
-                        },
-                        onCommitTransform = { viewModel.commitTransform(canvasView) },
-                        onCancelTransform = { viewModel.cancelTransform(canvasView) },
-                        onResetTransform = { viewModel.resetTransform(canvasView) }
-                    ),
-                    liquify = app.goodboy13.milton.ui.state.LiquifyActions(
-                        onEnterLiquify = { viewModel.enterLiquify(canvasView) },
-                        onCommitLiquify = { viewModel.commitLiquify(canvasView) },
-                        onCancelLiquify = { viewModel.cancelLiquify(canvasView) },
-                        onResetLiquify = { viewModel.resetLiquify(canvasView) },
-                        onModeChange = { mode -> viewModel.setLiquifyMode(mode, canvasView) },
-                        onSizeChange = { size -> viewModel.setLiquifyBrushSize(size, canvasView) },
-                        onStrengthChange = { strength -> viewModel.setLiquifyBrushStrength(strength, canvasView) },
-                        onToggleMeshGrid = { show -> viewModel.toggleLiquifyMeshGrid(show, canvasView) }
-                    ),
-                    timelapse = app.goodboy13.milton.ui.state.TimelapseActions(
-                        onEnabledChanged = { enabled -> viewModel.setTimelapseEnabled(enabled, canvasView) },
-                        onToggleAdjustArea = { viewModel.toggleTimelapseAdjustArea() },
-                        onUpdateCaptureRect = { rect -> viewModel.updateTimelapseCaptureRect(rect) },
-                        onDoneAdjusting = { viewModel.setTimelapseAdjustingArea(false) },
-                        onBeginMoveArea = {
-                            if (!viewModel.beginTimelapseMoveArea(canvasView)) {
-                                viewModel.showToast("Capture frame exceeds window", isError = true)
-                            }
-                        },
-                        onUpdateMovePosition = { l, t -> viewModel.updateTimelapseMovePosition(l, t) },
-                        onConfirmMoveArea = { viewModel.confirmTimelapseMoveArea() },
-                        onCancelMoveArea = { viewModel.cancelTimelapseMoveArea() },
-                        onRequestStartDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseStart) },
-                        onStart = { quality ->
-                            viewModel.dismissModalDialog()
-                            viewModel.startTimelapse(quality, canvasView)
-                            viewModel.showToast("Timelapse started")
-                        },
-                        onPause = { viewModel.pauseTimelapse() },
-                        onResume = { viewModel.resumeTimelapse(canvasView) },
-                        onStop = { viewModel.stopTimelapse() },
-                        onRequestExportDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseExport) },
-                        onExport = { cfg ->
-                            viewModel.dismissModalDialog()
-                            viewModel.showToast("Exporting timelapse MP4…")
-                            viewModel.exportTimelapseMp4(
-                                context = this@MainActivity,
-                                config = cfg,
-                                onComplete = { savedToMovies ->
-                                    if (savedToMovies) {
-                                        viewModel.showToast("Saved MP4 to Movies/Milton")
+                            },
+                            onDeleteSavedProject = { projId ->
+                                val target = storageManager.listSavedProjects().find { it.id == projId }
+                                val title = target?.title ?: "Project"
+                                viewModel.deleteProjectFromLibrary(storageManager, projId) {
+                                    viewModel.showToast("Deleted '$title'")
+                                }
+                            },
+                            onMenuOpened = { viewModel.refreshProjectMetrics(storageManager) },
+                            onExportMilton = {
+                                viewModel.exportMiltonProject(canvasView, storageManager, this@MainActivity) { filename, saved ->
+                                    if (saved) {
+                                        viewModel.showToast("Saved $filename to Downloads/Milton")
                                     } else {
-                                        viewModel.showToast("Exported MP4 (could not save to Movies/Milton)", isError = true)
+                                        viewModel.showToast("Could not save $filename to Downloads/Milton", isError = true)
                                     }
-                                },
-                                onError = { msg ->
-                                    viewModel.showToast("Export failed: $msg", isError = true)
                                 }
-                            )
-                        },
-                        onCancelExport = { viewModel.cancelTimelapseExport() },
-                        onRequestClearDialog = {
-                            viewModel.clearTimelapse()
-                            viewModel.showToast("Cleared timelapse frames")
-                        },
-                        onConfirmClear = {
-                            viewModel.dismissModalDialog()
-                            viewModel.clearTimelapse()
-                            viewModel.showToast("Cleared timelapse frames")
-                        }
+                            },
+                            onExportPng = {
+                                viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, true) { saved ->
+                                    if (saved) {
+                                        viewModel.showToast("Saved PNG to Pictures/Milton")
+                                    } else {
+                                        viewModel.showToast("Could not save PNG to Pictures/Milton", isError = true)
+                                    }
+                                }
+                            },
+                            onExportJpg = {
+                                viewModel.exportArtworkImage(canvasView, storageManager, this@MainActivity, false) { saved ->
+                                    if (saved) {
+                                        viewModel.showToast("Saved JPG to Pictures/Milton")
+                                    } else {
+                                        viewModel.showToast("Could not save JPG to Pictures/Milton", isError = true)
+                                    }
+                                }
+                            },
+                            onImportMilton = { importMiltonLauncher.launch(arrayOf("*/*")) },
+                            onImportImage = { importImageLauncher.launch("image/*") },
+                            onTextInputActiveChanged = { token, active -> viewModel.setTextInputActive(token, active) },
+                            onShowKeyboardShortcuts = { viewModel.setModalDialog(CanvasModalDialog.KeyboardShortcuts) },
+                            onDismissModalDialog = { viewModel.dismissModalDialog() }
+                        ),
+                        layers = LayerActions(
+                            onSelectLayer = { id -> viewModel.selectLayer(id, canvasView) },
+                            onAddLayer = { viewModel.addNewLayer(canvasView) },
+                            onDeleteLayer = { id -> viewModel.deleteLayer(id, canvasView) },
+                            onMergeDownLayer = { id -> viewModel.mergeDownLayer(id, canvasView) },
+                            onClearLayer = { id ->
+                                canvasView.clearLayer(id)
+                                viewModel.markUnsavedChanges()
+                            },
+                            onRenameLayer = { id, newName ->
+                                layerManager.renameLayer(id, newName)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                                viewModel.markUnsavedChanges()
+                            },
+                            onToggleLayerVisibility = { id, isVis ->
+                                layerManager.setLayerVisibility(id, isVis)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onLayerOpacityChange = { id, op ->
+                                layerManager.setLayerOpacity(id, op)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onMoveLayerUp = { id ->
+                                layerManager.moveLayerUp(id)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onMoveLayerDown = { id ->
+                                layerManager.moveLayerDown(id)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onReorderLayers = { newOrderIds ->
+                                layerManager.reorderLayersById(newOrderIds)
+                                viewModel.updateLayers(layerManager.layers.toList(), layerManager.activeLayerId, canvasView)
+                            },
+                            onToggleTransformLayer = { id -> viewModel.toggleTransformLayer(id, canvasView) },
+                            onLayersPanelVisibleChanged = { visible ->
+                                canvasView.renderer.setLayersPanelVisible(canvasView, visible)
+                            }
+                        ),
+                        transform = app.goodboy13.milton.ui.state.TransformActions(
+                            onUpdateTransform = { dx, dy, sx, sy, rot, flipH, flipV ->
+                                viewModel.updateTransform(dx, dy, sx, sy, rot, flipH, flipV, canvasView)
+                            },
+                            onCommitTransform = { viewModel.commitTransform(canvasView) },
+                            onCancelTransform = { viewModel.cancelTransform(canvasView) },
+                            onResetTransform = { viewModel.resetTransform(canvasView) }
+                        ),
+                        liquify = app.goodboy13.milton.ui.state.LiquifyActions(
+                            onEnterLiquify = { viewModel.enterLiquify(canvasView) },
+                            onCommitLiquify = { viewModel.commitLiquify(canvasView) },
+                            onCancelLiquify = { viewModel.cancelLiquify(canvasView) },
+                            onResetLiquify = { viewModel.resetLiquify(canvasView) },
+                            onModeChange = { mode -> viewModel.setLiquifyMode(mode, canvasView) },
+                            onSizeChange = { size -> viewModel.setLiquifyBrushSize(size, canvasView) },
+                            onStrengthChange = { strength -> viewModel.setLiquifyBrushStrength(strength, canvasView) },
+                            onToggleMeshGrid = { show -> viewModel.toggleLiquifyMeshGrid(show, canvasView) }
+                        ),
+                        timelapse = app.goodboy13.milton.ui.state.TimelapseActions(
+                            onEnabledChanged = { enabled -> viewModel.setTimelapseEnabled(enabled, canvasView) },
+                            onToggleAdjustArea = { viewModel.toggleTimelapseAdjustArea() },
+                            onUpdateCaptureRect = { rect -> viewModel.updateTimelapseCaptureRect(rect) },
+                            onDoneAdjusting = { viewModel.setTimelapseAdjustingArea(false) },
+                            onBeginMoveArea = {
+                                if (!viewModel.beginTimelapseMoveArea(canvasView)) {
+                                    viewModel.showToast("Capture frame exceeds window", isError = true)
+                                }
+                            },
+                            onUpdateMovePosition = { l, t -> viewModel.updateTimelapseMovePosition(l, t) },
+                            onConfirmMoveArea = { viewModel.confirmTimelapseMoveArea() },
+                            onCancelMoveArea = { viewModel.cancelTimelapseMoveArea() },
+                            onRequestStartDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseStart) },
+                            onStart = { quality ->
+                                viewModel.dismissModalDialog()
+                                viewModel.startTimelapse(quality, canvasView)
+                                viewModel.showToast("Timelapse started")
+                            },
+                            onPause = { viewModel.pauseTimelapse() },
+                            onResume = { viewModel.resumeTimelapse(canvasView) },
+                            onStop = { viewModel.stopTimelapse() },
+                            onRequestExportDialog = { viewModel.setModalDialog(CanvasModalDialog.TimelapseExport) },
+                            onExport = { cfg ->
+                                viewModel.dismissModalDialog()
+                                viewModel.showToast("Exporting timelapse MP4…")
+                                viewModel.exportTimelapseMp4(
+                                    context = this@MainActivity,
+                                    config = cfg,
+                                    onComplete = { savedToMovies ->
+                                        if (savedToMovies) {
+                                            viewModel.showToast("Saved MP4 to Movies/Milton")
+                                        } else {
+                                            viewModel.showToast("Exported MP4 (could not save to Movies/Milton)", isError = true)
+                                        }
+                                    },
+                                    onError = { msg ->
+                                        viewModel.showToast("Export failed: $msg", isError = true)
+                                    }
+                                )
+                            },
+                            onCancelExport = { viewModel.cancelTimelapseExport() },
+                            onRequestClearDialog = {
+                                viewModel.clearTimelapse()
+                                viewModel.showToast("Cleared timelapse frames")
+                            },
+                            onConfirmClear = {
+                                viewModel.dismissModalDialog()
+                                viewModel.clearTimelapse()
+                                viewModel.showToast("Cleared timelapse frames")
+                            }
+                        )
                     )
-                )
+                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     AndroidView(

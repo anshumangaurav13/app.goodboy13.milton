@@ -244,7 +244,12 @@ class CanvasViewModel : ViewModel() {
         }
 
         canvasView.onViewportChanged = { zoom, rot ->
-            viewModelScope.launch(Dispatchers.Main) {
+            // The view already posts to the main thread. Only selection overlays need
+            // pan-only revisions, since the GL surface handles normal panning itself.
+            val state = _uiState.value
+            if (state.selectionState !is SelectionState.Idle ||
+                zoom != state.viewport.zoomLevel || rot != state.viewport.rotationDegrees
+            ) {
                 onViewportChanged(zoom, rot)
             }
         }
