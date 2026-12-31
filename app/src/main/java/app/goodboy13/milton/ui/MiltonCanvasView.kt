@@ -406,6 +406,22 @@ class MiltonCanvasView @JvmOverloads constructor(
             renderer.setPaperBite(clamped)
         }
 
+    var brushColorMix: Float
+        get() = brushEngine.properties.colorMix
+        set(value) {
+            val clamped = value.coerceIn(0f, 1f)
+            brushEngine.properties.colorMix = clamped
+            renderer.setColorMix(clamped)
+        }
+
+    var brushImpasto: Float
+        get() = brushEngine.properties.impasto
+        set(value) {
+            val clamped = value.coerceIn(0f, 1f)
+            brushEngine.properties.impasto = clamped
+            renderer.setImpasto(clamped)
+        }
+
     private fun dispatchFrontBufferUpdate(startHead: Long, isEraser: Boolean, pressure: Float) {
         val addedCount = (strokeRingBuffer.headIndex - startHead).toInt()
         val canPredict = isStrokePredictionEnabled && !isEraser
@@ -472,6 +488,8 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.setWetness(brushEngine.properties.wetness)
         renderer.setMultiply(brushEngine.properties.multiply)
         renderer.setPaperBite(brushEngine.properties.paperBite)
+        renderer.setColorMix(brushEngine.properties.colorMix)
+        renderer.setImpasto(brushEngine.properties.impasto)
     }
 
     var backgroundColorRgb: Int
@@ -754,6 +772,8 @@ class MiltonCanvasView @JvmOverloads constructor(
         renderer.setWetness(brushEngine.properties.wetness)
         renderer.setMultiply(brushEngine.properties.multiply)
         renderer.setPaperBite(brushEngine.properties.paperBite)
+        renderer.setColorMix(brushEngine.properties.colorMix)
+        renderer.setImpasto(brushEngine.properties.impasto)
     }
 
     fun saveToolPreferences(context: Context) {

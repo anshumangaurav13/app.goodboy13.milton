@@ -60,6 +60,8 @@ data class ToolUiState(
     val brushSkip: Float = BrushDefaults.getDefaultSkip(BrushType.PENCIL),
     val brushJitter: Float = BrushDefaults.getDefaultJitter(BrushType.PENCIL),
     val paperBite: Float = BrushDefaults.getDefaultPaperBite(BrushType.PENCIL),
+    val brushColorMix: Float = BrushDefaults.getDefaultColorMix(BrushType.PENCIL),
+    val brushImpasto: Float = BrushDefaults.getDefaultImpasto(BrushType.PENCIL),
     val activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     val activePaintPreset: String = BrushDefaults.DEFAULT_PAINT_PRESET,
     val customPresets: List<app.goodboy13.milton.core.constants.GraphitePreset> = emptyList(),

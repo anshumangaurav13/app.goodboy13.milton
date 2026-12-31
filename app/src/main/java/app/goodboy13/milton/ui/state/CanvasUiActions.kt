@@ -41,6 +41,8 @@ data class ToolActions(
     val onBrushSkipChange: (Float) -> Unit = {},
     val onBrushJitterChange: (Float) -> Unit = {},
     val onPaperBiteChange: (Float) -> Unit = {},
+    val onBrushColorMixChange: (Float) -> Unit = {},
+    val onBrushImpastoChange: (Float) -> Unit = {},
     val onSelectGraphitePreset: (app.goodboy13.milton.core.constants.GraphitePreset) -> Unit = {},
     val onSaveCustomPreset: (String) -> Unit = {},
     val onDeleteCustomPreset: (String) -> Unit = {},

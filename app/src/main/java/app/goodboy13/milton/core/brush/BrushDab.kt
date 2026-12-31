@@ -70,6 +70,8 @@ data class BrushProperties(
     var skip: Float = BrushDefaults.getDefaultSkip(BrushType.PENCIL),
     var jitter: Float = BrushDefaults.getDefaultJitter(BrushType.PENCIL),
     var paperBite: Float = BrushDefaults.getDefaultPaperBite(BrushType.PENCIL),
+    var colorMix: Float = BrushDefaults.getDefaultColorMix(BrushType.PENCIL),
+    var impasto: Float = BrushDefaults.getDefaultImpasto(BrushType.PENCIL),
     var activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     var activePaintPreset: String = BrushDefaults.DEFAULT_PAINT_PRESET,
     var pencilTip: BrushTip = BrushTip.GRAPHITE,
@@ -130,6 +132,8 @@ data class BrushProperties(
     private val savedSkips = BrushType.values().associateWith { BrushDefaults.getDefaultSkip(it) }.toMutableMap()
     private val savedJitters = BrushType.values().associateWith { BrushDefaults.getDefaultJitter(it) }.toMutableMap()
     private val savedPaperBites = BrushType.values().associateWith { BrushDefaults.getDefaultPaperBite(it) }.toMutableMap()
+    private val savedColorMixes = BrushType.values().associateWith { BrushDefaults.getDefaultColorMix(it) }.toMutableMap()
+    private val savedImpastos = BrushType.values().associateWith { BrushDefaults.getDefaultImpasto(it) }.toMutableMap()
 
     fun applyGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset) {
         if (brushType == BrushType.PAINTBRUSH) {
@@ -158,6 +162,8 @@ data class BrushProperties(
         skip = preset.skip
         jitter = preset.jitter
         paperBite = preset.paperBite
+        colorMix = preset.colorMix
+        impasto = preset.impasto
         tilt = preset.tilt
         flow = preset.flow
         sizeBezierConfig = preset.sizeBezier
@@ -201,6 +207,8 @@ data class BrushProperties(
             savedSkips[brushType] = skip
             savedJitters[brushType] = jitter
             savedPaperBites[brushType] = paperBite
+            savedColorMixes[brushType] = colorMix
+            savedImpastos[brushType] = impasto
         }
 
         brushType = type
@@ -231,6 +239,8 @@ data class BrushProperties(
         skip = savedSkips[type] ?: BrushDefaults.getDefaultSkip(type)
         jitter = savedJitters[type] ?: BrushDefaults.getDefaultJitter(type)
         paperBite = savedPaperBites[type] ?: BrushDefaults.getDefaultPaperBite(type)
+        colorMix = savedColorMixes[type] ?: BrushDefaults.getDefaultColorMix(type)
+        impasto = savedImpastos[type] ?: BrushDefaults.getDefaultImpasto(type)
 
         val preset = BrushDefaults.getPreset(type)
         spacing = if (type == BrushType.PAINTBRUSH) {
@@ -279,6 +289,8 @@ data class BrushProperties(
             savedSkips[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolSkip(context, t, savedSkips[t] ?: BrushDefaults.getDefaultSkip(t))
             savedJitters[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolJitter(context, t, savedJitters[t] ?: BrushDefaults.getDefaultJitter(t))
             savedPaperBites[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolPaperBite(context, t, savedPaperBites[t] ?: BrushDefaults.getDefaultPaperBite(t))
+            savedColorMixes[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolColorMix(context, t, savedColorMixes[t] ?: BrushDefaults.getDefaultColorMix(t))
+            savedImpastos[t] = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolImpasto(context, t, savedImpastos[t] ?: BrushDefaults.getDefaultImpasto(t))
         }
         val loadedPreset = app.goodboy13.milton.core.preferences.ToolPreferences.loadToolActivePreset(
             context,
@@ -344,6 +356,8 @@ data class BrushProperties(
         savedSkips[brushType] = skip
         savedJitters[brushType] = jitter
         savedPaperBites[brushType] = paperBite
+        savedColorMixes[brushType] = colorMix
+        savedImpastos[brushType] = impasto
         app.goodboy13.milton.core.preferences.ToolPreferences.saveToolActivePreset(context, activePreset)
         app.goodboy13.milton.core.preferences.ToolPreferences.saveActivePaintPreset(context, activePaintPreset)
         app.goodboy13.milton.core.preferences.ToolPreferences.savePencilTip(context, pencilTip)
@@ -380,6 +394,8 @@ data class BrushProperties(
             savedSkips[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolSkip(context, t, it) }
             savedJitters[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolJitter(context, t, it) }
             savedPaperBites[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolPaperBite(context, t, it) }
+            savedColorMixes[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolColorMix(context, t, it) }
+            savedImpastos[t]?.let { app.goodboy13.milton.core.preferences.ToolPreferences.saveToolImpasto(context, t, it) }
         }
     }
 }

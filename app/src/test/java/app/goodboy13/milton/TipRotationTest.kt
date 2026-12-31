@@ -21,7 +21,7 @@ class TipRotationTest {
     fun directionalPresetsFollowByDefaultAndCustomOptOutSurvivesSaving() {
         val props = BrushProperties()
         assertTrue(props.tipRotation.followStylus)
-        val fixed = setOf("Hard Pencil", "Fine Ink", "Ball Pen", "Soft Airbrush")
+        val fixed = setOf("Hard Pencil", "Mech 0.5", "Fine Ink", "Ball Pen", "Fountain Stub", "Soft Airbrush")
         for (preset in BrushDefaults.GRAPHITE_PRESETS) {
             props.applyGraphitePreset(preset)
             assertEquals(preset.name, preset.name !in fixed, props.tipRotation.followStylus)

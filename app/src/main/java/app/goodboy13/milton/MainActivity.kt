@@ -290,6 +290,8 @@ class MainActivity : ComponentActivity() {
                         onBrushSkipChange = { viewModel.setBrushSkip(it, canvasView) },
                         onBrushJitterChange = { viewModel.setBrushJitter(it, canvasView) },
                         onPaperBiteChange = { viewModel.setPaperBite(it, canvasView) },
+                        onBrushColorMixChange = { viewModel.setBrushColorMix(it, canvasView) },
+                        onBrushImpastoChange = { viewModel.setBrushImpasto(it, canvasView) },
                         onSelectGraphitePreset = { viewModel.selectGraphitePreset(it, canvasView) },
                         onSaveCustomPreset = { viewModel.saveCurrentAsPreset(it, canvasView) },
                         onDeleteCustomPreset = { viewModel.deleteCustomPreset(it, canvasView) },

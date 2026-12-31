@@ -333,6 +333,22 @@ object ToolPreferences {
         return getPrefs(context).getFloat("paper_bite_${type.name}", defaultPaperBite)
     }
 
+    fun saveToolColorMix(context: Context, type: BrushType, colorMix: Float) {
+        getPrefs(context).edit().putFloat("color_mix_${type.name}", colorMix).apply()
+    }
+
+    fun loadToolColorMix(context: Context, type: BrushType, defaultColorMix: Float = BrushDefaults.getDefaultColorMix(type)): Float {
+        return getPrefs(context).getFloat("color_mix_${type.name}", defaultColorMix)
+    }
+
+    fun saveToolImpasto(context: Context, type: BrushType, impasto: Float) {
+        getPrefs(context).edit().putFloat("impasto_${type.name}", impasto).apply()
+    }
+
+    fun loadToolImpasto(context: Context, type: BrushType, defaultImpasto: Float = BrushDefaults.getDefaultImpasto(type)): Float {
+        return getPrefs(context).getFloat("impasto_${type.name}", defaultImpasto)
+    }
+
     fun saveToolActivePreset(context: Context, preset: String) {
         getPrefs(context).edit().putString("active_graphite_preset", preset).apply()
     }
@@ -402,6 +418,8 @@ object ToolPreferences {
                 put("skip", p.skip.toDouble())
                 put("jitter", p.jitter.toDouble())
                 put("paperBite", p.paperBite.toDouble())
+                put("colorMix", p.colorMix.toDouble())
+                put("impasto", p.impasto.toDouble())
                 put("isCustom", true)
 
                 put("sizeBezier", bezierToJson(p.sizeBezier))
@@ -466,6 +484,8 @@ object ToolPreferences {
                         skip = obj.optDouble("skip", 0.0).toFloat(),
                         jitter = obj.optDouble("jitter", 0.0).toFloat(),
                         paperBite = obj.optDouble("paperBite", 0.0).toFloat(),
+                        colorMix = obj.optDouble("colorMix", 0.0).toFloat(),
+                        impasto = obj.optDouble("impasto", 0.0).toFloat(),
                         isCustom = true
                     )
                 )

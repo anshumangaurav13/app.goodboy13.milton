@@ -17,27 +17,82 @@ class StrokeCompositeShader {
 
     companion object {
         const val WET_INK_GLSL = """
+            vec4 applyImpastoLighting(
+                vec4 stroke,
+                sampler2D heightTex,
+                vec2 uv,
+                vec2 stepUv,
+                float impasto,
+                int hasHeight
+            ) {
+                if (impasto <= 0.005 || hasHeight == 0 || stroke.a <= 0.002) {
+                    return stroke;
+                }
+                vec2 off = stepUv * 1.6;
+                float hL = texture(heightTex, uv - vec2(off.x, 0.0)).r;
+                float hR = texture(heightTex, uv + vec2(off.x, 0.0)).r;
+                float hU = texture(heightTex, uv + vec2(0.0, off.y)).r;
+                float hD = texture(heightTex, uv - vec2(0.0, off.y)).r;
+                float mask = texture(heightTex, uv).g;
+                float gain = (3.0 + 3.2 * impasto) * mask;
+                vec3 n = normalize(vec3((hL - hR) * gain, (hD - hU) * gain, 1.0));
+                vec3 L = normalize(vec3(-0.52, 0.58, 0.63));
+                vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));
+                float diff = dot(n, L) - L.z;
+                float baseSpec = pow(max(H.z, 0.0), 22.0);
+                float spec = max(0.0, pow(max(dot(n, H), 0.0), 22.0) - baseSpec) * 0.36 * impasto * mask;
+                vec3 unpremul = stroke.rgb / max(stroke.a, 0.001);
+                vec3 lit = clamp(unpremul * (1.0 + diff * 0.42 * impasto) + vec3(1.0, 0.98, 0.93) * spec, 0.0, 1.0);
+                return vec4(lit * stroke.a, stroke.a);
+            }
+
             vec4 applyWetContourEdge(sampler2D strokeTex, vec2 uv, vec2 stepUv, float wetness, vec4 rawStroke) {
                 if (wetness <= 0.005) {
                     return rawStroke;
                 }
-                float aL = texture(strokeTex, uv - vec2(stepUv.x, 0.0)).a;
-                float aR = texture(strokeTex, uv + vec2(stepUv.x, 0.0)).a;
-                float aU = texture(strokeTex, uv - vec2(0.0, stepUv.y)).a;
-                float aD = texture(strokeTex, uv + vec2(0.0, stepUv.y)).a;
-                float minNeighborA = min(min(aL, aR), min(aU, aD));
+                // 12-tap dual-ring smooth neighborhood average for authentic soft coffee-ring backrun
+                // without spiking on grain pores or creating 2px digital outlines.
+                vec2 r1 = stepUv * 2.5;
+                vec2 r2 = stepUv * 7.2;
+                float aInner = (
+                    texture(strokeTex, uv + vec2( r1.x,  r1.y)).a +
+                    texture(strokeTex, uv + vec2(-r1.x,  r1.y)).a +
+                    texture(strokeTex, uv + vec2( r1.x, -r1.y)).a +
+                    texture(strokeTex, uv + vec2(-r1.x, -r1.y)).a
+                ) * 0.25;
+                float d2 = 0.70710678;
+                float aOuter = (
+                    texture(strokeTex, uv + vec2( r2.x, 0.0)).a +
+                    texture(strokeTex, uv + vec2(-r2.x, 0.0)).a +
+                    texture(strokeTex, uv + vec2(0.0,  r2.y)).a +
+                    texture(strokeTex, uv + vec2(0.0, -r2.y)).a +
+                    texture(strokeTex, uv + vec2( r2.x * d2,  r2.y * d2)).a +
+                    texture(strokeTex, uv + vec2(-r2.x * d2,  r2.y * d2)).a +
+                    texture(strokeTex, uv + vec2( r2.x * d2, -r2.y * d2)).a +
+                    texture(strokeTex, uv + vec2(-r2.x * d2, -r2.y * d2)).a
+                ) * 0.125;
+                float surround = mix(aOuter, aInner, 0.25);
 
-                // Capillary drying rim strictly along the outer boundary of the stroke
-                float rim = clamp((rawStroke.a - minNeighborA) * 2.2, 0.0, 1.0);
+                float grad = max(0.0, rawStroke.a - surround);
+                float rel = grad / max(rawStroke.a, 0.14);
+                float rim = smoothstep(0.04, 0.42, rel) * smoothstep(0.02, 0.24, rawStroke.a);
+
+                // Beer-Lambert optical concentration deepens hue luminously instead of muddying with grey.
                 vec3 unpremul = rawStroke.rgb / max(rawStroke.a, 0.001);
-                float interiorDilution = 1.0 - 0.14 * wetness;
-                float edgeAccum = interiorDilution + 0.55 * wetness * rim;
-                float wetAlpha = clamp(rawStroke.a * edgeAccum, 0.0, 1.0);
-                vec3 rimDarkened = clamp(unpremul * (1.0 - 0.24 * wetness * rim), 0.0, 1.0);
-                return vec4(rimDarkened * wetAlpha, wetAlpha);
+                float conc = 1.0 + 0.72 * wetness * rim;
+                vec3 rimDeep = clamp(exp(log(max(unpremul, vec3(0.008))) * conc), 0.0, 1.0);
+                float interiorDilution = 1.0 - 0.18 * wetness;
+                float wetAlpha = clamp(rawStroke.a * (interiorDilution + 0.56 * wetness * rim), 0.0, 1.0);
+                return vec4(rimDeep * wetAlpha, wetAlpha);
             }
 
-            vec4 compositeWetAndMultiplyInk(vec4 dst, vec4 stroke, float wetness, float multiply) {
+            vec4 compositeWetAndMultiplyInk(
+                vec4 dst,
+                vec4 stroke,
+                float wetness,
+                float multiply,
+                float colorMix
+            ) {
                 if (dst.a <= 0.001) {
                     return stroke;
                 }
@@ -47,12 +102,25 @@ class StrokeCompositeShader {
 
                 vec3 srcUnpremul = stroke.rgb / max(strokeAlpha, 0.001);
                 vec3 dstUnpremul = dst.rgb / max(dstAlpha, 0.001);
+                vec3 effectiveSrcRgb = srcUnpremul;
 
-                // Optical interaction with underlying pigment on the current layer:
-                // Beer-Lambert subtractive dye absorption + subtle wet pigment pickup
-                vec3 glazeColor = srcUnpremul * mix(vec3(1.0), dstUnpremul, 0.65 * dstAlpha);
-                vec3 mixedColor = mix(glazeColor, mix(srcUnpremul, dstUnpremul, 0.35), 0.30 * dstAlpha);
-                vec3 effectiveSrcRgb = mix(srcUnpremul, mixedColor, wetness);
+                // Kubelka-Munk / Beer-Lambert subtractive optical absorption (Yellow + Blue -> vibrant Green).
+                if (wetness > 0.005 || colorMix > 0.005) {
+                    vec3 srcAbs = -log(max(srcUnpremul, vec3(0.008)));
+                    vec3 dstAbs = -log(max(dstUnpremul, vec3(0.008)));
+                    if (wetness > 0.005) {
+                        vec3 kmGlaze = clamp(exp(-(srcAbs + dstAbs * (0.60 * dstAlpha))), 0.0, 1.0);
+                        vec3 kmWetMix = clamp(exp(-mix(srcAbs, dstAbs, 0.36 * dstAlpha)), 0.0, 1.0);
+                        vec3 wetOptical = mix(kmGlaze, kmWetMix, 0.30 * wetness);
+                        effectiveSrcRgb = mix(effectiveSrcRgb, wetOptical, wetness);
+                    }
+                    if (colorMix > 0.005) {
+                        float oilWeight = clamp(colorMix * 0.68 * dstAlpha * (1.0 - strokeAlpha * 0.32), 0.0, 0.82);
+                        vec3 curAbs = -log(max(effectiveSrcRgb, vec3(0.008)));
+                        vec3 kmOil = clamp(exp(-mix(curAbs, dstAbs, oilWeight)), 0.0, 1.0);
+                        effectiveSrcRgb = kmOil;
+                    }
+                }
 
                 // Alpha-aware Porter-Duff Multiply blend weighted by [multiply]
                 vec3 multColor = dstUnpremul * effectiveSrcRgb;
@@ -70,8 +138,12 @@ class StrokeCompositeShader {
     private var vboId: Int = 0
 
     private var uStrokeTextureLoc: Int = -1
+    private var uHeightTextureLoc: Int = -1
+    private var uHasHeightLoc: Int = -1
     private var uWetnessLoc: Int = -1
     private var uMultiplyLoc: Int = -1
+    private var uColorMixLoc: Int = -1
+    private var uImpastoLoc: Int = -1
     private var uTexelSizeLoc: Int = -1
 
     var usesFramebufferFetch: Boolean = false
@@ -95,8 +167,12 @@ class StrokeCompositeShader {
             in vec2 vTexCoord;
 
             uniform sampler2D uStrokeTexture;
+            uniform sampler2D uHeightTexture;
+            uniform int uHasHeight;
             uniform float uWetness;
             uniform float uMultiply;
+            uniform float uColorMix;
+            uniform float uImpasto;
             uniform vec2 uTexelSize;
 
             layout(location = 0) inout vec4 fragColor;
@@ -107,8 +183,9 @@ class StrokeCompositeShader {
                 vec4 rawStroke = texture(uStrokeTexture, vTexCoord);
                 if (rawStroke.a <= 0.001) discard;
 
-                vec4 stroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize * 2.0, uWetness, rawStroke);
-                fragColor = compositeWetAndMultiplyInk(fragColor, stroke, uWetness, uMultiply);
+                vec4 wetStroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize, uWetness, rawStroke);
+                vec4 litStroke = applyImpastoLighting(wetStroke, uHeightTexture, vTexCoord, uTexelSize, uImpasto, uHasHeight);
+                fragColor = compositeWetAndMultiplyInk(fragColor, litStroke, uWetness, uMultiply, uColorMix);
             }
         """.trimIndent()
 
@@ -117,7 +194,10 @@ class StrokeCompositeShader {
             precision highp float;
             in vec2 vTexCoord;
             uniform sampler2D uStrokeTexture;
+            uniform sampler2D uHeightTexture;
+            uniform int uHasHeight;
             uniform float uWetness;
+            uniform float uImpasto;
             uniform vec2 uTexelSize;
             out vec4 fragColor;
 
@@ -126,7 +206,8 @@ class StrokeCompositeShader {
             void main() {
                 vec4 rawStroke = texture(uStrokeTexture, vTexCoord);
                 if (rawStroke.a <= 0.001) discard;
-                fragColor = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize * 2.0, uWetness, rawStroke);
+                vec4 wetStroke = applyWetContourEdge(uStrokeTexture, vTexCoord, uTexelSize, uWetness, rawStroke);
+                fragColor = applyImpastoLighting(wetStroke, uHeightTexture, vTexCoord, uTexelSize, uImpasto, uHasHeight);
             }
         """.trimIndent()
 
@@ -141,8 +222,12 @@ class StrokeCompositeShader {
         }
 
         uStrokeTextureLoc = GLES30.glGetUniformLocation(programId, "uStrokeTexture")
+        uHeightTextureLoc = GLES30.glGetUniformLocation(programId, "uHeightTexture")
+        uHasHeightLoc = GLES30.glGetUniformLocation(programId, "uHasHeight")
         uWetnessLoc = GLES30.glGetUniformLocation(programId, "uWetness")
         uMultiplyLoc = GLES30.glGetUniformLocation(programId, "uMultiply")
+        uColorMixLoc = GLES30.glGetUniformLocation(programId, "uColorMix")
+        uImpastoLoc = GLES30.glGetUniformLocation(programId, "uImpasto")
         uTexelSizeLoc = GLES30.glGetUniformLocation(programId, "uTexelSize")
 
         val vaos = IntArray(1)
@@ -181,6 +266,9 @@ class StrokeCompositeShader {
         strokeTextureId: Int,
         wetness: Float = 0f,
         multiply: Float = 0f,
+        colorMix: Float = 0f,
+        impasto: Float = 0f,
+        heightTextureId: Int = 0,
         tileSize: Int = TileCoord.TILE_SIZE
     ) {
         if (programId == 0) return
@@ -190,11 +278,22 @@ class StrokeCompositeShader {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, strokeTextureId)
         GLES30.glUniform1i(uStrokeTextureLoc, 0)
+        val hasHeight = heightTextureId != 0 && impasto > 0.005f
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasHeight) heightTextureId else 0)
+        if (uHeightTextureLoc != -1) GLES30.glUniform1i(uHeightTextureLoc, 1)
+        if (uHasHeightLoc != -1) GLES30.glUniform1i(uHasHeightLoc, if (hasHeight) 1 else 0)
         if (uWetnessLoc != -1) {
             GLES30.glUniform1f(uWetnessLoc, wetness.coerceIn(0f, 1f))
         }
         if (uMultiplyLoc != -1) {
             GLES30.glUniform1f(uMultiplyLoc, multiply.coerceIn(0f, 1f))
+        }
+        if (uColorMixLoc != -1) {
+            GLES30.glUniform1f(uColorMixLoc, colorMix.coerceIn(0f, 1f))
+        }
+        if (uImpastoLoc != -1) {
+            GLES30.glUniform1f(uImpastoLoc, impasto.coerceIn(0f, 1f))
         }
         if (uTexelSizeLoc != -1) {
             val inv = 1f / tileSize.coerceAtLeast(1).toFloat()
@@ -215,6 +314,9 @@ class StrokeCompositeShader {
         if (usesFramebufferFetch) {
             GLES30.glEnable(GLES30.GL_BLEND)
         }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
     }
 

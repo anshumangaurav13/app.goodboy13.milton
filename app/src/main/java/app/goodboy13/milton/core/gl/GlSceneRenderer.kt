@@ -75,6 +75,7 @@ class GlSceneRenderer {
     private var preAboveTexId: Int = 0
     private var activeLiveStrokeId: Long = Long.MIN_VALUE
     private var liveHasAboveLayers: Boolean = false
+    private var activeLiveUsesHeight: Boolean = false
     private var hasPrevPredBounds: Boolean = false
     private val prevPredBounds = floatArrayOf(0f, 0f, -1f, -1f)
     private val dirtyUnionBounds = FloatArray(4)
@@ -83,6 +84,10 @@ class GlSceneRenderer {
     private val tmpWorldVec = FloatArray(4)
     private val tmpClipVec = FloatArray(4)
     private val drawBuffers1 = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
+    private val drawBuffers2 = intArrayOf(
+        GLES30.GL_COLOR_ATTACHMENT0,
+        GLES30.GL_COLOR_ATTACHMENT1
+    )
     private val drawBuffers3 = intArrayOf(
         GLES30.GL_COLOR_ATTACHMENT0,
         GLES30.GL_COLOR_ATTACHMENT1,
@@ -151,7 +156,7 @@ class GlSceneRenderer {
 
         // Prefer RGBA16F for band-free low-flow Paint accumulation; fall back cleanly to RGBA8.
         configureStrokeColorTexture(scratchTextureId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE, useHalfFloat = true)
-        configureRgba8Texture(scratchBaseTexId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE, linear = false)
+        configureRgba8Texture(scratchBaseTexId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE, linear = true)
         configureRgba8Texture(scratchStateTexId, TileCoord.TILE_SIZE, TileCoord.TILE_SIZE, linear = false)
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, scratchFboId)
@@ -227,6 +232,14 @@ class GlSceneRenderer {
 
     fun setPaperBite(paperBite: Float) {
         dabShader.setPaperBite(paperBite)
+    }
+
+    fun setColorMix(colorMix: Float) {
+        dabShader.setColorMix(colorMix)
+    }
+
+    fun setImpasto(impasto: Float) {
+        dabShader.setImpasto(impasto)
     }
 
     fun computeFinalMvpMatrix(viewport: Viewport, bufferInfo: BufferInfo, transform: FloatArray): FloatArray {
@@ -416,7 +429,7 @@ class GlSceneRenderer {
         GLES30.glGenTextures(2, extraTexs, 0)
         liveBaseTexId = extraTexs[0]
         liveStateTexId = extraTexs[1]
-        configureRgba8Texture(liveBaseTexId, width, height, linear = false)
+        configureRgba8Texture(liveBaseTexId, width, height, linear = true)
         configureRgba8Texture(liveStateTexId, width, height, linear = false)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
         GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT1, GLES30.GL_TEXTURE_2D, liveBaseTexId, 0)
@@ -567,6 +580,7 @@ class GlSceneRenderer {
         // Once per stroke: snapshot layer separation & reset live/prediction stroke accumulators
         if (strokeId != activeLiveStrokeId || strokeId == 0L) {
             activeLiveStrokeId = strokeId
+            activeLiveUsesHeight = false
             hasPrevPredBounds = false
 
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
@@ -717,7 +731,10 @@ class GlSceneRenderer {
         // Pass 1: Accumulate new real dabs into liveStrokeFbo
         val isWetOrMultiply = dabShader.wetness > 0.005f || dabShader.multiply > 0.005f
         val isPaintStroke = count > 0 && (ringBuffer.getBrushMode(startHead) and 0xff) == 2
-        val useSelfMultiplyMrt = dabShader.multiply > 0.005f && dabShader.usesMrtFetch
+        // Wet strokes stay a unified wet wash puddle inside one stroke (prevents serrated pass cliffs!).
+        val useSelfMultiplyMrt = dabShader.multiply > 0.005f && dabShader.usesMrtFetch && dabShader.wetness <= 0.005f
+        val usePaintHeightMrt = isPaintStroke && !useSelfMultiplyMrt && dabShader.impasto > 0.005f && dabShader.usesPaintMrtFetch
+        if (usePaintHeightMrt) activeLiveUsesHeight = true
         val liveEnvelopeMode = when {
             isPaintStroke && !useSelfMultiplyMrt -> DabShader.ENVELOPE_PAINT_FLOW
             isWetOrMultiply -> DabShader.ENVELOPE_MAX
@@ -726,10 +743,10 @@ class GlSceneRenderer {
         if (count > 0) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, liveStrokeFboId)
             GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
-            if (useSelfMultiplyMrt) {
-                GLES30.glDrawBuffers(3, drawBuffers3, 0)
-            } else {
-                GLES30.glDrawBuffers(1, drawBuffers1, 0)
+            when {
+                useSelfMultiplyMrt -> GLES30.glDrawBuffers(3, drawBuffers3, 0)
+                usePaintHeightMrt -> GLES30.glDrawBuffers(2, drawBuffers2, 0)
+                else -> GLES30.glDrawBuffers(1, drawBuffers1, 0)
             }
             if (dabShader.usesFramebufferFetch) {
                 GLES30.glDisable(GLES30.GL_BLEND)
@@ -747,6 +764,7 @@ class GlSceneRenderer {
                 projectionMatrix = mvp,
                 useMaxEnvelope = isWetOrMultiply,
                 useSelfMultiplyMrt = useSelfMultiplyMrt,
+                usePaintHeightMrt = usePaintHeightMrt,
                 aaScale = computeLiveAaScale(viewport.zoom),
                 quadPadWorld = computeLiveQuadPadWorld(viewport.zoom),
                 envelopeMode = liveEnvelopeMode
@@ -773,7 +791,7 @@ class GlSceneRenderer {
                 }
             }
             dabShader.endBatch()
-            if (useSelfMultiplyMrt) {
+            if (useSelfMultiplyMrt || usePaintHeightMrt) {
                 GLES30.glDrawBuffers(1, drawBuffers1, 0)
             }
             if (!dabShader.usesFramebufferFetch) {
@@ -853,21 +871,24 @@ class GlSceneRenderer {
             applyScissorForBounds(dirtyUnionBounds, padPx, bufferInfo.width, bufferInfo.height)
         }
 
-        // Pass 2: Composite contour rim, current-layer multiply, and live prediction onto front buffer
+        // Pass 2: Composite contour rim, impasto relief, current-layer Kubelka-Munk mix/multiply, and live prediction
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, bufferInfo.frameBufferId)
         GLES30.glViewport(0, 0, bufferInfo.width, bufferInfo.height)
-        val stepPx = (2.0f * viewport.zoom).coerceAtLeast(0.5f)
+        val stepPx = viewport.zoom.coerceAtLeast(0.5f)
         liveWetCompositeShader.render(
             belowTexId = preBelowTexId,
             activeLayerTexId = preActiveTexId,
             liveStrokeTexId = liveStrokeTexId,
             aboveTexId = preAboveTexId,
             predStrokeTexId = predStrokeTexId,
+            heightTexId = if (activeLiveUsesHeight && dabShader.impasto > 0.005f) liveBaseTexId else 0,
             hasAboveLayers = liveHasAboveLayers,
             hasPrediction = hasNewPred,
             activeLayerOpacity = activeLayer.opacity,
             wetness = dabShader.wetness,
             multiply = dabShader.multiply,
+            colorMix = dabShader.colorMix,
+            impasto = dabShader.impasto,
             rimStepUvX = stepPx / wF,
             rimStepUvY = stepPx / hF
         )
@@ -1227,7 +1248,8 @@ class GlSceneRenderer {
                         val isWetOrMultiplyStroke = dabShader.wetness > 0.005f || dabShader.multiply > 0.005f
                         val firstSlot = nativeDabIndices[brushStart]
                         val isPaintStroke = (ringBuffer.getBrushModeBySlot(firstSlot) and 0xff) == 2
-                        val useSelfMultiplyMrt = dabShader.multiply > 0.005f && dabShader.usesMrtFetch
+                        val useSelfMultiplyMrt = dabShader.multiply > 0.005f && dabShader.usesMrtFetch && dabShader.wetness <= 0.005f
+                        val usePaintHeightMrt = isPaintStroke && !useSelfMultiplyMrt && dabShader.impasto > 0.005f && dabShader.usesPaintMrtFetch
                         val tileEnvelopeMode = when {
                             isPaintStroke && !useSelfMultiplyMrt -> DabShader.ENVELOPE_PAINT_FLOW
                             isWetOrMultiplyStroke -> DabShader.ENVELOPE_MAX
@@ -1239,8 +1261,10 @@ class GlSceneRenderer {
                         GLES30.glDrawBuffers(3, drawBuffers3, 0)
                         GLES30.glClearColor(0f, 0f, 0f, 0f)
                         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                        if (!useSelfMultiplyMrt) {
-                            GLES30.glDrawBuffers(1, drawBuffers1, 0)
+                        when {
+                            useSelfMultiplyMrt -> GLES30.glDrawBuffers(3, drawBuffers3, 0)
+                            usePaintHeightMrt -> GLES30.glDrawBuffers(2, drawBuffers2, 0)
+                            else -> GLES30.glDrawBuffers(1, drawBuffers1, 0)
                         }
 
                         if (dabShader.usesFramebufferFetch) {
@@ -1259,6 +1283,7 @@ class GlSceneRenderer {
                             tileOrthoMatrix,
                             useMaxEnvelope = isWetOrMultiplyStroke,
                             useSelfMultiplyMrt = useSelfMultiplyMrt,
+                            usePaintHeightMrt = usePaintHeightMrt,
                             envelopeMode = tileEnvelopeMode
                         )
                         for (k in 0 until brushCount) {
@@ -1286,7 +1311,7 @@ class GlSceneRenderer {
                             )
                         }
                         dabShader.endBatch()
-                        if (useSelfMultiplyMrt) {
+                        if (useSelfMultiplyMrt || usePaintHeightMrt) {
                             GLES30.glDrawBuffers(1, drawBuffers1, 0)
                         }
                         GLES30.glBlendEquation(GLES30.GL_FUNC_ADD)
@@ -1298,7 +1323,10 @@ class GlSceneRenderer {
                         strokeCompositeShader.render(
                             strokeTextureId = scratchTextureId,
                             wetness = dabShader.wetness,
-                            multiply = dabShader.multiply
+                            multiply = dabShader.multiply,
+                            colorMix = dabShader.colorMix,
+                            impasto = dabShader.impasto,
+                            heightTextureId = if (usePaintHeightMrt) scratchBaseTexId else 0
                         )
                     }
                 }

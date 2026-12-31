@@ -605,6 +605,7 @@ private class StrokePreviewScratch(val width: Int, val height: Int) {
     val basePremulG = FloatArray(count)
     val basePremulB = FloatArray(count)
     val grainCache = FloatArray(count)
+    val heightAccum = FloatArray(count)
     val bitmaps = arrayOf(
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888),
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -643,6 +644,8 @@ private fun renderStrokePreviewIntoScratch(
     skip: Float = 0f,
     jitter: Float = 0f,
     paperBite: Float = 0f,
+    colorMix: Float = 0f,
+    impasto: Float = 0f,
     customSpacing: Float = BrushDefaults.getDefaultSpacing(brushType),
     scratch: StrokePreviewScratch
 ): Bitmap {
@@ -663,6 +666,7 @@ private fun renderStrokePreviewIntoScratch(
     basePremulG.fill(0f)
     basePremulB.fill(0f)
     grainCache.fill(-1f)
+    scratch.heightAccum.fill(0f)
 
     val sr = (strokeColorInt ushr 16) and 0xFF
     val sg = (strokeColorInt ushr 8) and 0xFF
@@ -671,7 +675,7 @@ private fun renderStrokePreviewIntoScratch(
     val bg = (bgColorInt ushr 8) and 0xFF
     val bb = bgColorInt and 0xFF
 
-    if (multiply > 0.005f) {
+    if (multiply > 0.005f || colorMix > 0.005f || wetness > 0.005f) {
         val swatchX0 = (width * 0.42f).toInt()
         val swatchX1 = (width * 0.62f).toInt()
         val swatchY0 = (height * 0.14f).toInt()
@@ -794,8 +798,8 @@ private fun renderStrokePreviewIntoScratch(
                     tooth = evaluatePreviewPaperGrain(px * 1.4f, py * 1.4f, grainType, grainScale, grainRotation)
                     grainCache[idx] = tooth
                 }
-                val wetBleed = (tooth - 0.5f) * 0.22f * wetness * (0.40f + 0.60f * grainDepth)
-                val wSmooth = previewSmoothstep(0.35f, 0.95f, dist)
+                val wetBleed = tooth * 0.22f * wetness * (0.35f + 0.65f * grainDepth)
+                val wSmooth = previewSmoothstep(0.45f, 0.95f, dist)
                 val wetHardness = effHardness + (effHardness.coerceAtMost(0.68f) - effHardness) * (wetness * 0.55f)
                 val tipX = (dx * cosTip + dy * sinTip) / radius
                 val tipY = (dy * cosTip - dx * sinTip) / radius
@@ -809,12 +813,53 @@ private fun renderStrokePreviewIntoScratch(
                     TipMasks.coverage(tip, tipX, tipY, wetHardness, wetBleed * wSmooth)
                 }
                 var coverage = leadEdge * dabAlpha
+                var paintSurfaceCap = 1f
+                var paintHeightVal = 0f
 
-                if (isPaint && grainDepth > 0.005f) {
-                    val pressFill = previewSmoothstep(0.15f, 0.90f, rawP)
-                    val depth = grainDepth * (1f - 0.55f * pressFill)
-                    val grainMask = (1f + ((0.35f + 0.85f * tooth) - 1f) * depth).coerceIn(0.10f, 1f)
-                    coverage *= grainMask
+                if (isPaint) {
+                    val pressFill = previewSmoothstep(0.10f, 0.88f, rawP)
+                    if (grainDepth > 0.005f) {
+                        if (wetness > 0.05f) {
+                            val valleyTooth = 1f - tooth * 0.88f
+                            val granDepth = grainDepth * (0.45f + 0.55f * wetness)
+                            val granMask = (1f + ((0.42f + 0.78f * valleyTooth) - 1f) * granDepth).coerceIn(0.14f, 1f)
+                            coverage *= granMask
+                            paintSurfaceCap = (1f + ((0.56f + 0.54f * valleyTooth) - 1f) * granDepth * 0.72f).coerceIn(0.22f, 1f)
+                        } else {
+                            val biteK = previewClamp01(paperBite)
+                            val thresh = 0.56f + (0.04f - 0.56f) * pressFill
+                            val soft = 0.32f + (0.09f - 0.32f) * biteK
+                            val peakMask = previewSmoothstep(thresh - soft, thresh + soft, tooth)
+                            val dryDepth = grainDepth * (1f - 0.52f * pressFill)
+                            val dryVal = (0.28f + 0.86f * tooth) * (1f + (peakMask - 1f) * biteK)
+                            val grainMask = (1f + (dryVal - 1f) * dryDepth).coerceIn(0.05f, 1f)
+                            coverage *= grainMask
+                            val capBase = (0.45f + 0.72f * tooth) * (1f - biteK * 0.65f) + peakMask * (biteK * 0.65f)
+                            paintSurfaceCap = (1f + (capBase - 1f) * grainDepth * (0.38f + 0.52f * biteK) * (1f - 0.48f * pressFill)).coerceIn(0.06f, 1f)
+                        }
+                    }
+                    val isBristleTip = tip == BrushTip.BRISTLE || tip == BrushTip.FLAT_BRUSH || tip == BrushTip.ROUND_BRISTLE || tip == BrushTip.FILBERT
+                    val isKnifeTip = tip == BrushTip.PALETTE_KNIFE
+                    if (isBristleTip || isKnifeTip || impasto > 0.005f) {
+                        val across = (dx * perpX + dy * perpY) / radius
+                        val phase = across * 8.5f + sin(t * 9f) * 0.25f
+                        val r1 = previewValueNoise(phase, t * 2.5f + 1.3f)
+                        val r2 = previewValueNoise(phase * 2.5f + 4.1f, t * 5f + 9.7f)
+                        val ridge = (r1 * 0.62f + r2 * 0.38f).coerceIn(0f, 1f)
+                        if (isKnifeTip) {
+                            val bevel = previewSmoothstep(0.68f, 0.96f, dist)
+                            paintHeightVal = leadEdge * (0.72f + 0.28f * bevel) * (0.86f + 0.14f * ridge)
+                            paintSurfaceCap *= 1f + ((0.80f + 0.24f * tooth) - 1f) * paperBite * (1f - 0.45f * pressFill)
+                        } else if (isBristleTip) {
+                            paintHeightVal = leadEdge * (0.24f + 0.76f * ridge) * (0.62f + 0.38f * tooth)
+                            val dryCombWeight = 1f - previewSmoothstep(0.15f, 0.55f, wetness)
+                            val splitFloor = 0.72f + (0.36f - 0.72f) * previewSmoothstep(0.35f, 0.95f, abs(across))
+                            val combCeil = 1f + ((splitFloor + (1f - splitFloor) * ridge) - 1f) * (0.42f * dryCombWeight * (1f - 0.35f * pressFill))
+                            paintSurfaceCap *= combCeil
+                        } else {
+                            paintHeightVal = leadEdge * (0.58f + 0.42f * ridge) * (0.72f + 0.28f * tooth)
+                        }
+                    }
                 } else if (brushType == BrushType.PENCIL) {
                     val effectiveTooth = tooth * (1f - wetness) + (1f - tooth * 0.85f) * wetness
                     val toothMod = effectiveTooth * 2f - 1f
@@ -851,12 +896,16 @@ private fun renderStrokePreviewIntoScratch(
                 if (coverage > 0.002f) {
                     val prevA = alphaAccum[idx]
                     alphaAccum[idx] = if (isPaint) {
-                        val ceiling = maxOf(prevA, baseAlphaVal)
+                        val ceiling = maxOf(prevA, baseAlphaVal * paintSurfaceCap)
                         minOf(prevA + coverage * (1f - prevA), ceiling)
                     } else if (wetness > 0.005f || multiply > 0.005f) {
                         maxOf(prevA, coverage)
                     } else {
                         prevA + coverage * (1f - prevA)
+                    }
+                    if (isPaint && impasto > 0.005f) {
+                        val hw = (leadEdge * maxOf(0.35f, flowFactor) * 0.72f).coerceIn(0f, 1f)
+                        scratch.heightAccum[idx] = scratch.heightAccum[idx] + (paintHeightVal - scratch.heightAccum[idx]) * hw
                     }
                 }
             }
@@ -866,10 +915,13 @@ private fun renderStrokePreviewIntoScratch(
     val srNorm = sr / 255f
     val sgNorm = sg / 255f
     val sbNorm = sb / 255f
+    val hBuf = scratch.heightAccum
     for (py in 0 until height) {
         val rowIdx = py * width
-        val yL = (py - 2).coerceIn(0, height - 1)
-        val yD = (py + 2).coerceIn(0, height - 1)
+        val yInU = (py - 2).coerceIn(0, height - 1)
+        val yInD = (py + 2).coerceIn(0, height - 1)
+        val yOutU = (py - 5).coerceIn(0, height - 1)
+        val yOutD = (py + 5).coerceIn(0, height - 1)
         for (px in 0 until width) {
             val idx = rowIdx + px
             val rawA = alphaAccum[idx].coerceIn(0f, 1f)
@@ -880,21 +932,39 @@ private fun renderStrokePreviewIntoScratch(
                 var srcGNorm = sgNorm
                 var srcBNorm = sbNorm
                 if (wetness > 0.005f && rawA > 0.002f) {
-                    val xL = (px - 2).coerceIn(0, width - 1)
-                    val xR = (px + 2).coerceIn(0, width - 1)
-                    val aL = alphaAccum[rowIdx + xL]
-                    val aR = alphaAccum[rowIdx + xR]
-                    val aU = alphaAccum[yL * width + px]
-                    val aD = alphaAccum[yD * width + px]
-                    val minNeighborA = minOf(minOf(aL, aR), minOf(aU, aD))
-                    val rim = ((rawA - minNeighborA) * 2.4f).coerceIn(0f, 1f)
-                    val interiorDilution = 1f - 0.16f * wetness
-                    val edgeAccum = interiorDilution + 0.62f * wetness * rim
-                    effectiveA = (rawA * edgeAccum).coerceIn(0f, 1f)
-                    val darkScale = 1f - 0.22f * wetness * rim
-                    srcRNorm = (srNorm * darkScale).coerceIn(0f, 1f)
-                    srcGNorm = (sgNorm * darkScale).coerceIn(0f, 1f)
-                    srcBNorm = (sbNorm * darkScale).coerceIn(0f, 1f)
+                    val xInL = (px - 2).coerceIn(0, width - 1)
+                    val xInR = (px + 2).coerceIn(0, width - 1)
+                    val xOutL = (px - 5).coerceIn(0, width - 1)
+                    val xOutR = (px + 5).coerceIn(0, width - 1)
+                    val aInner = (alphaAccum[yInU * width + xInL] + alphaAccum[yInU * width + xInR] +
+                        alphaAccum[yInD * width + xInL] + alphaAccum[yInD * width + xInR]) * 0.25f
+                    val aOuter = (alphaAccum[rowIdx + xOutL] + alphaAccum[rowIdx + xOutR] +
+                        alphaAccum[yOutU * width + px] + alphaAccum[yOutD * width + px]) * 0.25f
+                    val surround = aOuter * 0.75f + aInner * 0.25f
+                    val rel = maxOf(0f, rawA - surround) / maxOf(rawA, 0.14f)
+                    val rim = previewSmoothstep(0.04f, 0.42f, rel) * previewSmoothstep(0.02f, 0.24f, rawA)
+                    val conc = 1f + 0.72f * wetness * rim
+                    srcRNorm = maxOf(srcRNorm, 0.008f).pow(conc).coerceIn(0f, 1f)
+                    srcGNorm = maxOf(srcGNorm, 0.008f).pow(conc).coerceIn(0f, 1f)
+                    srcBNorm = maxOf(srcBNorm, 0.008f).pow(conc).coerceIn(0f, 1f)
+                    val interiorDilution = 1f - 0.18f * wetness
+                    effectiveA = (rawA * (interiorDilution + 0.56f * wetness * rim)).coerceIn(0f, 1f)
+                }
+                if (brushType == BrushType.PAINTBRUSH && impasto > 0.005f && rawA > 0.002f) {
+                    val hL = hBuf[rowIdx + (px - 1).coerceIn(0, width - 1)]
+                    val hR = hBuf[rowIdx + (px + 1).coerceIn(0, width - 1)]
+                    val hU = hBuf[(py - 1).coerceIn(0, height - 1) * width + px]
+                    val hD = hBuf[(py + 1).coerceIn(0, height - 1) * width + px]
+                    val gain = 3.0f + 3.2f * impasto
+                    val nx = (hL - hR) * gain
+                    val ny = (hD - hU) * gain
+                    val nLen = sqrt(nx * nx + ny * ny + 1f)
+                    val diff = (nx * -0.52f + ny * 0.58f + 0.63f) / nLen - 0.63f
+                    val specDot = (nx * -0.32f + ny * 0.36f + 0.88f) / nLen
+                    val spec = maxOf(0f, specDot.coerceAtLeast(0f).pow(18f) - 0.88f.pow(18f)) * 0.34f * impasto
+                    srcRNorm = (srcRNorm * (1f + diff * 0.42f * impasto) + spec).coerceIn(0f, 1f)
+                    srcGNorm = (srcGNorm * (1f + diff * 0.42f * impasto) + spec * 0.98f).coerceIn(0f, 1f)
+                    srcBNorm = (srcBNorm * (1f + diff * 0.42f * impasto) + spec * 0.93f).coerceIn(0f, 1f)
                 }
 
                 val outA: Float
@@ -902,19 +972,44 @@ private fun renderStrokePreviewIntoScratch(
                 val outPremulG: Float
                 val outPremulB: Float
                 if (dstA > 0.002f && effectiveA > 0.002f) {
-                    val dstRNorm = basePremulR[idx] / dstA
-                    val dstGNorm = basePremulG[idx] / dstA
-                    val dstBNorm = basePremulB[idx] / dstA
-                    val blendR = srcRNorm * (1f - multiply) + (srcRNorm * dstRNorm) * multiply
-                    val blendG = srcGNorm * (1f - multiply) + (srcGNorm * dstGNorm) * multiply
-                    val blendB = srcBNorm * (1f - multiply) + (srcBNorm * dstBNorm) * multiply
+                    val dstRNorm = (basePremulR[idx] / dstA).coerceAtLeast(0.008f)
+                    val dstGNorm = (basePremulG[idx] / dstA).coerceAtLeast(0.008f)
+                    val dstBNorm = (basePremulB[idx] / dstA).coerceAtLeast(0.008f)
+                    var effR = srcRNorm
+                    var effG = srcGNorm
+                    var effB = srcBNorm
+                    if (wetness > 0.005f || colorMix > 0.005f) {
+                        fun kmMix(s: Float, d: Float): Float {
+                            val sa = -kotlin.math.ln(maxOf(s, 0.008f))
+                            val da = -kotlin.math.ln(maxOf(d, 0.008f))
+                            var cur = s
+                            if (wetness > 0.005f) {
+                                val glaze = kotlin.math.exp(-(sa + da * 0.60f * dstA)).coerceIn(0f, 1f)
+                                val wmix = kotlin.math.exp(-(sa + (da - sa) * 0.36f * dstA)).coerceIn(0f, 1f)
+                                val wetOpt = glaze + (wmix - glaze) * (0.30f * wetness)
+                                cur += (wetOpt - cur) * wetness
+                            }
+                            if (colorMix > 0.005f) {
+                                val ow = (colorMix * 0.68f * dstA * (1f - effectiveA * 0.32f)).coerceIn(0f, 0.82f)
+                                val ca = -kotlin.math.ln(maxOf(cur, 0.008f))
+                                cur = kotlin.math.exp(-(ca + (da - ca) * ow)).coerceIn(0f, 1f)
+                            }
+                            return cur
+                        }
+                        effR = kmMix(effR, dstRNorm)
+                        effG = kmMix(effG, dstGNorm)
+                        effB = kmMix(effB, dstBNorm)
+                    }
+                    val blendR = effR * (1f - multiply) + (effR * dstRNorm) * multiply
+                    val blendG = effG * (1f - multiply) + (effG * dstGNorm) * multiply
+                    val blendB = effB * (1f - multiply) + (effB * dstBNorm) * multiply
                     outA = (dstA + effectiveA * (1f - dstA)).coerceIn(0f, 1f)
                     val oneMinusS = 1f - effectiveA
                     val oneMinusD = 1f - dstA
                     val ds = dstA * effectiveA
-                    outPremulR = (oneMinusS * basePremulR[idx] + oneMinusD * (srcRNorm * effectiveA) + ds * blendR).coerceIn(0f, 1f)
-                    outPremulG = (oneMinusS * basePremulG[idx] + oneMinusD * (srcGNorm * effectiveA) + ds * blendG).coerceIn(0f, 1f)
-                    outPremulB = (oneMinusS * basePremulB[idx] + oneMinusD * (srcBNorm * effectiveA) + ds * blendB).coerceIn(0f, 1f)
+                    outPremulR = (oneMinusS * basePremulR[idx] + oneMinusD * (effR * effectiveA) + ds * blendR).coerceIn(0f, 1f)
+                    outPremulG = (oneMinusS * basePremulG[idx] + oneMinusD * (effG * effectiveA) + ds * blendG).coerceIn(0f, 1f)
+                    outPremulB = (oneMinusS * basePremulB[idx] + oneMinusD * (effB * effectiveA) + ds * blendB).coerceIn(0f, 1f)
                 } else if (dstA > 0.002f) {
                     outA = dstA
                     outPremulR = basePremulR[idx]
@@ -977,6 +1072,8 @@ fun StrokePreviewBox(
     skip: Float = 0.0f,
     jitter: Float = 0.0f,
     paperBite: Float = 0.0f,
+    colorMix: Float = 0.0f,
+    impasto: Float = 0.0f,
     modifier: Modifier = Modifier
 ) {
     val effectiveStrokeRgb = when (brushType) {
@@ -1029,7 +1126,9 @@ fun StrokePreviewBox(
         pooling,
         skip,
         jitter,
-        paperBite
+        paperBite,
+        colorMix,
+        impasto
     ) {
         val bmp = withContext(Dispatchers.Default) {
             renderStrokePreviewIntoScratch(
@@ -1064,6 +1163,8 @@ fun StrokePreviewBox(
                 skip = skip,
                 jitter = jitter,
                 paperBite = paperBite,
+                colorMix = colorMix,
+                impasto = impasto,
                 scratch = previewScratch
             )
         }
@@ -1091,6 +1192,7 @@ fun StrokePreviewBox(
 
 private enum class BrushStudioAccordion {
     SAVE_PRESET,
+    BRUSH_TIP,
     SIZE_CURVE,
     OPACITY_CURVE,
     HARDNESS_CURVE,
@@ -1220,6 +1322,10 @@ fun BrushStudioPopover(
     onBrushJitterChange: (Float) -> Unit = {},
     paperBite: Float = BrushDefaults.getDefaultPaperBite(BrushType.PENCIL),
     onPaperBiteChange: (Float) -> Unit = {},
+    brushColorMix: Float = BrushDefaults.getDefaultColorMix(BrushType.PENCIL),
+    onBrushColorMixChange: (Float) -> Unit = {},
+    brushImpasto: Float = BrushDefaults.getDefaultImpasto(BrushType.PENCIL),
+    onBrushImpastoChange: (Float) -> Unit = {},
     activePreset: String = BrushDefaults.DEFAULT_GRAPHITE_PRESET,
     onSelectGraphitePreset: (GraphitePreset) -> Unit = {},
     customPresets: List<GraphitePreset> = emptyList(),
@@ -1497,7 +1603,9 @@ fun BrushStudioPopover(
                     pooling = brushPooling,
                     skip = brushSkip,
                     jitter = brushJitter,
-                    paperBite = paperBite
+                    paperBite = paperBite,
+                    colorMix = brushColorMix,
+                    impasto = brushImpasto
                 )
 
                 if (isSketch || isPaint) {
@@ -1511,7 +1619,8 @@ fun BrushStudioPopover(
                                 BrushTip.PALETTE_KNIFE,
                                 BrushTip.CHISEL,
                                 BrushTip.POINTED,
-                                BrushTip.BRISTLE
+                                BrushTip.BRISTLE,
+                                BrushTip.DRY_CHARCOAL
                             )
                         } else {
                             listOf(
@@ -1519,7 +1628,10 @@ fun BrushStudioPopover(
                                 BrushTip.GRAPHITE,
                                 BrushTip.FLAT_LEAD,
                                 BrushTip.CHARCOAL,
+                                BrushTip.DRY_CHARCOAL,
                                 BrushTip.POINTED,
+                                BrushTip.FOUNTAIN_NIB,
+                                BrushTip.STUB_NIB,
                                 BrushTip.CHISEL,
                                 BrushTip.FILBERT,
                                 BrushTip.BRISTLE,
@@ -1527,7 +1639,16 @@ fun BrushStudioPopover(
                             )
                         }
                     }
-                    BrushTipPicker(tip, onBrushTipChange, tipRotation, onTipRotationChange, onTextInputActiveChanged, tips = pickerTips)
+                    BrushTipPicker(
+                        current = tip,
+                        onChange = onBrushTipChange,
+                        rotation = tipRotation,
+                        onRotationChange = onTipRotationChange,
+                        onTextInputActiveChanged = onTextInputActiveChanged,
+                        isExpanded = expandedSection == BrushStudioAccordion.BRUSH_TIP,
+                        onToggleExpanded = { toggleSection(BrushStudioAccordion.BRUSH_TIP) },
+                        tips = pickerTips
+                    )
                 }
 
                 // 3. Parameters with Exclusive Inline Accordion Curves
@@ -1744,7 +1865,7 @@ fun BrushStudioPopover(
                                 height = 30.dp,
                                 onTextInputActiveChanged = onTextInputActiveChanged
                             )
-                            if (isSketch) {
+                            if (isSketch || isPaint) {
                                 ValueDragControl(
                                     label = "Paper Bite",
                                     value = paperBite * 100f,
@@ -1799,6 +1920,28 @@ fun BrushStudioPopover(
                         fillColor = MiltonUiTokens.AccentSurface,
                         onTextInputActiveChanged = onTextInputActiveChanged
                     )
+                    if (isPaint) {
+                        ValueDragControl(
+                            label = "Color Mix",
+                            value = brushColorMix * 100f,
+                            onValueChange = { onBrushColorMixChange(it / 100f) },
+                            valueRange = 0f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentCoverage,
+                            onTextInputActiveChanged = onTextInputActiveChanged
+                        )
+                        ValueDragControl(
+                            label = "Impasto",
+                            value = brushImpasto * 100f,
+                            onValueChange = { onBrushImpastoChange(it / 100f) },
+                            valueRange = 0f..100f,
+                            unit = "%",
+                            displayDecimals = 0,
+                            fillColor = MiltonUiTokens.AccentDynamics,
+                            onTextInputActiveChanged = onTextInputActiveChanged
+                        )
+                    }
                 }
 
                 if (brushType != BrushType.ERASER) {

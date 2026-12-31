@@ -237,6 +237,14 @@ class MiltonCanvasRenderer(
         engine.setPaperBite(paperBite)
     }
 
+    fun setColorMix(colorMix: Float) {
+        engine.setColorMix(colorMix)
+    }
+
+    fun setImpasto(impasto: Float) {
+        engine.setImpasto(impasto)
+    }
+
     fun deleteLayer(canvasView: MiltonCanvasView, layerId: Long) {
         if (!layerManager.canDeleteLayer()) return
         engine.enqueueCommand(

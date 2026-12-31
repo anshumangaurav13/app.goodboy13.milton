@@ -312,6 +312,8 @@ class CanvasViewModel : ViewModel() {
                     brushSkip = canvasView.brushSkip,
                     brushJitter = canvasView.brushJitter,
                     paperBite = canvasView.paperBite,
+                    brushColorMix = canvasView.brushColorMix,
+                    brushImpasto = canvasView.brushImpasto,
                     isStrokePredictionEnabled = canvasView.isStrokePredictionEnabled,
                     activePreset = canvasView.activePreset,
                     activePaintPreset = canvasView.activePaintPreset,
@@ -357,6 +359,8 @@ class CanvasViewModel : ViewModel() {
                     brushSkip = canvasView.brushSkip,
                     brushJitter = canvasView.brushJitter,
                     paperBite = canvasView.paperBite,
+                    brushColorMix = canvasView.brushColorMix,
+                    brushImpasto = canvasView.brushImpasto,
                     activePreset = canvasView.activePreset,
                     activePaintPreset = canvasView.activePaintPreset
                 ),
@@ -496,6 +500,8 @@ class CanvasViewModel : ViewModel() {
                     brushSkip = canvasView.brushSkip,
                     brushJitter = canvasView.brushJitter,
                     paperBite = canvasView.paperBite,
+                    brushColorMix = canvasView.brushColorMix,
+                    brushImpasto = canvasView.brushImpasto,
                     activePreset = canvasView.activePreset,
                     activePaintPreset = canvasView.activePaintPreset
                 )
@@ -956,6 +962,24 @@ class CanvasViewModel : ViewModel() {
         _uiState.update { it.copy(tool = it.tool.copy(paperBite = clamped)) }
     }
 
+    fun setBrushColorMix(colorMix: Float, canvasView: MiltonCanvasView) {
+        val clamped = colorMix.coerceIn(0f, 1f)
+        canvasView.brushColorMix = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolColorMix(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushColorMix = clamped)) }
+    }
+
+    fun setBrushImpasto(impasto: Float, canvasView: MiltonCanvasView) {
+        val clamped = impasto.coerceIn(0f, 1f)
+        canvasView.brushImpasto = clamped
+        appContext?.let { ctx ->
+            app.goodboy13.milton.core.preferences.ToolPreferences.saveToolImpasto(ctx, canvasView.brushType, clamped)
+        }
+        _uiState.update { it.copy(tool = it.tool.copy(brushImpasto = clamped)) }
+    }
+
     fun selectGraphitePreset(preset: app.goodboy13.milton.core.constants.GraphitePreset, canvasView: MiltonCanvasView) {
         val isPaint = canvasView.brushType == BrushType.PAINTBRUSH
         canvasView.brushEngine.properties.applyGraphitePreset(preset)
@@ -976,6 +1000,8 @@ class CanvasViewModel : ViewModel() {
         canvasView.brushSkip = preset.skip
         canvasView.brushJitter = preset.jitter
         canvasView.paperBite = preset.paperBite
+        canvasView.brushColorMix = preset.colorMix
+        canvasView.brushImpasto = preset.impasto
         canvasView.brushTilt = preset.tilt
         canvasView.brushFlow = preset.flow
         canvasView.sizeBezierConfig = preset.sizeBezier
@@ -1020,6 +1046,8 @@ class CanvasViewModel : ViewModel() {
                     brushSkip = preset.skip,
                     brushJitter = preset.jitter,
                     paperBite = preset.paperBite,
+                    brushColorMix = preset.colorMix,
+                    brushImpasto = preset.impasto,
                     brushTilt = preset.tilt,
                     brushFlow = preset.flow,
                     sizeBezierConfig = preset.sizeBezier,
@@ -1061,6 +1089,8 @@ class CanvasViewModel : ViewModel() {
             skip = canvasView.brushSkip,
             jitter = canvasView.brushJitter,
             paperBite = canvasView.paperBite,
+            colorMix = canvasView.brushColorMix,
+            impasto = canvasView.brushImpasto,
             tilt = canvasView.brushTilt,
             flow = canvasView.brushFlow,
             spacing = canvasView.brushSpacing,

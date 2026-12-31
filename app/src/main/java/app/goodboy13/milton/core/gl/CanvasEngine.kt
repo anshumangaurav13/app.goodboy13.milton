@@ -125,6 +125,14 @@ class CanvasEngine(
         sceneRenderer.setPaperBite(paperBite)
     }
 
+    fun setColorMix(colorMix: Float) {
+        sceneRenderer.setColorMix(colorMix)
+    }
+
+    fun setImpasto(impasto: Float) {
+        sceneRenderer.setImpasto(impasto)
+    }
+
     fun clear() {
         commandQueue.clear()
         dabsToCommit.clear()
@@ -193,6 +201,8 @@ class CanvasEngine(
             isPaintStroke ||
                 sceneRenderer.dabShader.wetness > 0.005f ||
                 sceneRenderer.dabShader.multiply > 0.005f ||
+                sceneRenderer.dabShader.colorMix > 0.005f ||
+                sceneRenderer.dabShader.impasto > 0.005f ||
                 activeLayer.opacity < 0.999f ||
                 hasVisibleAboveLayers ||
                 prediction != null ||

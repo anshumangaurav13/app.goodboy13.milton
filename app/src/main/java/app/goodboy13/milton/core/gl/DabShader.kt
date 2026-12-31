@@ -47,7 +47,8 @@ class DabShader {
         val uPaperBiteLoc: Int,
         val uSkipFactorLoc: Int,
         val uPoolFactorLoc: Int,
-        val uTravelAxisLoc: Int
+        val uTravelAxisLoc: Int,
+        val uImpastoLoc: Int
     ) {
         companion object {
             fun fromProgram(programId: Int): ProgramHandles = ProgramHandles(
@@ -81,15 +82,18 @@ class DabShader {
                 uPaperBiteLoc = GLES30.glGetUniformLocation(programId, "uPaperBite"),
                 uSkipFactorLoc = GLES30.glGetUniformLocation(programId, "uSkipFactor"),
                 uPoolFactorLoc = GLES30.glGetUniformLocation(programId, "uPoolFactor"),
-                uTravelAxisLoc = GLES30.glGetUniformLocation(programId, "uTravelAxis")
+                uTravelAxisLoc = GLES30.glGetUniformLocation(programId, "uTravelAxis"),
+                uImpastoLoc = GLES30.glGetUniformLocation(programId, "uImpasto")
             )
         }
     }
 
     private var programId: Int = 0
     private var mrtProgramId: Int = 0
+    private var paintMrtProgramId: Int = 0
     private var standardHandles: ProgramHandles? = null
     private var mrtHandles: ProgramHandles? = null
+    private var paintMrtHandles: ProgramHandles? = null
     private var activeHandles: ProgramHandles? = null
     private var maskTexture = 0
     private var vaoId: Int = 0
@@ -125,10 +129,16 @@ class DabShader {
         private set
     var paperBite: Float = 0.0f
         private set
+    var colorMix: Float = 0.0f
+        private set
+    var impasto: Float = 0.0f
+        private set
 
     var usesFramebufferFetch: Boolean = false
         private set
     var usesMrtFetch: Boolean = false
+        private set
+    var usesPaintMrtFetch: Boolean = false
         private set
 
     fun setGrainParams(type: Int, scale: Float, depth: Float, rotationDeg: Float = 0.0f) {
@@ -154,6 +164,14 @@ class DabShader {
 
     fun setPaperBite(paperBite: Float) {
         this.paperBite = paperBite.coerceIn(0.0f, 1.0f)
+    }
+
+    fun setColorMix(colorMix: Float) {
+        this.colorMix = colorMix.coerceIn(0.0f, 1.0f)
+    }
+
+    fun setImpasto(impasto: Float) {
+        this.impasto = impasto.coerceIn(0.0f, 1.0f)
     }
 
     fun initGl() {
@@ -213,6 +231,7 @@ class DabShader {
             uniform float uSkipFactor;
             uniform float uPoolFactor;
             uniform vec2 uTravelAxis;
+            uniform float uImpasto;
         """.trimIndent()
 
         val commonDabAlphaEval = """
@@ -254,27 +273,84 @@ class DabShader {
                 if (dist > 1.0 + aa) discard;
 
                 float dabAlpha = 0.0;
+                float paintSurfaceCap = 1.0;
+                float paintHeightVal = 0.0;
+                float paintEdgeVal = 0.0;
                 if (uBrushMode == 1) {
 $GRAPHITE_PHYSICS_GLSL
                 } else if (uBrushMode == 2) {
-                    // Paint engine: smooth sub-pixel anti-aliased tip with Gaussian-curved softness
-                    // and gentle pressure-filled surface tooth (no polar starburst or pixel snapping).
+                    // Paint engine: smooth sub-pixel anti-aliased tip, cotton granulation when wet,
+                    // pressure-driven dry-brush scumbling when dry, and continuous bristle relief.
+                    float rawTooth = 0.5;
+                    if (uGrainDepth > 0.005 || uWetness > 0.005 || uImpasto > 0.005) {
+                        rawTooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale, uGrainRotation);
+                    }
+                    float effectiveDist = dist;
+                    if (uWetness > 0.005) {
+                        // Strictly inward capillary feathering prevents any clipped rim at dist = 1.0 + aa.
+                        float wetBleed = rawTooth * 0.22 * uWetness * (0.35 + 0.65 * uGrainDepth);
+                        effectiveDist = mix(dist, dist + wetBleed, smoothstep(0.45, 0.95, dist));
+                    }
                     float edge;
                     if (uHardness < 0.5) {
-                        float soft = 1.0 - smoothstep(0.0, 1.0 + aa, dist);
+                        float soft = 1.0 - smoothstep(0.0, 1.0 + aa, effectiveDist);
                         float gamma = mix(2.4, 1.0, uHardness * 2.0);
                         edge = pow(max(soft, 0.0), gamma);
                     } else {
-                        edge = 1.0 - smoothstep(min(uHardness, 1.0 - aa), 1.0 + aa, dist);
+                        edge = 1.0 - smoothstep(min(uHardness, 1.0 - aa), 1.0 + aa, effectiveDist);
                     }
+                    paintEdgeVal = edge;
+
+                    float pressFill = smoothstep(0.10, 0.88, clamp(uPressure, 0.0, 1.0));
                     float grainMask = 1.0;
                     if (uGrainDepth > 0.005) {
-                        float tooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale, uGrainRotation);
-                        float pressFill = smoothstep(0.15, 0.90, clamp(uPressure, 0.0, 1.0));
-                        float depth = uGrainDepth * (1.0 - 0.55 * pressFill);
-                        grainMask = clamp(mix(1.0, 0.35 + 0.85 * tooth, depth), 0.10, 1.0);
+                        if (uWetness > 0.05) {
+                            // Wet pigment settles into microscopic paper valleys (granulation).
+                            float valleyTooth = 1.0 - rawTooth * 0.88;
+                            float granDepth = uGrainDepth * (0.45 + 0.55 * uWetness);
+                            grainMask = clamp(mix(1.0, 0.42 + 0.78 * valleyTooth, granDepth), 0.14, 1.0);
+                            paintSurfaceCap = clamp(mix(1.0, 0.56 + 0.54 * valleyTooth, granDepth * 0.72), 0.22, 1.0);
+                        } else {
+                            // Dry oil/acrylic/gouache skims canvas peaks at light pressure, fills valleys when firm.
+                            float biteK = clamp(uPaperBite, 0.0, 1.0);
+                            float threshold = mix(0.56, 0.04, pressFill);
+                            float softness = mix(0.32, 0.09, biteK);
+                            float peakMask = smoothstep(threshold - softness, threshold + softness, rawTooth);
+                            float dryDepth = uGrainDepth * (1.0 - 0.52 * pressFill);
+                            grainMask = clamp(mix(1.0, (0.28 + 0.86 * rawTooth) * mix(1.0, peakMask, biteK), dryDepth), 0.05, 1.0);
+                            // World-anchored weave cap prevents overlapping dabs from turning dry-brush into flat plastic.
+                            paintSurfaceCap = clamp(mix(1.0, mix(0.45 + 0.72 * rawTooth, peakMask, biteK * 0.65), uGrainDepth * (0.38 + 0.52 * biteK) * (1.0 - 0.48 * pressFill)), 0.06, 1.0);
+                        }
                     }
-                    // ENVELOPE_PAINT_FLOW (2) keeps uColor.a as the stroke ceiling and accumulates uFlow.
+
+                    // Continuous bristle height & gentle tuft ceiling aligned perpendicular to travel.
+                    bool isBristleTip = (uTip == ${BrushTip.BRISTLE.ordinal} || uTip == ${BrushTip.FLAT_BRUSH.ordinal} || uTip == ${BrushTip.ROUND_BRISTLE.ordinal} || uTip == ${BrushTip.FILBERT.ordinal});
+                    bool isKnifeTip = (uTip == ${BrushTip.PALETTE_KNIFE.ordinal});
+                    if (isBristleTip || isKnifeTip || uImpasto > 0.005) {
+                        float axisLen = max(length(uTravelAxis), 0.001);
+                        vec2 fwd = uTravelAxis / axisLen;
+                        vec2 perp = vec2(-fwd.y, fwd.x);
+                        float across = dot(local, perp);
+                        float phase = across * 8.5 + sin(uArcLength * 0.011) * 0.25;
+                        float r1 = valueNoise(vec2(phase, uArcLength * 0.0032 + 1.3));
+                        float r2 = valueNoise(vec2(phase * 2.5 + 4.1, uArcLength * 0.0065 + 9.7));
+                        float ridge = clamp(r1 * 0.62 + r2 * 0.38, 0.0, 1.0);
+                        if (isKnifeTip) {
+                            float rimBevel = smoothstep(0.68, 0.96, dist);
+                            paintHeightVal = edge * (0.72 + 0.28 * rimBevel) * (0.86 + 0.14 * ridge);
+                            paintSurfaceCap *= mix(1.0, 0.80 + 0.24 * rawTooth, uPaperBite * (1.0 - 0.45 * pressFill));
+                        } else if (isBristleTip) {
+                            paintHeightVal = edge * (0.24 + 0.76 * ridge) * (0.62 + 0.38 * rawTooth);
+                            float dryCombWeight = 1.0 - smoothstep(0.15, 0.55, uWetness);
+                            float splitFloor = mix(0.72, 0.36, smoothstep(0.35, 0.95, abs(across)));
+                            float combCeil = mix(1.0, mix(splitFloor, 1.0, ridge), 0.42 * dryCombWeight * (1.0 - 0.35 * pressFill));
+                            paintSurfaceCap *= combCeil;
+                        } else {
+                            paintHeightVal = edge * (0.58 + 0.42 * ridge) * (0.72 + 0.28 * rawTooth);
+                        }
+                    }
+
+                    // ENVELOPE_PAINT_FLOW (2) keeps uColor.a * paintSurfaceCap as the stroke ceiling and accumulates uFlow.
                     if (uMaxEnvelope == 2) {
                         dabAlpha = clamp(edge * grainMask * uFlow, 0.0, 1.0);
                     } else {
@@ -324,9 +400,11 @@ $commonDabAlphaEval
                 }
 
                 // Paint flow-ceiling accumulation inside cleared stroke buffer:
-                // builds coverage smoothly via spacing-compensated flow without exceeding stroke opacity.
+                // builds coverage smoothly via spacing-compensated flow while preserving
+                // world-anchored weave & bristle relief gaps.
                 if (uMaxEnvelope == 2) {
-                    float ceiling = max(dst.a, uColor.a);
+                    float cap = uColor.a * paintSurfaceCap;
+                    float ceiling = max(dst.a, cap);
                     float nextA = dst.a + dabAlpha * (1.0 - dst.a);
                     float outA = clamp(min(nextA, ceiling), 0.0, 1.0);
                     fragColor = vec4(srcColor * outA, outA);
@@ -385,7 +463,7 @@ $commonDabAlphaEval
                 float deltaUnits = mod(currU16 - prevU16 + 65536.0, 65536.0);
                 float arcDelta = deltaUnits * 0.5;
                 float prevR = max(0.5, c2.a * 516.0 - 4.0);
-                float gapThreshold = max(max(prevR, vRadius) * 2.5, 10.0);
+                float gapThreshold = max(max(prevR, vRadius) * 3.0, 14.0);
 
                 bool isNewPass = !isFirstPixelTouch && (arcDelta > gapThreshold);
 
@@ -412,10 +490,50 @@ $commonDabAlphaEval
                 }
 
                 c1 = base;
-                float arcHi = floor(currU16 / 256.0) / 255.0;
-                float arcLo = mod(currU16, 256.0) / 255.0;
-                float rNorm = clamp((vRadius + 4.0) / 516.0, 1.0 / 255.0, 1.0);
-                c2 = vec4(newPassA, arcHi, arcLo, rNorm);
+                // Ignore ultra-faint perimeter fringes when advancing prevArc so soft/noisy edges cannot create serrated pass cliffs.
+                if (isFirstPixelTouch || isNewPass || dabAlpha >= max(0.01, uColor.a * 0.04)) {
+                    float arcHi = floor(currU16 / 256.0) / 255.0;
+                    float arcLo = mod(currU16, 256.0) / 255.0;
+                    float rNorm = clamp((vRadius + 4.0) / 516.0, 1.0 / 255.0, 1.0);
+                    c2 = vec4(newPassA, arcHi, arcLo, rNorm);
+                } else {
+                    c2 = vec4(newPassA, c2.g, c2.b, c2.a);
+                }
+            }
+        """.trimIndent()
+
+        // 2b. 2-MRT paint fragment shader storing flow-ceiling RGBA (c0) + sculpted impasto height field (c1)
+        val fragmentShaderCodePaintMrtFetch = """
+            #version 300 es
+            #extension GL_EXT_shader_framebuffer_fetch : require
+            precision highp float;
+            precision highp int;
+$commonInputsAndUniforms
+
+            layout(location = 0) inout vec4 c0; // accumulated stroke premul RGBA (RGBA16F)
+            layout(location = 1) inout vec4 c1; // (impastoHeight, coverageMask, 0, 1)
+
+$GRAPHITE_HASH_FUNCTIONS_GLSL
+
+            void main() {
+$commonDabAlphaEval
+
+                if (uIsEraser == 1) {
+                    c0 = c0 * (1.0 - dabAlpha);
+                    return;
+                }
+
+                vec3 srcColor = uColor.rgb;
+                float cap = uColor.a * paintSurfaceCap;
+                float ceiling = max(c0.a, cap);
+                float nextA = c0.a + dabAlpha * (1.0 - c0.a);
+                float outA = clamp(min(nextA, ceiling), 0.0, 1.0);
+                c0 = vec4(srcColor * outA, outA);
+
+                float hWeight = clamp(paintEdgeVal * max(0.35, uFlow) * 0.72, 0.0, 1.0);
+                float nextH = mix(c1.r, clamp(paintHeightVal * pigment, 0.0, 1.0), hWeight);
+                float nextMask = max(c1.g, smoothstep(0.02, 0.28, paintEdgeVal));
+                c1 = vec4(clamp(nextH, 0.0, 1.0), clamp(nextMask, 0.0, 1.0), 0.0, 1.0);
             }
         """.trimIndent()
 
@@ -453,12 +571,25 @@ $commonDabAlphaEval
                 mrtHandles = null
                 Log.w("DabShader", "MRT GL_EXT_shader_framebuffer_fetch unavailable; self-overlap multiply uses fallback")
             }
+            paintMrtProgramId = GlUtils.tryCreateProgram(vertexShaderCode, fragmentShaderCodePaintMrtFetch)
+            if (paintMrtProgramId != 0) {
+                usesPaintMrtFetch = true
+                paintMrtHandles = ProgramHandles.fromProgram(paintMrtProgramId)
+                Log.i("DabShader", "Initialized 2-MRT paint impasto shader")
+            } else {
+                usesPaintMrtFetch = false
+                paintMrtHandles = null
+                Log.w("DabShader", "2-MRT paint height shader unavailable; impasto falls back cleanly")
+            }
         } else {
             programId = GlUtils.createProgram(vertexShaderCode, fragmentShaderCodeFallback)
             usesFramebufferFetch = false
             usesMrtFetch = false
+            usesPaintMrtFetch = false
             mrtProgramId = 0
+            paintMrtProgramId = 0
             mrtHandles = null
+            paintMrtHandles = null
             Log.i("DabShader", "Initialized with standard fallback shader")
         }
         standardHandles = ProgramHandles.fromProgram(programId)
@@ -521,12 +652,17 @@ $commonDabAlphaEval
     fun beginBatch(
         projectionMatrix: FloatArray,
         useMaxEnvelope: Boolean = (wetness > 0.005f || multiply > 0.005f),
-        useSelfMultiplyMrt: Boolean = (multiply > 0.005f && usesMrtFetch),
+        useSelfMultiplyMrt: Boolean = (multiply > 0.005f && usesMrtFetch && wetness <= 0.005f),
+        usePaintHeightMrt: Boolean = false,
         aaScale: Float = 1.0f,
         quadPadWorld: Float = 2.0f,
         envelopeMode: Int = if (useMaxEnvelope) ENVELOPE_MAX else ENVELOPE_NORMAL
     ) {
-        val handles = if (useSelfMultiplyMrt && mrtHandles != null) mrtHandles else standardHandles
+        val handles = when {
+            useSelfMultiplyMrt && mrtHandles != null -> mrtHandles
+            usePaintHeightMrt && paintMrtHandles != null -> paintMrtHandles
+            else -> standardHandles
+        }
         activeHandles = handles
         if (handles == null || handles.programId == 0) return
 
@@ -545,6 +681,7 @@ $commonDabAlphaEval
         if (handles.uWetnessLoc != -1) GLES30.glUniform1f(handles.uWetnessLoc, wetness)
         if (handles.uMultiplyLoc != -1) GLES30.glUniform1f(handles.uMultiplyLoc, multiply)
         if (handles.uPaperBiteLoc != -1) GLES30.glUniform1f(handles.uPaperBiteLoc, paperBite)
+        if (handles.uImpastoLoc != -1) GLES30.glUniform1f(handles.uImpastoLoc, impasto)
         if (handles.uMaxEnvelopeLoc != -1) GLES30.glUniform1i(handles.uMaxEnvelopeLoc, envelopeMode)
         if (handles.uAaScaleLoc != -1) GLES30.glUniform1f(handles.uAaScaleLoc, aaScale)
         if (handles.uQuadPadLoc != -1) GLES30.glUniform1f(handles.uQuadPadLoc, quadPadWorld)
@@ -718,8 +855,13 @@ $commonDabAlphaEval
             GLES30.glDeleteProgram(mrtProgramId)
             mrtProgramId = 0
         }
+        if (paintMrtProgramId != 0) {
+            GLES30.glDeleteProgram(paintMrtProgramId)
+            paintMrtProgramId = 0
+        }
         standardHandles = null
         mrtHandles = null
+        paintMrtHandles = null
         activeHandles = null
     }
 
@@ -867,9 +1009,9 @@ $commonDabAlphaEval
                     float rawTooth = evaluatePaperGrain(vWorldPos, uGrainType, uGrainScale, uGrainRotation);
                     float pRand = particleHash(pixelCoord, vDabCenter);
 
-                    // 2. Lead / ink contact edge falloff + perimeter capillary fiber bleed when wet
-                    float wetBleed = (rawTooth - 0.5) * 0.20 * uWetness * (0.40 + 0.60 * uGrainDepth);
-                    float effectiveDist = mix(dist, clamp(dist + wetBleed, 0.0, 1.4), smoothstep(0.55, 1.0, dist));
+                    // 2. Lead / ink contact edge falloff + strictly inward capillary feathering when wet
+                    float wetBleed = rawTooth * 0.16 * uWetness * (0.40 + 0.60 * uGrainDepth);
+                    float effectiveDist = mix(dist, dist + wetBleed, smoothstep(0.50, 0.95, dist));
                     float wetHardness = mix(uHardness, min(uHardness, 0.70), uWetness * 0.50);
                     float leadEdge = 1.0 - smoothstep(min(wetHardness, 1.0 - aa), 1.0 + aa, effectiveDist);
 

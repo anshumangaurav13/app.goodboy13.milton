@@ -268,7 +268,12 @@ class BrushEngineTest {
     fun testUnifiedGraphitePresets() {
         val presets = app.goodboy13.milton.core.constants.BrushDefaults.GRAPHITE_PRESETS
         assertEquals(
-            listOf("Sketch Pencil", "Hard Pencil", "Soft Graphite", "Fine Ink", "Ball Pen", "Brush Pen", "Charcoal"),
+            listOf(
+                "Sketch Pencil", "Hard Pencil", "Soft Graphite", "Mech 0.5", "HB Classic", "Carpenter",
+                "Fine Ink", "Ball Pen", "Brush Pen",
+                "Fountain Fine", "Fountain Flex", "Fountain Stub", "Dip Nib", "Rough Inker", "Dry Brush Ink",
+                "Charcoal", "Vine Charcoal", "Conté Crayon"
+            ),
             presets.map { it.name }
         )
 
@@ -344,6 +349,22 @@ class BrushEngineTest {
         assertEquals(0.85f, props.paperBite, 0.001f)
         assertTrue(props.skip > 0.4f && props.jitter > 0.2f)
 
+        // Verify Fountain & ink additions
+        val fountainFlex = presets.first { it.name == "Fountain Flex" }
+        props.applyGraphitePreset(fountainFlex)
+        assertEquals(BrushTip.FOUNTAIN_NIB, props.tip)
+        assertTrue(props.wetness > 0.15f && props.multiply > 0.6f && props.pooling > 0.3f)
+
+        val fountainStub = presets.first { it.name == "Fountain Stub" }
+        props.applyGraphitePreset(fountainStub)
+        assertEquals(BrushTip.STUB_NIB, props.tip)
+        assertEquals(35f, props.tipRotation.degrees, 0.01f)
+        assertFalse(props.tipRotation.followStylus)
+
+        val vineCharcoal = presets.first { it.name == "Vine Charcoal" }
+        props.applyGraphitePreset(vineCharcoal)
+        assertEquals(BrushTip.DRY_CHARCOAL, props.tip)
+
         // Verify rearranged Paint engine presets independently.
         val paintPresets = app.goodboy13.milton.core.constants.BrushDefaults.PAINT_PRESETS
         assertEquals(
@@ -352,12 +373,18 @@ class BrushEngineTest {
                 "Soft Round",
                 "Airbrush",
                 "Opaque Gouache",
+                "Dry Gouache",
+                "Acrylic Flat",
                 "Flat Bristle",
                 "Round Bristle",
                 "Filbert Oil",
                 "Palette Knife",
+                "Oil Blender",
                 "Chisel Marker",
-                "Watercolor"
+                "Watercolor",
+                "WC Soft",
+                "WC Detail",
+                "WC Dry"
             ),
             paintPresets.map { it.name }
         )
@@ -367,6 +394,8 @@ class BrushEngineTest {
         assertEquals(1.0f, props.opacity, 0.001f)
         assertEquals(1.0f, props.flow, 0.001f)
         assertEquals(0.035f, props.spacing, 0.001f)
+        assertEquals(0.0f, props.colorMix, 0.001f)
+        assertEquals(0.0f, props.impasto, 0.001f)
 
         props.applyGraphitePreset(paintPresets.first { it.name == "Chisel Marker" })
         assertEquals("Chisel Marker", props.activePaintPreset)
@@ -380,13 +409,20 @@ class BrushEngineTest {
         assertEquals(0.20f, props.flow, 0.001f)
 
         props.applyGraphitePreset(paintPresets.first { it.name == "Watercolor" })
-        assertEquals(0.72f, props.wetness, 0.001f)
-        assertEquals(0.48f, props.multiply, 0.001f)
+        assertEquals(0.78f, props.wetness, 0.001f)
+        assertEquals(0.65f, props.colorMix, 0.001f)
+        assertEquals(0.0f, props.impasto, 0.001f)
+        assertEquals(0.20f, props.multiply, 0.001f)
 
         props.applyGraphitePreset(paintPresets.first { it.name == "Filbert Oil" })
         assertEquals(app.goodboy13.milton.core.constants.BrushDefaults.GRAIN_CANVAS, props.grainType)
         assertEquals(BrushTip.FILBERT, props.tip)
-        assertEquals(0.18f, props.wetness, 0.001f)
+        assertEquals(0.0f, props.wetness, 0.001f)
+        assertTrue(props.colorMix > 0.5f && props.impasto > 0.5f)
+
+        props.applyGraphitePreset(paintPresets.first { it.name == "Palette Knife" })
+        assertEquals(BrushTip.PALETTE_KNIFE, props.tip)
+        assertTrue(props.impasto >= 0.9f && props.colorMix > 0.3f)
     }
 
     @Test
@@ -411,6 +447,8 @@ class BrushEngineTest {
             skip = 0.34f,
             jitter = 0.18f,
             paperBite = 0.71f,
+            colorMix = 0.64f,
+            impasto = 0.78f,
             sizeBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.FIRM,
             sizeVelocityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.SOFT.copy(minPercent = 1.0f, maxPercent = 0.30f),
             opacityBezier = app.goodboy13.milton.core.model.PressureCurveDefaults.LINEAR,
@@ -448,6 +486,8 @@ class BrushEngineTest {
         assertEquals(0.34f, loaded.skip, 0.001f)
         assertEquals(0.18f, loaded.jitter, 0.001f)
         assertEquals(0.71f, loaded.paperBite, 0.001f)
+        assertEquals(0.64f, loaded.colorMix, 0.001f)
+        assertEquals(0.78f, loaded.impasto, 0.001f)
         assertTrue(loaded.isCustom)
 
         val legacy = app.goodboy13.milton.core.preferences.ToolPreferences.deserializePresets("""[{"name":"Legacy"}]""").single()
@@ -455,6 +495,8 @@ class BrushEngineTest {
         assertEquals(0.0f, legacy.skip, 0.001f)
         assertEquals(0.0f, legacy.jitter, 0.001f)
         assertEquals(0.0f, legacy.paperBite, 0.001f)
+        assertEquals(0.0f, legacy.colorMix, 0.001f)
+        assertEquals(0.0f, legacy.impasto, 0.001f)
         assertEquals(custom.sizeBezier.cp1x, loaded.sizeBezier.cp1x, 0.001f)
         assertEquals(custom.sizeBezier.cp2y, loaded.sizeBezier.cp2y, 0.001f)
         assertEquals(0.30f, loaded.sizeVelocityBezier.maxPercent, 0.001f)
@@ -529,6 +571,14 @@ class BrushEngineTest {
         assertEquals(0.0f, shader.paperBite, 0.001f)
         shader.setPaperBite(0.68f)
         assertEquals(0.68f, shader.paperBite, 0.001f)
+
+        assertEquals(0.0f, shader.colorMix, 0.001f)
+        shader.setColorMix(0.74f)
+        assertEquals(0.74f, shader.colorMix, 0.001f)
+
+        assertEquals(0.0f, shader.impasto, 0.001f)
+        shader.setImpasto(0.82f)
+        assertEquals(0.82f, shader.impasto, 0.001f)
     }
 
     @Test
