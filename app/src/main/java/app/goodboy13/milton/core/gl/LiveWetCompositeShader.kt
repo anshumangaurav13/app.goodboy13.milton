@@ -11,6 +11,12 @@ import java.nio.ByteOrder
  */
 class LiveWetCompositeShader {
 
+    companion object {
+        const val CLIP_MODE_NONE = 0
+        const val CLIP_MODE_BASE = 1
+        const val CLIP_MODE_MASK = 2
+    }
+
     private var programId: Int = 0
     private var vaoId: Int = 0
     private var vboId: Int = 0
@@ -31,9 +37,10 @@ class LiveWetCompositeShader {
     private var uImpastoLoc: Int = -1
     private var uRimStepUvLoc: Int = -1
     private var uAlphaLockLoc: Int = -1
+    private var uClipModeLoc: Int = -1
     private var uClipMaskTexLoc: Int = -1
-    private var uHasClipMaskLoc: Int = -1
-    private var uClipBaseOpacityLoc: Int = -1
+    private var uClipAboveTexLoc: Int = -1
+    private var uHasClipAboveLoc: Int = -1
 
     fun initGl() {
         val vertexShaderCode = """
@@ -67,9 +74,10 @@ class LiveWetCompositeShader {
             uniform float uImpasto;
             uniform vec2 uRimStepUv;
             uniform int uAlphaLock;
+            uniform int uClipMode;
             uniform sampler2D uClipMaskTex;
-            uniform int uHasClipMask;
-            uniform float uClipBaseOpacity;
+            uniform sampler2D uClipAboveTex;
+            uniform int uHasClipAbove;
 
             out vec4 fragColor;
 
@@ -105,12 +113,29 @@ class LiveWetCompositeShader {
                     : activePre;
 
                 vec4 weightedActive = activeAfter * uActiveLayerOpacity;
-                if (uHasClipMask == 1) {
-                    float clipA = texture(uClipMaskTex, vTexCoord).a * uClipBaseOpacity;
-                    weightedActive *= clipA;
+                vec4 runResult;
+                if (uClipMode == 2) {
+                    // Active layer is a clipping mask: exact Porter-Duff SRC_ATOP onto base + lower clipped siblings.
+                    vec4 gBelow = texture(uClipMaskTex, vTexCoord);
+                    runResult = vec4(
+                        weightedActive.rgb * gBelow.a + gBelow.rgb * (1.0 - weightedActive.a),
+                        gBelow.a
+                    );
+                } else {
+                    runResult = weightedActive;
                 }
-                vec3 rgb = weightedActive.rgb + below.rgb * (1.0 - weightedActive.a);
-                float outA = weightedActive.a + below.a * (1.0 - weightedActive.a);
+
+                // Upper clipped siblings in the same run (algebraically equivalent to sequential SRC_ATOP).
+                if ((uClipMode == 1 || uClipMode == 2) && uHasClipAbove == 1) {
+                    vec4 cAbove = texture(uClipAboveTex, vTexCoord);
+                    runResult = vec4(
+                        cAbove.rgb * runResult.a + runResult.rgb * (1.0 - cAbove.a),
+                        runResult.a
+                    );
+                }
+
+                vec3 rgb = runResult.rgb + below.rgb * (1.0 - runResult.a);
+                float outA = runResult.a + below.a * (1.0 - runResult.a);
 
                 if (uHasAboveLayers == 1) {
                     vec4 above = texture(uAboveTex, vTexCoord);
@@ -139,9 +164,10 @@ class LiveWetCompositeShader {
         uImpastoLoc = GLES30.glGetUniformLocation(programId, "uImpasto")
         uRimStepUvLoc = GLES30.glGetUniformLocation(programId, "uRimStepUv")
         uAlphaLockLoc = GLES30.glGetUniformLocation(programId, "uAlphaLock")
+        uClipModeLoc = GLES30.glGetUniformLocation(programId, "uClipMode")
         uClipMaskTexLoc = GLES30.glGetUniformLocation(programId, "uClipMaskTex")
-        uHasClipMaskLoc = GLES30.glGetUniformLocation(programId, "uHasClipMask")
-        uClipBaseOpacityLoc = GLES30.glGetUniformLocation(programId, "uClipBaseOpacity")
+        uClipAboveTexLoc = GLES30.glGetUniformLocation(programId, "uClipAboveTex")
+        uHasClipAboveLoc = GLES30.glGetUniformLocation(programId, "uHasClipAbove")
 
         val vaos = IntArray(1)
         GLES30.glGenVertexArrays(1, vaos, 0)
@@ -192,8 +218,9 @@ class LiveWetCompositeShader {
         rimStepUvX: Float,
         rimStepUvY: Float,
         alphaLock: Boolean = false,
+        clipMode: Int = CLIP_MODE_NONE,
         clipMaskTexId: Int = 0,
-        clipBaseOpacity: Float = 1.0f
+        clipAboveTexId: Int = 0
     ) {
         if (programId == 0) return
 
@@ -246,12 +273,16 @@ class LiveWetCompositeShader {
         if (uImpastoLoc != -1) {
             GLES30.glUniform1f(uImpastoLoc, impasto.coerceIn(0f, 1f))
         }
-        val hasClipMask = clipMaskTexId != 0
+        val hasClipMask = clipMode == CLIP_MODE_MASK && clipMaskTexId != 0
+        val hasClipAbove = (clipMode == CLIP_MODE_BASE || clipMode == CLIP_MODE_MASK) && clipAboveTexId != 0
         GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasClipMask) clipMaskTexId else 0)
         if (uClipMaskTexLoc != -1) GLES30.glUniform1i(uClipMaskTexLoc, 6)
-        if (uHasClipMaskLoc != -1) GLES30.glUniform1i(uHasClipMaskLoc, if (hasClipMask) 1 else 0)
-        if (uClipBaseOpacityLoc != -1) GLES30.glUniform1f(uClipBaseOpacityLoc, clipBaseOpacity.coerceIn(0f, 1f))
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, if (hasClipAbove) clipAboveTexId else 0)
+        if (uClipAboveTexLoc != -1) GLES30.glUniform1i(uClipAboveTexLoc, 7)
+        if (uClipModeLoc != -1) GLES30.glUniform1i(uClipModeLoc, clipMode)
+        if (uHasClipAboveLoc != -1) GLES30.glUniform1i(uHasClipAboveLoc, if (hasClipAbove) 1 else 0)
         GLES30.glUniform2f(uRimStepUvLoc, rimStepUvX, rimStepUvY)
         if (uAlphaLockLoc != -1) {
             GLES30.glUniform1i(uAlphaLockLoc, if (alphaLock) 1 else 0)
@@ -263,6 +294,8 @@ class LiveWetCompositeShader {
         GLES30.glBindVertexArray(0)
         GLES30.glEnable(GLES30.GL_BLEND)
 
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE5)

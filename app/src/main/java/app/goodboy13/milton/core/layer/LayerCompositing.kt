@@ -91,6 +91,87 @@ object LayerCompositing {
     }
 
     /**
+     * Returns true iff [layers] contains at least one render run whose base layer is visible
+     * (never filtering individual layers out of context, so hidden bases still hide clipped stacks).
+     */
+    fun hasVisibleOutput(layers: List<Layer>, groups: Map<Long, LayerGroup>): Boolean {
+        if (layers.isEmpty()) return false
+        val runs = buildRenderRuns(layers.map { it.isClippingMask })
+        return runs.any { effectiveOpacity(layers[it.baseIndex], groups) > 0.001f }
+    }
+
+    /**
+     * Returns consecutive clipping mask layer indices strictly above [baseIndex] when [baseIndex]
+     * is itself a non-clipping base layer.
+     */
+    fun dependentClippedIndices(layers: List<Layer>, baseIndex: Int): List<Int> {
+        if (baseIndex !in layers.indices || layers[baseIndex].isClippingMask) return emptyList()
+        val result = mutableListOf<Int>()
+        var j = baseIndex + 1
+        while (j < layers.size && layers[j].isClippingMask) {
+            result.add(j)
+            j++
+        }
+        return result
+    }
+
+    /**
+     * Explicit, disjoint partition of the layer stack around an active layer during live stroke
+     * compositing. Keeping each clipping run intact prevents orphaned clipping masks in above/below
+     * snapshot FBOs and lets the live shader match `renderCompositeLayerRuns` algebraically.
+     */
+    sealed interface LiveClipPartition {
+        val belowIndices: List<Int>
+        val aboveIndices: List<Int>
+
+        data class Standalone(
+            override val belowIndices: List<Int>,
+            override val aboveIndices: List<Int>
+        ) : LiveClipPartition
+
+        data class ClipBase(
+            override val belowIndices: List<Int>,
+            val clippedAboveIndices: List<Int>,
+            override val aboveIndices: List<Int>
+        ) : LiveClipPartition
+
+        data class ClipMask(
+            override val belowIndices: List<Int>,
+            val baseIndex: Int,
+            val runBelowIndices: List<Int>,
+            val runAboveIndices: List<Int>,
+            override val aboveIndices: List<Int>
+        ) : LiveClipPartition
+    }
+
+    fun partitionForLiveLayer(isClippingMaskFlags: List<Boolean>, activeIndex: Int): LiveClipPartition {
+        require(activeIndex in isClippingMaskFlags.indices) {
+            "activeIndex=$activeIndex out of bounds for size=${isClippingMaskFlags.size}"
+        }
+        val runs = buildRenderRuns(isClippingMaskFlags)
+        val activeRun = runs.first { it.baseIndex == activeIndex || activeIndex in it.clippedIndices }
+        val runEnd = activeRun.clippedIndices.lastOrNull() ?: activeRun.baseIndex
+        val below = (0 until activeRun.baseIndex).toList()
+        val above = ((runEnd + 1) until isClippingMaskFlags.size).toList()
+
+        return when {
+            activeRun.clippedIndices.isEmpty() -> LiveClipPartition.Standalone(below, above)
+            activeIndex == activeRun.baseIndex -> LiveClipPartition.ClipBase(
+                belowIndices = below,
+                clippedAboveIndices = activeRun.clippedIndices,
+                aboveIndices = above
+            )
+            else -> LiveClipPartition.ClipMask(
+                belowIndices = below,
+                baseIndex = activeRun.baseIndex,
+                runBelowIndices = listOf(activeRun.baseIndex) + activeRun.clippedIndices.filter { it < activeIndex },
+                runAboveIndices = activeRun.clippedIndices.filter { it > activeIndex },
+                aboveIndices = above
+            )
+        }
+    }
+
+    /**
      * CPU reference SrcAtop composite for premultiplied RGBA8 tiles (used in merge-down and tests).
      * Mirrors GL `glBlendFuncSeparate(GL_DST_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)`.
      */

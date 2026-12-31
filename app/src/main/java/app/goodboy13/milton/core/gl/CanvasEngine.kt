@@ -181,32 +181,65 @@ class CanvasEngine(
         if (count <= 0 && prediction == null && !sceneRenderer.hasPendingPredictionClear()) return
 
         val activeLayer = layerManager.activeLayer
-        if (!activeLayer.isVisible || activeLayer.opacity <= 0.001f) return
+        val allLayers = layerManager.layers
+        val groups = layerManager.groupsMap
+        val activeEffOp = app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(activeLayer, groups)
+        if (activeEffOp <= 0.001f) return
+
+        val activeIdx = allLayers.indexOfFirst { it.id == activeLayer.id }
+        val clipBaseIdx = if (activeIdx >= 0) {
+            app.goodboy13.milton.core.layer.LayerCompositing.resolveBaseIndex(allLayers, activeIdx)
+        } else null
+        if (clipBaseIdx != null &&
+            app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(allLayers[clipBaseIdx], groups) <= 0.001f
+        ) {
+            return
+        }
 
         commitPhase = StrokeCommitPhase.FrontBufferStreaming
         val isEraser = if (count > 0) ringBuffer.isEraser(startHead) else false
         if (isEraser && activeLayer.isAlphaLocked) return
         val isPaintStroke = count > 0 && (ringBuffer.getBrushMode(startHead) and 0xff) == 2
-        var hasVisibleAboveLayers = false
-        val activeIdx = layerManager.layers.indexOfFirst { it.id == activeLayer.id }
-        if (activeIdx >= 0) {
-            for (i in activeIdx + 1 until layerManager.layers.size) {
-                val layer = layerManager.layers[i]
-                if (layer.isVisible && layer.opacity > 0.001f) {
-                    hasVisibleAboveLayers = true
-                    break
-                }
-            }
+        val activePart = if (activeIdx >= 0) {
+            app.goodboy13.milton.core.layer.LayerCompositing.partitionForLiveLayer(
+                allLayers.map { it.isClippingMask },
+                activeIdx
+            )
+        } else null
+        val isClipRunMember = activePart is app.goodboy13.milton.core.layer.LayerCompositing.LiveClipPartition.ClipBase ||
+            activePart is app.goodboy13.milton.core.layer.LayerCompositing.LiveClipPartition.ClipMask
+        val hasVisibleAboveLayers = when (activePart) {
+            null -> false
+            is app.goodboy13.milton.core.layer.LayerCompositing.LiveClipPartition.Standalone ->
+                app.goodboy13.milton.core.layer.LayerCompositing.hasVisibleOutput(
+                    activePart.aboveIndices.map { allLayers[it] },
+                    groups
+                )
+            is app.goodboy13.milton.core.layer.LayerCompositing.LiveClipPartition.ClipBase ->
+                activePart.clippedAboveIndices.any {
+                    app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(allLayers[it], groups) > 0.001f
+                } || app.goodboy13.milton.core.layer.LayerCompositing.hasVisibleOutput(
+                    activePart.aboveIndices.map { allLayers[it] },
+                    groups
+                )
+            is app.goodboy13.milton.core.layer.LayerCompositing.LiveClipPartition.ClipMask ->
+                activePart.runAboveIndices.any {
+                    app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(allLayers[it], groups) > 0.001f
+                } || app.goodboy13.milton.core.layer.LayerCompositing.hasVisibleOutput(
+                    activePart.aboveIndices.map { allLayers[it] },
+                    groups
+                )
         }
         val useLiveComposite = !isEraser && (
             activeLayer.isAlphaLocked ||
                 activeLayer.isClippingMask ||
+                isClipRunMember ||
                 isPaintStroke ||
                 sceneRenderer.dabShader.wetness > 0.005f ||
                 sceneRenderer.dabShader.multiply > 0.005f ||
                 sceneRenderer.dabShader.colorMix > 0.005f ||
                 sceneRenderer.dabShader.impasto > 0.005f ||
-                activeLayer.opacity < 0.999f ||
+                activeEffOp < 0.999f ||
                 hasVisibleAboveLayers ||
                 prediction != null ||
                 sceneRenderer.hasPendingPredictionClear()
@@ -488,7 +521,14 @@ class CanvasEngine(
         // 5. Capture thumbnail when stroke commits or on undo/redo (deferred while Layers drawer is closed)
         val shouldMarkDirty = capturedLayerId != 0L && isThumbnailCaptureEnabled && (isStrokeDone || hadUndo || hadRedo)
         if (shouldMarkDirty) {
-            layerManager.getLayer(capturedLayerId)?.isThumbnailDirty = true
+            val allLayers = layerManager.layers
+            val capIdx = allLayers.indexOfFirst { it.id == capturedLayerId }
+            if (capIdx >= 0) {
+                allLayers[capIdx].isThumbnailDirty = true
+                for (cIdx in app.goodboy13.milton.core.layer.LayerCompositing.dependentClippedIndices(allLayers, capIdx)) {
+                    allLayers[cIdx].isThumbnailDirty = true
+                }
+            }
             if (isLayersPanelVisible) {
                 pendingDirtyThumbnailCapture.set(true)
             }
@@ -650,6 +690,13 @@ class CanvasEngine(
         }
 
         layer.thumbnailBitmap = null
+        val allLayers = layerManager.layers
+        val clearedIdx = allLayers.indexOfFirst { it.id == layerId }
+        if (clearedIdx >= 0) {
+            for (cIdx in app.goodboy13.milton.core.layer.LayerCompositing.dependentClippedIndices(allLayers, clearedIdx)) {
+                allLayers[cIdx].thumbnailBitmap = null
+            }
+        }
         layerManager.notifyThumbnailsChanged()
 
         undoManager.pushStroke(deltas)

@@ -72,4 +72,112 @@ class ClippingMasksTest {
         val parsed = LayerGroup.fromJson(LayerGroup(3L, "Character", 0.6f, isVisible = true, isCollapsed = true).toJson())
         assertEquals(LayerGroup(3L, "Character", 0.6f, isVisible = true, isCollapsed = true), parsed)
     }
+
+    @Test fun partitionForLiveLayerKeepsEveryClipRunIntact() {
+        // [0]=orphanClip, [1]=base1, [2]=clip1a, [3]=clip1b, [4]=clip1c, [5]=base2, [6]=clip2a, [7]=normal
+        val flags = listOf(true, false, true, true, true, false, true, false)
+
+        // Orphaned clipping mask stays standalone
+        assertEquals(
+            LayerCompositing.LiveClipPartition.Standalone(belowIndices = emptyList(), aboveIndices = listOf(1, 2, 3, 4, 5, 6, 7)),
+            LayerCompositing.partitionForLiveLayer(flags, 0)
+        )
+        // Base of run 1 keeps clip1a..clip1c inside run, above starts at base2 (no orphan clip!)
+        assertEquals(
+            LayerCompositing.LiveClipPartition.ClipBase(
+                belowIndices = listOf(0),
+                clippedAboveIndices = listOf(2, 3, 4),
+                aboveIndices = listOf(5, 6, 7)
+            ),
+            LayerCompositing.partitionForLiveLayer(flags, 1)
+        )
+        // Middle clipping mask clip1b keeps [base1, clip1a] below in-run and [clip1c] above in-run
+        assertEquals(
+            LayerCompositing.LiveClipPartition.ClipMask(
+                belowIndices = listOf(0),
+                baseIndex = 1,
+                runBelowIndices = listOf(1, 2),
+                runAboveIndices = listOf(4),
+                aboveIndices = listOf(5, 6, 7)
+            ),
+            LayerCompositing.partitionForLiveLayer(flags, 3)
+        )
+        // Standalone normal layer above run 2
+        assertEquals(
+            LayerCompositing.LiveClipPartition.Standalone(belowIndices = listOf(0, 1, 2, 3, 4, 5, 6), aboveIndices = emptyList()),
+            LayerCompositing.partitionForLiveLayer(flags, 7)
+        )
+    }
+
+    @Test fun hasVisibleOutputRespectsHiddenBaseHidingClippedStack() {
+        val manager = LayerManager(cacheBaseDir = null)
+        val hiddenBase = manager.activeLayer
+        val visibleClip = manager.addLayer("Clip")!!
+        manager.setLayerClippingMask(visibleClip.id, true)
+        manager.setLayerVisibility(hiddenBase.id, false)
+
+        assertFalse(LayerCompositing.hasVisibleOutput(manager.layers, manager.groupsMap))
+        assertEquals(listOf(1), LayerCompositing.dependentClippedIndices(manager.layers, 0))
+        assertEquals(emptyList<Int>(), LayerCompositing.dependentClippedIndices(manager.layers, 1))
+
+        manager.setLayerVisibility(hiddenBase.id, true)
+        assertTrue(LayerCompositing.hasVisibleOutput(manager.layers, manager.groupsMap))
+    }
+
+    @Test fun liveClipShaderMathMatchesCommittedSrcAtopForSemiTransparentStacks() {
+        data class Rgba(val r: Float, val g: Float, val b: Float, val a: Float) {
+            fun scale(s: Float) = Rgba(r * s, g * s, b * s, a * s)
+        }
+        fun over(src: Rgba, dst: Rgba): Rgba {
+            val inv = 1f - src.a
+            return Rgba(src.r + dst.r * inv, src.g + dst.g * inv, src.b + dst.b * inv, src.a + dst.a * inv)
+        }
+        fun srcAtop(src: Rgba, dst: Rgba): Rgba {
+            val inv = 1f - src.a
+            return Rgba(src.r * dst.a + dst.r * inv, src.g * dst.a + dst.g * inv, src.b * dst.a + dst.b * inv, dst.a)
+        }
+        fun assertRgbaEquals(expected: Rgba, actual: Rgba) {
+            assertEquals(expected.r, actual.r, 1e-5f)
+            assertEquals(expected.g, actual.g, 1e-5f)
+            assertEquals(expected.b, actual.b, 1e-5f)
+            assertEquals(expected.a, actual.a, 1e-5f)
+        }
+
+        // Semi-transparent white canvas bg, below layer, semi-transparent base (e.g. pencil stroke), 3 clipped layers, above layer
+        val bg = Rgba(1f, 1f, 1f, 1f)
+        val belowLayer = Rgba(0.2f, 0.3f, 0.1f, 0.4f)
+        val below = over(belowLayer, bg)
+        val above = Rgba(0.1f, 0.4f, 0.2f, 0.5f)
+        val alphas = floatArrayOf(0f, 0.3f, 0.5f, 0.8f, 1f)
+        val c1Raw = Rgba(0.8f, 0.1f, 0.1f, 0.9f)
+        val c2Raw = Rgba(0.05f, 0.2f, 0.6f, 0.7f)
+        val c3Raw = Rgba(0.3f, 0.5f, 0.05f, 0.6f)
+
+        for (baseAlpha in alphas) {
+            for (baseOp in floatArrayOf(0.4f, 1f)) {
+                val base = Rgba(0.1f * baseAlpha, 0.15f * baseAlpha, 0.2f * baseAlpha, baseAlpha).scale(baseOp)
+                for (c2Op in floatArrayOf(0f, 0.5f, 1f)) {
+                    val c1 = c1Raw.scale(0.8f)
+                    val c2 = c2Raw.scale(c2Op)
+                    val c3 = c3Raw.scale(0.6f)
+
+                    // Committed renderCompositeLayerRuns ground truth
+                    val committedRun = srcAtop(c3, srcAtop(c2, srcAtop(c1, base)))
+                    val committed = over(above, over(committedRun, below))
+
+                    // LiveWetCompositeShader CLIP_MODE_BASE (painting on base)
+                    val cAboveForBase = over(c3, over(c2, c1))
+                    val liveBaseRun = srcAtop(cAboveForBase, base)
+                    val liveBase = over(above, over(liveBaseRun, below))
+                    assertRgbaEquals(committed, liveBase)
+
+                    // LiveWetCompositeShader CLIP_MODE_MASK (painting on middle mask c2)
+                    val gBelow = srcAtop(c1, base)
+                    val liveMaskRun = srcAtop(c3, srcAtop(c2, gBelow))
+                    val liveMask = over(above, over(liveMaskRun, below))
+                    assertRgbaEquals(committed, liveMask)
+                }
+            }
+        }
+    }
 }
