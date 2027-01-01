@@ -77,6 +77,7 @@ import app.goodboy13.milton.ui.reference.ReferenceImageItem
 import app.goodboy13.milton.ui.reference.ReferenceImageLoader
 import app.goodboy13.milton.ui.reference.ReferenceImageOverlay
 import app.goodboy13.milton.ui.reticle.EyedropperReticleOverlay
+import app.goodboy13.milton.ui.reticle.SmudgeHoverRingOverlay
 import app.goodboy13.milton.ui.state.CanvasModalDialog
 import app.goodboy13.milton.ui.state.CanvasPanel
 import app.goodboy13.milton.ui.state.CanvasUiActions
@@ -969,6 +970,20 @@ fun MiltonTabletUi(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                 )
             }
+        }
+
+        // 6b. Stylus Smudge Hover Ring
+        if (state.tool.smudgeHoverState.isVisible &&
+            state.tool.brushType == BrushType.SMUDGE &&
+            !state.tool.isEyedropperActive &&
+            state.selectionState is SelectionState.Idle
+        ) {
+            SmudgeHoverRingOverlay(
+                state = state.tool.smudgeHoverState,
+                brushSize = state.tool.brushSize,
+                zoomLevel = state.viewport.zoomLevel,
+                modifier = Modifier.zIndex(6f)
+            )
         }
 
         // 7. Live Brush Stamp Adjustment Preview Indicator

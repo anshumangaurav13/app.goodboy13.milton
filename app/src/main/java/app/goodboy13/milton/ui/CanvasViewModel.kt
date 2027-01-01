@@ -274,6 +274,10 @@ class CanvasViewModel : ViewModel() {
             onEyedropperReticleChanged(state)
         }
 
+        canvasView.onSmudgeHoverChanged = { state ->
+            onSmudgeHoverChanged(state)
+        }
+
         canvasView.onStrokeCompleted = { strokeColor ->
             viewModelScope.launch(Dispatchers.Main) {
                 markUnsavedChanges()
@@ -1240,6 +1244,10 @@ class CanvasViewModel : ViewModel() {
 
     fun onEyedropperReticleChanged(reticle: EyedropperReticleState) {
         _uiState.update { it.copy(tool = it.tool.copy(eyedropperReticleState = reticle)) }
+    }
+
+    fun onSmudgeHoverChanged(hover: SmudgeHoverState) {
+        _uiState.update { it.copy(tool = it.tool.copy(smudgeHoverState = hover)) }
     }
 
     fun onStrokeCompleted(colorRgb: Int, storageManager: DocumentStorageManager) {

@@ -14,6 +14,7 @@ import app.goodboy13.milton.core.symmetry.SymmetryState
 import app.goodboy13.milton.core.viewport.CanvasBookmark
 import app.goodboy13.milton.core.viewport.NavigatorSnapshot
 import app.goodboy13.milton.ui.EyedropperReticleState
+import app.goodboy13.milton.ui.SmudgeHoverState
 
 /**
  * Live brush stamp indicator state shown when adjusting size, opacity, hardness, or flow.
@@ -75,6 +76,7 @@ data class ToolUiState(
     val isStrokePredictionEnabled: Boolean = false,
     val recentColors: List<Int> = PaletteDefaults.DEFAULT_RECENT_COLORS,
     val eyedropperReticleState: EyedropperReticleState = EyedropperReticleState(),
+    val smudgeHoverState: SmudgeHoverState = SmudgeHoverState(),
     val stampPreview: BrushStampPreviewState = BrushStampPreviewState()
 ) {
     val allGraphitePresets: List<app.goodboy13.milton.core.constants.GraphitePreset>

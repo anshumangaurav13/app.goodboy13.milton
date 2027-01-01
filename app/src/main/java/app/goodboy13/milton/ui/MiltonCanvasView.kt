@@ -34,6 +34,12 @@ data class EyedropperReticleState(
     val isTouching: Boolean = false
 )
 
+data class SmudgeHoverState(
+    val screenX: Float = 0f,
+    val screenY: Float = 0f,
+    val isVisible: Boolean = false
+)
+
 /**
  * Pure Infinite Canvas View:
  * - Stylus-only drawing (rejects fingers/palm for drawing).
@@ -189,6 +195,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         get() = brushEngine.properties.brushType
         set(value) {
             finishActiveSmudge()
+            if (value != app.goodboy13.milton.core.brush.BrushType.SMUDGE) clearSmudgeHover()
             brushEngine.properties.applyPreset(value)
             isEraserMode = (value == app.goodboy13.milton.core.brush.BrushType.ERASER)
             renderer.setGrainParams(
@@ -551,7 +558,10 @@ class MiltonCanvasView @JvmOverloads constructor(
 
     var isEyedropperMode: Boolean = false
         set(value) {
-            if (value) finishActiveSmudge()
+            if (value) {
+                finishActiveSmudge()
+                clearSmudgeHover()
+            }
             field = value
             if (!value) {
                 eyedropperInteractionState = EyedropperInteractionState.Inactive
@@ -561,6 +571,8 @@ class MiltonCanvasView @JvmOverloads constructor(
 
     var onColorPicked: ((Int) -> Unit)? = null
     var onEyedropperReticleChanged: ((EyedropperReticleState) -> Unit)? = null
+    var onSmudgeHoverChanged: ((SmudgeHoverState) -> Unit)? = null
+    private var isSmudgeHoverVisible: Boolean = false
     var onStrokeCompleted: ((Int) -> Unit)? = null
     var onAlphaLockBlockedEraser: (() -> Unit)? = null
 
@@ -638,6 +650,7 @@ class MiltonCanvasView @JvmOverloads constructor(
 
         // If any modifier is pressed, cancel any in-progress lasso stroke immediately
         if (space || ctrl || alt || r) {
+            clearSmudgeHover()
             if (selectionManager.state.value is SelectionState.DrawingLasso) {
                 selectionManager.cancelLasso()
             }
@@ -965,6 +978,7 @@ class MiltonCanvasView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        clearSmudgeHover()
         gestureDetector.release()
         frontBufferedRenderer?.release(true) {
             renderer.cleanup()
@@ -973,6 +987,11 @@ class MiltonCanvasView @JvmOverloads constructor(
         frontBufferedRenderer = null
         super.onDetachedFromWindow()
         Log.i(TAG, "GLFrontBufferedRenderer released")
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) clearSmudgeHover()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -990,7 +1009,11 @@ class MiltonCanvasView @JvmOverloads constructor(
     }
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
-        if (handleEyedropperHover(event)) return true
+        if (handleEyedropperHover(event)) {
+            clearSmudgeHover()
+            return true
+        }
+        if (handleSmudgeHover(event)) return true
         return super.onHoverEvent(event)
     }
 
@@ -998,9 +1021,57 @@ class MiltonCanvasView @JvmOverloads constructor(
         if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE ||
             event.actionMasked == MotionEvent.ACTION_HOVER_ENTER ||
             event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
-            if (handleEyedropperHover(event)) return true
+            if (handleEyedropperHover(event)) {
+                clearSmudgeHover()
+                return true
+            }
+            if (handleSmudgeHover(event)) return true
         }
         return super.onGenericMotionEvent(event)
+    }
+
+    private fun clearSmudgeHover() {
+        if (!isSmudgeHoverVisible) return
+        isSmudgeHoverVisible = false
+        onSmudgeHoverChanged?.invoke(SmudgeHoverState(isVisible = false))
+    }
+
+    private fun handleSmudgeHover(event: MotionEvent): Boolean {
+        val toolType = if (event.pointerCount > 0) event.getToolType(0) else MotionEvent.TOOL_TYPE_UNKNOWN
+        val stylusEraserButtonHeld =
+            (event.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY)) != 0
+        val canHover = brushType == BrushType.SMUDGE &&
+            !isEyedropperMode &&
+            !isAltHeld &&
+            activeSpringMode == SpringLoadedMode.NONE &&
+            currentInputMode == CanvasInputMode.Idle &&
+            selectionManager.state.value is SelectionState.Idle &&
+            !stylusEraserButtonHeld &&
+            (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_MOUSE)
+
+        if (!canHover) {
+            clearSmudgeHover()
+            return false
+        }
+
+        return when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                if (!event.x.isFinite() || !event.y.isFinite()) {
+                    clearSmudgeHover()
+                    return false
+                }
+                isSmudgeHoverVisible = true
+                onSmudgeHoverChanged?.invoke(
+                    SmudgeHoverState(screenX = event.x, screenY = event.y, isVisible = true)
+                )
+                true
+            }
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                clearSmudgeHover()
+                true
+            }
+            else -> false
+        }
     }
 
     private fun handleEyedropperHover(event: MotionEvent): Boolean {
@@ -1068,6 +1139,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             cancelViewAnimation()
+            clearSmudgeHover()
             requestUnbufferedDispatch(event)
             if (eyedropperInteractionState is EyedropperInteractionState.Hovering) {
                 eyedropperInteractionState = EyedropperInteractionState.Inactive
