@@ -49,6 +49,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
     val tileBlitShader = TileBlitShader()
     val tileArrayBlitShader = TileArrayBlitShader()
     val thumbnailRenderer = LayerThumbnailRenderer()
+    internal val smudgeRenderer = SmudgeRenderer()
     val strokeCompositeShader = StrokeCompositeShader()
     val liveWetCompositeShader = LiveWetCompositeShader()
     val patchBlitShader = PatchBlitShader()
@@ -1955,6 +1956,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
     }
 
     fun releaseGl() {
+        smudgeRenderer.release()
         if (isGlInitialized) {
             val scratchTexs = intArrayOf(scratchTextureId, scratchBaseTexId, scratchStateTexId).filter { it != 0 }.toIntArray()
             if (scratchTexs.isNotEmpty()) {

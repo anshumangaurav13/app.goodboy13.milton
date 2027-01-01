@@ -14,6 +14,7 @@ import app.goodboy13.milton.core.brush.BrushType
 import app.goodboy13.milton.core.brush.PencilDynamics
 import app.goodboy13.milton.core.brush.TipOrientation
 import app.goodboy13.milton.core.gl.DabPacket
+import app.goodboy13.milton.core.gl.GlRenderCommand
 import app.goodboy13.milton.core.gl.MiltonCanvasRenderer
 import app.goodboy13.milton.core.history.AddLayerCommand
 import app.goodboy13.milton.core.layer.Layer
@@ -187,6 +188,7 @@ class MiltonCanvasView @JvmOverloads constructor(
     var brushType: app.goodboy13.milton.core.brush.BrushType
         get() = brushEngine.properties.brushType
         set(value) {
+            finishActiveSmudge()
             brushEngine.properties.applyPreset(value)
             isEraserMode = (value == app.goodboy13.milton.core.brush.BrushType.ERASER)
             renderer.setGrainParams(
@@ -527,6 +529,7 @@ class MiltonCanvasView @JvmOverloads constructor(
         data class SpringLoaded(val mode: SpringLoadedMode) : CanvasInputMode
         object MultiTouchGesturing : CanvasInputMode
         data class StylusDrawing(val isEraser: Boolean) : CanvasInputMode
+        object Smudging : CanvasInputMode
         data class StylusLasso(val forLiquify: Boolean) : CanvasInputMode
         data class StylusLiquifyDeforming(val mode: app.goodboy13.milton.core.liquify.LiquifyMode) : CanvasInputMode
     }
@@ -543,11 +546,12 @@ class MiltonCanvasView @JvmOverloads constructor(
     var currentInputMode: CanvasInputMode = CanvasInputMode.Idle
         private set(value) {
             field = value
-            drawingState.value = value is CanvasInputMode.StylusDrawing
+            drawingState.value = value is CanvasInputMode.StylusDrawing || value == CanvasInputMode.Smudging
         }
 
     var isEyedropperMode: Boolean = false
         set(value) {
+            if (value) finishActiveSmudge()
             field = value
             if (!value) {
                 eyedropperInteractionState = EyedropperInteractionState.Inactive
@@ -567,11 +571,13 @@ class MiltonCanvasView @JvmOverloads constructor(
     private var lastEyedropperScreenY: Float = 0f
 
     fun undo() {
+        finishActiveSmudge(cancelled = true)
         renderer.requestUndo()
         frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
     }
 
     fun redo() {
+        finishActiveSmudge(cancelled = true)
         renderer.requestRedo()
         frontBufferedRenderer?.renderMultiBufferedLayer(emptyList())
     }
@@ -1048,7 +1054,18 @@ class MiltonCanvasView @JvmOverloads constructor(
         return false
     }
 
+    fun finishActiveSmudge(cancelled: Boolean = false) {
+        if (currentInputMode != CanvasInputMode.Smudging) return
+        currentInputMode = CanvasInputMode.Idle
+        renderer.engine.enqueueCommand(GlRenderCommand.EndSmudge(cancelled))
+        requestRedraw()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL && currentInputMode == CanvasInputMode.Smudging) {
+            finishActiveSmudge(cancelled = true)
+            return true
+        }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             cancelViewAnimation()
             requestUnbufferedDispatch(event)
@@ -1131,6 +1148,7 @@ class MiltonCanvasView @JvmOverloads constructor(
 
         // Dynamically activate or transition spring mode cleanly (handles combo release like Ctrl+Space -> Space)
         if (desiredSpringMode != activeSpringMode) {
+            finishActiveSmudge()
             if (activeSpringMode == SpringLoadedMode.EYEDROPPER && desiredSpringMode != SpringLoadedMode.EYEDROPPER) {
                 eyedropperInteractionState = EyedropperInteractionState.Inactive
                 onEyedropperReticleChanged?.invoke(EyedropperReticleState(isVisible = false))
@@ -1336,6 +1354,7 @@ class MiltonCanvasView @JvmOverloads constructor(
             if (nowMs - lastStylusLiftTimeMs < 160L) {
                 return true
             }
+            finishActiveSmudge()
             currentInputMode = CanvasInputMode.MultiTouchGesturing
             val handled = gestureDetector.onTouchEvent(event)
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -1466,6 +1485,37 @@ class MiltonCanvasView @JvmOverloads constructor(
         val isHardwareEraser = (stylusTool == MotionEvent.TOOL_TYPE_ERASER) ||
                 ((buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0) ||
                 ((buttonState and MotionEvent.BUTTON_STYLUS_SECONDARY) != 0)
+
+        if (brushType == BrushType.SMUDGE && currentInputMode !is CanvasInputMode.StylusDrawing &&
+            !(effectiveStylusAction == MotionEvent.ACTION_DOWN && isHardwareEraser)
+        ) {
+            when (effectiveStylusAction) {
+                MotionEvent.ACTION_DOWN -> {
+                    currentInputMode = CanvasInputMode.Smudging
+                    renderer.engine.enqueueCommand(GlRenderCommand.BeginSmudge(
+                        layerManager.activeLayer, worldPos.x, worldPos.y, pressure,
+                        brushSize, brushOpacity, symmetryState
+                    ))
+                }
+                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                    if (currentInputMode != CanvasInputMode.Smudging) return true
+                    for (i in 0 until event.historySize) {
+                        val pos = renderer.viewport.screenToWorld(
+                            event.getHistoricalX(stylusIndex, i), event.getHistoricalY(stylusIndex, i)
+                        )
+                        val hpRaw = event.getHistoricalPressure(stylusIndex, i)
+                        val hp = if (hpRaw <= 0.001f) pressure else hpRaw.coerceIn(0.01f, 1.0f)
+                        renderer.engine.enqueueCommand(GlRenderCommand.MoveSmudge(
+                            pos.x, pos.y, hp
+                        ))
+                    }
+                    renderer.engine.enqueueCommand(GlRenderCommand.MoveSmudge(worldPos.x, worldPos.y, pressure))
+                    if (effectiveStylusAction == MotionEvent.ACTION_UP) finishActiveSmudge() else requestRedraw()
+                }
+                MotionEvent.ACTION_CANCEL -> finishActiveSmudge(cancelled = true)
+            }
+            return true
+        }
 
         val rawTilt = event.getAxisValue(MotionEvent.AXIS_TILT, stylusIndex)
         val tilt = if (rawTilt > 0.05f) (rawTilt / 1.5707963f).coerceIn(0f, 1f) else 0f

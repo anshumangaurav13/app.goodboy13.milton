@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.graphics.lowlatency.BufferInfo
 import app.goodboy13.milton.core.brush.BrushDab
 import app.goodboy13.milton.core.history.DeleteLayerCommand
+import app.goodboy13.milton.core.history.HistoryTransactionState
 import app.goodboy13.milton.core.history.TileDelta
 import app.goodboy13.milton.core.history.UndoManager
 import app.goodboy13.milton.core.layer.LayerManager
@@ -64,6 +65,7 @@ class CanvasEngine(
     }
 
     val commandQueue = GlCommandQueue()
+    private var smudge: SmudgeStroke? = null
 
     var onLayerThumbnailUpdated: ((layerId: Long, bitmap: Bitmap?) -> Unit)? = null
     var onColorPicked: ((Int) -> Unit)? = null
@@ -134,6 +136,7 @@ class CanvasEngine(
     }
 
     fun clear() {
+        smudge = null
         commandQueue.clear()
         dabsToCommit.clear()
         ringDabsToCommit.clear()
@@ -302,13 +305,56 @@ class CanvasEngine(
         ringDabsToCommit.clear()
         syncFenceCallbacks.clear()
         var isStrokeDone = false
+        var smudgedLayerId = 0L
         var hasPickPoint = false
         var pickX = 0f
         var pickY = 0f
 
+        // Drop references if the smudged layer was removed outside the command queue.
+        smudge?.let { stroke ->
+            if (layerManager.getLayer(stroke.layer.id) !== stroke.layer) {
+                smudge = null
+            }
+        }
         // 1. Drain all pending commands in the queue
         while (!commandQueue.isEmpty()) {
             when (val cmd = commandQueue.poll() ?: break) {
+                is GlRenderCommand.BeginSmudge -> {
+                    smudge?.cancel()
+                    smudge = null
+                    if (layerManager.activeLayerId != cmd.layer.id || layerManager.getLayer(cmd.layer.id) !== cmd.layer) continue
+                    // Finish any paint still queued from the previous contact before sampling it.
+                    if (pendingStrokeFinished.getAndSet(false) || isStrokeDone ||
+                        ringDabsToCommit.isNotEmpty() || dabsToCommit.isNotEmpty() ||
+                        undoManager.transactionState is HistoryTransactionState.RecordingPreStroke
+                    ) {
+                        val prevLayerId = layerManager.activeLayerId
+                        commitQueuedDabs(true)
+                        ringDabsToCommit.clear()
+                        dabsToCommit.clear()
+                        isStrokeDone = false
+                        markThumbnailDirty(prevLayerId)
+                    }
+                    smudge = SmudgeStroke(cmd, sceneRenderer.smudgeRenderer, undoManager)
+                }
+                is GlRenderCommand.MoveSmudge -> {
+                    smudge?.let { stroke ->
+                        if (layerManager.activeLayerId == stroke.layer.id) {
+                            stroke.move(cmd)
+                        }
+                    }
+                }
+                is GlRenderCommand.EndSmudge -> {
+                    val stroke = smudge ?: continue
+                    smudge = null
+                    if (layerManager.getLayer(stroke.layer.id) !== stroke.layer) continue
+                    if (cmd.cancelled) {
+                        stroke.cancel()
+                    } else if (stroke.finish()) {
+                        smudgedLayerId = stroke.layer.id
+                        pendingTrimBudget.set(true)
+                    }
+                }
                 is GlRenderCommand.ExecuteTask -> {
                     try {
                         cmd.action()
@@ -317,10 +363,14 @@ class CanvasEngine(
                     }
                 }
                 is GlRenderCommand.Undo -> {
+                    smudge?.cancel()
+                    smudge = null
                     undoManager.undo(layerManager)
                     hadUndo = true
                 }
                 is GlRenderCommand.Redo -> {
+                    smudge?.cancel()
+                    smudge = null
                     undoManager.redo(layerManager)
                     hadRedo = true
                 }
@@ -345,6 +395,10 @@ class CanvasEngine(
                     pendingTrimBudget.set(true)
                 }
                 is GlRenderCommand.DeleteLayer -> {
+                    if (smudge?.layer?.id == cmd.layerId) {
+                        smudge?.cancel()
+                        smudge = null
+                    }
                     executeDeleteLayerInternal(cmd.layerId)
                     hadLayerMutation = true
                     cmd.onDone()
@@ -359,6 +413,13 @@ class CanvasEngine(
                     cmd.onDone()
                 }
                 is GlRenderCommand.MergeDown -> {
+                    val layers = layerManager.layers
+                    val srcIdx = layers.indexOfFirst { it.id == cmd.layerId }
+                    val targetIdBefore = if (srcIdx > 0) layers[srcIdx - 1].id else 0L
+                    if (smudge?.layer?.id == cmd.layerId || (targetIdBefore != 0L && smudge?.layer?.id == targetIdBefore)) {
+                        smudge?.cancel()
+                        smudge = null
+                    }
                     val targetId = executeMergeDownInternal(cmd.layerId)
                     if (targetId != 0L) {
                         hadUndo = true // trigger fresh thumbnail capture of merged target layer
@@ -367,6 +428,10 @@ class CanvasEngine(
                     cmd.onDone()
                 }
                 is GlRenderCommand.ClearLayer -> {
+                    if (smudge?.layer?.id == cmd.layerId) {
+                        smudge?.cancel()
+                        smudge = null
+                    }
                     executeClearLayerInternal(cmd.layerId)
                     hadLayerMutation = true
                     cmd.onDone()
@@ -381,84 +446,30 @@ class CanvasEngine(
             isStrokeDone = true
         }
 
-        var capturedLayerId = 0L
+        smudge?.let { stroke ->
+            if (layerManager.getLayer(stroke.layer.id) !== stroke.layer) {
+                smudge = null
+            } else if (layerManager.activeLayerId != stroke.layer.id) {
+                smudge = null
+                if (stroke.finish()) {
+                    smudgedLayerId = stroke.layer.id
+                    pendingTrimBudget.set(true)
+                }
+            } else {
+                stroke.flush()
+            }
+        }
+        var capturedLayerId = smudgedLayerId
         if (hadUndo || hadRedo || isStrokeDone) {
             capturedLayerId = layerManager.activeLayer.id
         }
 
         // 2. Commit coalesced dabs into active layer tile FBOs
-        if (ringDabsToCommit.isNotEmpty()) {
-            commitPhase = StrokeCommitPhase.Stamping(ringDabsToCommit.size)
-            val activeLayer = layerManager.activeLayer
-            capturedLayerId = activeLayer.id
-
-            // Coalesce contiguous ring buffer batches so the entire stroke ribbon is assembled
-            // inside scratchFboId before StrokeCompositeShader runs once per tile (eliminates packet rings).
-            var batchBuffer = ringDabsToCommit[0].ringBuffer
-            var batchStart = ringDabsToCommit[0].startHead
-            var batchCount = ringDabsToCommit[0].count
-
-            for (i in 1 until ringDabsToCommit.size) {
-                val cmd = ringDabsToCommit[i]
-                if (cmd.ringBuffer === batchBuffer && cmd.startHead == batchStart + batchCount.toLong()) {
-                    batchCount += cmd.count
-                } else {
-                    sceneRenderer.stampRingDabsIntoTiles(
-                        targetTileMap = activeLayer.tileMap,
-                        ringBuffer = batchBuffer,
-                        startHead = batchStart,
-                        count = batchCount,
-                        onTilesResolved = { affectedTiles ->
-                            undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
-                        },
-                        alphaLock = activeLayer.isAlphaLocked
-                    )
-                    batchBuffer = cmd.ringBuffer
-                    batchStart = cmd.startHead
-                    batchCount = cmd.count
-                }
-            }
-            sceneRenderer.stampRingDabsIntoTiles(
-                targetTileMap = activeLayer.tileMap,
-                ringBuffer = batchBuffer,
-                startHead = batchStart,
-                count = batchCount,
-                onTilesResolved = { affectedTiles ->
-                    undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
-                },
-                alphaLock = activeLayer.isAlphaLocked
-            )
-
-            if (isStrokeDone) {
-                commitPhase = StrokeCommitPhase.Committed
-                undoManager.commitStroke(activeLayer.id, activeLayer.tileMap)
-                pendingTrimBudget.set(true)
-            }
-        } else if (dabsToCommit.isNotEmpty()) {
-            commitPhase = StrokeCommitPhase.Stamping(dabsToCommit.size)
-            val activeLayer = layerManager.activeLayer
-            capturedLayerId = activeLayer.id
-
-            sceneRenderer.stampDabsIntoTiles(
-                targetTileMap = activeLayer.tileMap,
-                dabs = dabsToCommit,
-                onTilesResolved = { affectedTiles ->
-                    undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
-                },
-                alphaLock = activeLayer.isAlphaLocked
-            )
-
-            if (isStrokeDone) {
-                commitPhase = StrokeCommitPhase.Committed
-                undoManager.commitStroke(activeLayer.id, activeLayer.tileMap)
-                pendingTrimBudget.set(true)
-            }
-        } else if (isStrokeDone) {
-            commitPhase = StrokeCommitPhase.Committed
-            val activeLayer = layerManager.activeLayer
-            undoManager.commitStroke(activeLayer.id, activeLayer.tileMap)
-            pendingTrimBudget.set(true)
+        if (ringDabsToCommit.isNotEmpty() || dabsToCommit.isNotEmpty()) {
+            capturedLayerId = layerManager.activeLayerId
         }
+        commitQueuedDabs(isStrokeDone)
+        isStrokeDone = isStrokeDone || smudgedLayerId != 0L
 
         // 3. Clear backbuffer
         sceneRenderer.clearScreen(bufferInfo, backgroundColorRgb)
@@ -520,19 +531,12 @@ class CanvasEngine(
         }
 
         // 5. Capture thumbnail when stroke commits or on undo/redo (deferred while Layers drawer is closed)
-        val shouldMarkDirty = capturedLayerId != 0L && isThumbnailCaptureEnabled && (isStrokeDone || hadUndo || hadRedo)
+        val shouldMarkDirty = capturedLayerId != 0L && (isStrokeDone || hadUndo || hadRedo)
         if (shouldMarkDirty) {
-            val allLayers = layerManager.layers
-            val capIdx = allLayers.indexOfFirst { it.id == capturedLayerId }
-            if (capIdx >= 0) {
-                allLayers[capIdx].isThumbnailDirty = true
-                for (cIdx in app.goodboy13.milton.core.layer.LayerCompositing.dependentClippedIndices(allLayers, capIdx)) {
-                    allLayers[cIdx].isThumbnailDirty = true
-                }
-            }
-            if (isLayersPanelVisible) {
-                pendingDirtyThumbnailCapture.set(true)
-            }
+            markThumbnailDirty(capturedLayerId)
+        }
+        if (smudgedLayerId != 0L && smudgedLayerId != capturedLayerId) {
+            markThumbnailDirty(smudgedLayerId)
         }
 
         if (isThumbnailCaptureEnabled && isLayersPanelVisible && !hasPendingRestores &&
@@ -574,8 +578,8 @@ class CanvasEngine(
             onColorPicked?.invoke(color)
         }
 
-        // 7. Enforce VRAM tile memory budget
-        if (pendingTrimBudget.compareAndSet(true, false)) {
+        // 7. Enforce VRAM tile memory budget (never evict tiles held by an active smudge stroke)
+        if (smudge == null && pendingTrimBudget.compareAndSet(true, false)) {
             layerManager.trimAllToBudget(visibleBounds)
         }
 
@@ -592,6 +596,94 @@ class CanvasEngine(
                 }
             }
             syncFenceCallbacks.clear()
+        }
+    }
+
+    private fun markThumbnailDirty(layerId: Long) {
+        if (!isThumbnailCaptureEnabled || layerId == 0L) return
+        val allLayers = layerManager.layers
+        val capIdx = allLayers.indexOfFirst { it.id == layerId }
+        if (capIdx >= 0) {
+            allLayers[capIdx].isThumbnailDirty = true
+            for (cIdx in app.goodboy13.milton.core.layer.LayerCompositing.dependentClippedIndices(allLayers, capIdx)) {
+                allLayers[cIdx].isThumbnailDirty = true
+            }
+        }
+        if (isLayersPanelVisible) {
+            pendingDirtyThumbnailCapture.set(true)
+        }
+    }
+
+    private fun commitQueuedDabs(isStrokeDone: Boolean) {
+        if (ringDabsToCommit.isNotEmpty()) {
+            commitPhase = StrokeCommitPhase.Stamping(ringDabsToCommit.size)
+            val activeLayer = layerManager.activeLayer
+
+            // Coalesce contiguous ring buffer batches so the entire stroke ribbon is assembled
+            // inside scratchFboId before StrokeCompositeShader runs once per tile (eliminates packet rings).
+            var batchBuffer = ringDabsToCommit[0].ringBuffer
+            var batchStart = ringDabsToCommit[0].startHead
+            var batchCount = ringDabsToCommit[0].count
+
+            for (i in 1 until ringDabsToCommit.size) {
+                val cmd = ringDabsToCommit[i]
+                if (cmd.ringBuffer === batchBuffer && cmd.startHead == batchStart + batchCount.toLong()) {
+                    batchCount += cmd.count
+                } else {
+                    sceneRenderer.stampRingDabsIntoTiles(
+                        targetTileMap = activeLayer.tileMap,
+                        ringBuffer = batchBuffer,
+                        startHead = batchStart,
+                        count = batchCount,
+                        onTilesResolved = { affectedTiles ->
+                            undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
+                        },
+                        alphaLock = activeLayer.isAlphaLocked
+                    )
+                    batchBuffer = cmd.ringBuffer
+                    batchStart = cmd.startHead
+                    batchCount = cmd.count
+                }
+            }
+            sceneRenderer.stampRingDabsIntoTiles(
+                targetTileMap = activeLayer.tileMap,
+                ringBuffer = batchBuffer,
+                startHead = batchStart,
+                count = batchCount,
+                onTilesResolved = { affectedTiles ->
+                    undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
+                },
+                alphaLock = activeLayer.isAlphaLocked
+            )
+
+            if (isStrokeDone) {
+                commitPhase = StrokeCommitPhase.Committed
+                undoManager.commitStroke(activeLayer.id, activeLayer.tileMap)
+                pendingTrimBudget.set(true)
+            }
+        } else if (dabsToCommit.isNotEmpty()) {
+            commitPhase = StrokeCommitPhase.Stamping(dabsToCommit.size)
+            val activeLayer = layerManager.activeLayer
+
+            sceneRenderer.stampDabsIntoTiles(
+                targetTileMap = activeLayer.tileMap,
+                dabs = dabsToCommit,
+                onTilesResolved = { affectedTiles ->
+                    undoManager.capturePreStrokeTiles(activeLayer.id, affectedTiles)
+                },
+                alphaLock = activeLayer.isAlphaLocked
+            )
+
+            if (isStrokeDone) {
+                commitPhase = StrokeCommitPhase.Committed
+                undoManager.commitStroke(activeLayer.id, activeLayer.tileMap)
+                pendingTrimBudget.set(true)
+            }
+        } else if (isStrokeDone) {
+            commitPhase = StrokeCommitPhase.Committed
+            val activeLayer = layerManager.activeLayer
+            undoManager.commitStroke(activeLayer.id, activeLayer.tileMap)
+            pendingTrimBudget.set(true)
         }
     }
 

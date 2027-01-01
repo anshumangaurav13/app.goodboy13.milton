@@ -1,6 +1,8 @@
 package app.goodboy13.milton.core.gl
 
 import app.goodboy13.milton.core.brush.BrushDab
+import app.goodboy13.milton.core.layer.Layer
+import app.goodboy13.milton.core.symmetry.SymmetryState
 import app.goodboy13.milton.core.memory.NativeDabRingBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -9,6 +11,16 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * from the UI thread / background workers to the OpenGL rendering engine.
  */
 sealed interface GlRenderCommand {
+
+    data class BeginSmudge(
+        val layer: Layer,
+        val x: Float, val y: Float, val pressure: Float,
+        val size: Float, val strength: Float,
+        val symmetry: SymmetryState
+    ) : GlRenderCommand
+
+    data class MoveSmudge(val x: Float, val y: Float, val pressure: Float) : GlRenderCommand
+    data class EndSmudge(val cancelled: Boolean) : GlRenderCommand
 
     /**
      * Submit brush dabs to be stamped into tile FBOs.

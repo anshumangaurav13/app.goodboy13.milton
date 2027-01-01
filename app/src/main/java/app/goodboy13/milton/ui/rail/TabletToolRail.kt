@@ -58,6 +58,7 @@ import app.goodboy13.milton.ui.components.LassoIcon
 import app.goodboy13.milton.ui.components.LiquifyIcon
 import app.goodboy13.milton.ui.components.PaintbrushIcon
 import app.goodboy13.milton.ui.components.PencilIcon
+import app.goodboy13.milton.ui.components.SmudgeIcon
 import app.goodboy13.milton.ui.components.detentPress
 import app.goodboy13.milton.ui.components.rememberReducedMotion
 import app.goodboy13.milton.ui.components.thinAutoHideScrollbar
@@ -126,7 +127,8 @@ fun TabletToolRail(
             )
 
             val active = if (tool.brushType == BrushType.PEN) BrushType.PENCIL else tool.brushType
-            val toolOrder = listOf(BrushType.PENCIL, BrushType.PAINTBRUSH, BrushType.ERASER, BrushType.LASSO, BrushType.LIQUIFY)
+            val toolOrder = listOf(BrushType.PENCIL, BrushType.PAINTBRUSH, BrushType.SMUDGE,
+                BrushType.ERASER, BrushType.LASSO, BrushType.LIQUIFY)
             val activeIndex = if (tool.isEyedropperActive) -1 else toolOrder.indexOf(active)
             val reducedMotion = rememberReducedMotion()
             val highlightOffset by animateDpAsState(
@@ -176,7 +178,8 @@ fun TabletToolRail(
                     adjust = actions.onBrushAdjustmentActiveChange
                 ) { onStudio(!studioOpen) }
                 RailFilledScrubber(
-                    label = "OPAC",
+                    label = if (active == BrushType.SMUDGE) "STR" else "OPAC",
+                    paramName = if (active == BrushType.SMUDGE) "Strength" else "Opacity",
                     value = tool.brushOpacity,
                     isSize = false,
                     change = actions.onBrushOpacityChange,
@@ -202,6 +205,7 @@ fun TabletToolRail(
 private fun BrushType.cadLabel(): String = when (this) {
     BrushType.PENCIL, BrushType.PEN -> "SKETCH"
     BrushType.PAINTBRUSH -> "PAINT"
+    BrushType.SMUDGE -> "SMUDGE"
     BrushType.ERASER -> "ERASE"
     BrushType.LASSO -> "LASSO"
     BrushType.LIQUIFY -> "LIQUIFY"
@@ -261,6 +265,7 @@ private fun ToolButton(brush: BrushType, active: Boolean, onTap: () -> Unit, onH
         when (brush) {
             BrushType.PENCIL -> PencilIcon(iconTint, icon)
             BrushType.PAINTBRUSH -> PaintbrushIcon(iconTint, icon)
+            BrushType.SMUDGE -> SmudgeIcon(iconTint, icon)
             BrushType.ERASER -> EraserIcon(iconTint, icon)
             BrushType.LASSO -> LassoIcon(iconTint, icon)
             BrushType.LIQUIFY -> LiquifyIcon(iconTint, icon)
@@ -285,6 +290,7 @@ private fun ToolButton(brush: BrushType, active: Boolean, onTap: () -> Unit, onH
 @Composable
 private fun RailFilledScrubber(
     label: String,
+    paramName: String = "Size",
     value: Float,
     isSize: Boolean,
     change: (Float) -> Unit,
@@ -305,7 +311,6 @@ private fun RailFilledScrubber(
         value.coerceIn(0.01f, 1f)
     }
     val text = if (isSize) "${value.roundToInt()}px" else "${(value * 100).roundToInt()}%"
-    val paramName = if (isSize) "Size" else "Opacity"
 
     Box(
         Modifier

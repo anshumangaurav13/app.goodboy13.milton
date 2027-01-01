@@ -583,7 +583,8 @@ class CanvasViewModel : ViewModel() {
                 tool = tool.copy(
                     stampPreview = BrushStampPreviewState(
                         isActive = isActive,
-                        activeParameter = parameterLabel,
+                        activeParameter = if (tool.brushType == BrushType.SMUDGE && parameterLabel == "Opacity")
+                            "Strength" else parameterLabel,
                         sizePx = tool.brushSize,
                         opacity = tool.brushOpacity,
                         hardness = tool.brushHardness,
@@ -1306,6 +1307,7 @@ class CanvasViewModel : ViewModel() {
     }
 
     fun selectLayer(id: Long, canvasView: MiltonCanvasView) {
+        canvasView.finishActiveSmudge()
         if (canvasView.selectionManager.state.value is SelectionState.ActiveTransform) {
             canvasView.selectionManager.commitTransform(canvasView)
         }

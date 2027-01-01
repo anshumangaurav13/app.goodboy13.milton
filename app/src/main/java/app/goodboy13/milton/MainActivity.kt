@@ -794,6 +794,7 @@ class MainActivity : ComponentActivity() {
             shortcutHandler.resetModifiers()
         }
         if (::canvasView.isInitialized) {
+            canvasView.finishActiveSmudge()
             canvasView.saveToolPreferences(applicationContext)
         }
         if (::canvasView.isInitialized && ::storageManager.isInitialized && ::viewModel.isInitialized) {

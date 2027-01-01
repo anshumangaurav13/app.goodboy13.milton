@@ -132,6 +132,16 @@ object BrushDefaults {
 
 
 
+    val SMUDGE = ToolPreset(
+        size = 112f,
+        opacity = 0.78f,
+        hardness = 0.35f,
+        tilt = 0f,
+        spacing = 0.10f,
+        brushMode = 0,
+        isEraser = false
+    )
+
     val LASSO = ToolPreset(
         size = 48.0f,
         opacity = 1.0f,
@@ -157,6 +167,7 @@ object BrushDefaults {
         BrushType.PENCIL to PENCIL,
         BrushType.PAINTBRUSH to PAINTBRUSH,
         BrushType.ERASER to ERASER,
+        BrushType.SMUDGE to SMUDGE,
         BrushType.LASSO to LASSO,
         BrushType.LIQUIFY to LIQUIFY
     )

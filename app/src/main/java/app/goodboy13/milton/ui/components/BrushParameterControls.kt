@@ -1489,6 +1489,7 @@ fun BrushStudioPopover(
                     BrushType.PEN -> PenIcon(tint, icon)
                     BrushType.PENCIL -> PencilIcon(tint, icon)
                     BrushType.PAINTBRUSH -> PaintbrushIcon(tint, icon)
+                    BrushType.SMUDGE -> SmudgeIcon(tint, icon)
                     BrushType.ERASER -> EraserIcon(tint, icon)
                     BrushType.LASSO -> LassoIcon(tint, icon)
                     BrushType.LIQUIFY -> LiquifyIcon(tint, icon)
@@ -1504,6 +1505,27 @@ fun BrushStudioPopover(
                     .padding(MiltonUiTokens.SpaceMd),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (brushType == BrushType.SMUDGE) {
+                    ValueDragControl(
+                        label = "Size", value = brushSize, onValueChange = onBrushSizeChange,
+                        valueRange = 1f..1000f, unit = "px", displayDecimals = 1,
+                        fillColor = MiltonUiTokens.AccentPrimary,
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Size") },
+                        onTextInputActiveChanged = onTextInputActiveChanged,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ValueDragControl(
+                        label = "Strength", value = brushOpacity * 100f,
+                        onValueChange = { onBrushOpacityChange(it / 100f) },
+                        valueRange = 1f..100f, unit = "%", displayDecimals = 0,
+                        fillColor = MiltonUiTokens.AccentCoverage,
+                        onDragStateChanged = { onBrushAdjustmentActiveChange(it, "Strength") },
+                        onTextInputActiveChanged = onTextInputActiveChanged,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    InfoHintCard("Drag to blend paint on the active layer. Press harder to pull it farther.")
+                    return@Column
+                }
                 if (brushType == BrushType.LASSO) {
                     InfoHintCard("Draw around artwork with your stylus to select and transform.\n\nOpen Layers to include multiple layers.")
                     return@Column

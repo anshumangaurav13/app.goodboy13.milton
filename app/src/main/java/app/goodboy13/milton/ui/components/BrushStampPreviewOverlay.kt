@@ -79,6 +79,7 @@ fun BrushStampPreviewOverlay(
                 verticalArrangement = Arrangement.Center
             ) {
                 val stamp = rememberTipImage(tip, preview.hardness)
+                val smudgeTint = MiltonUiTokens.AccentCoverage
                 Box(
                     modifier = Modifier.size(clampedDiameterDp + 16.dp),
                     contentAlignment = Alignment.Center
@@ -91,6 +92,17 @@ fun BrushStampPreviewOverlay(
                         val baseColor = Color(preview.colorRgb)
 
                         when (preview.brushType) {
+                            BrushType.SMUDGE -> {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(smudgeTint.copy(alpha = alpha * 0.6f), Color.Transparent),
+                                        center = center, radius = radius
+                                    ),
+                                    radius = radius, center = center
+                                )
+                                drawCircle(MiltonUiTokens.OverlayDarkCasing, radius, center, style = Stroke(2.6.dp.toPx()))
+                                drawCircle(MiltonUiTokens.OverlayLightStroke, radius, center, style = Stroke(1.2.dp.toPx()))
+                            }
                             BrushType.ERASER -> {
                                 // Negative-space soft fill + dashed dual-tone boundary
                                 drawCircle(
@@ -162,7 +174,7 @@ fun BrushStampPreviewOverlay(
                         if (preview.activeParameter.isNotEmpty()) {
                             val paramColor = when (preview.activeParameter) {
                                 "Size" -> MiltonUiTokens.AccentPrimary
-                                "Opacity", "Flow" -> MiltonUiTokens.AccentCoverage
+                                "Opacity", "Flow", "Strength" -> MiltonUiTokens.AccentCoverage
                                 "Hardness" -> MiltonUiTokens.AccentSurface
                                 else -> MiltonUiTokens.TextMuted
                             }

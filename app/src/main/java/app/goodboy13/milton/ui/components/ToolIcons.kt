@@ -12,6 +12,20 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.unit.dp
 
+@Composable
+fun SmudgeIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val s = size.minDimension / 24f
+        fun p(x: Float, y: Float) = Offset(x * s, y * s)
+        // A tilted fingertip and a fading trail of pigment.
+        drawLine(tint.copy(alpha = 0.42f), p(2f, 16f), p(11f, 16f), 2f * s, StrokeCap.Round)
+        drawLine(tint.copy(alpha = 0.76f), p(5f, 20f), p(14f, 20f), 1.6f * s, StrokeCap.Round)
+        drawLine(tint, p(11f, 14f), p(19f, 5f), 7f * s, StrokeCap.Round)
+        val detail = if (tint.luminance() > 0.55f) Color.Black else Color.White
+        drawLine(detail.copy(alpha = 0.7f), p(12f, 13f), p(13.5f, 11.3f), 3.6f * s, StrokeCap.Round)
+    }
+}
+
 /**
  * Custom vector icon for Technical Pen:
  * Features a distinct fountain pen nib with sharp tip, shoulders, center slit, and breather hole.

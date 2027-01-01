@@ -28,6 +28,7 @@ class StatusBarSummaryTest {
 
     @Test fun nonPresetToolsUseToolName() {
         assertEquals("Pen", activeStatusToolLabel(ToolUiState(brushType = BrushType.PEN)))
+        assertEquals("Smudge", activeStatusToolLabel(ToolUiState(brushType = BrushType.SMUDGE)))
         assertEquals("Eraser", activeStatusToolLabel(ToolUiState(brushType = BrushType.ERASER)))
         assertEquals("Lasso", activeStatusToolLabel(ToolUiState(brushType = BrushType.LASSO)))
         assertEquals("Liquify", activeStatusToolLabel(ToolUiState(brushType = BrushType.LIQUIFY)))

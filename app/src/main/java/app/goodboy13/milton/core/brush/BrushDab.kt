@@ -35,7 +35,8 @@ enum class BrushType(val displayName: String) {
     PAINTBRUSH("Paint"),
     ERASER("Eraser"),
     LASSO("Lasso"),
-    LIQUIFY("Liquify")
+    LIQUIFY("Liquify"),
+    SMUDGE("Smudge")
 }
 
 data class BrushProperties(

@@ -88,6 +88,8 @@ class UndoManager(val maxHistorySize: Int = 30) {
     private val snapshots = TileSnapshots()
     internal val readbackBytes get() = snapshots.bytesRead
     internal fun discardSnapshots() = snapshots.clear()
+    internal fun beforeSmudge(tile: RasterTile): ByteArray? =
+        if (tile.hasContent) snapshots.before(tile) else null
 
     var transactionState: HistoryTransactionState = HistoryTransactionState.Idle
         private set
@@ -230,7 +232,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
      * and compression run on a background thread.
      * Prevents the GL render thread from ever hanging when pen is lifted.
      */
-    fun commitMultiLayerStroke(layers: Collection<Pair<Long, TileMap>>) {
+    fun commitMultiLayerStroke(layers: Collection<Pair<Long, TileMap>>, discardEmptyTargets: Boolean = false) {
         if (pendingPreStrokeRaw.isEmpty()) return
 
         val layerMap = layers.associate { it.first to it.second }
@@ -248,6 +250,11 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     snapshots.after(tile, beforeRaw)
                 } else {
                     null
+                }
+                // A smudge can straddle a tile without carrying any paint onto it.
+                if (discardEmptyTargets && beforeRaw == null && afterRaw != null && afterRaw.all { it == 0.toByte() }) {
+                    tile?.releaseGl()
+                    continue
                 }
                 workItems.add(UndoWorkItem(entryLayerId, coord, beforeRaw, afterRaw))
             }
@@ -296,7 +303,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
                                 fullAfterForAutosave = fullAfter
                             )
                         )
-                    } else {
+                    } else if (!beforeRaw.contentEquals(afterRaw)) {
                         val beforeFull = compress(beforeRaw)
                         val afterFull = compress(afterRaw)
                         deltas.add(

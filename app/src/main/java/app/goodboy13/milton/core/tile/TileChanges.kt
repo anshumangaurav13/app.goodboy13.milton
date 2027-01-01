@@ -30,6 +30,13 @@ internal class TileChanges {
         top = size
     }
 
+    fun includeRect(x0: Int, y0: Int, x1: Int, y1: Int) {
+        left = minOf(left, x0)
+        bottom = minOf(bottom, y0)
+        right = maxOf(right, x1)
+        top = maxOf(top, y1)
+    }
+
     fun includeDab(x: Float, y: Float, radius: Float) {
         // Match the committed quad, including its 2 px AA pad and a rounding guard.
         val pad = radius + 3f
