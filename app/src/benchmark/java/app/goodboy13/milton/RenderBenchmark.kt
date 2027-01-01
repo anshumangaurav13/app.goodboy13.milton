@@ -96,7 +96,8 @@ class RenderBenchmark : Activity() {
                     autosaved = deltas.single().forAutosaveCompressed
                 }
                 ring.pushDab(307f, 322f, 88f, 1f, 0, isEraser = true)
-                scene.stampRingDabsIntoTiles(tiles, ring, DABS.toLong(), 1) { undo.capturePreStrokeTiles(1L, it) }
+                scene.stampRingDabsIntoTiles(tiles, ring, DABS.toLong(), 1,
+                    onTilesResolved = { undo.capturePreStrokeTiles(1L, it) })
                 undo.commitStroke(1L, tiles)
                 runBlocking { undo.awaitPendingCommits() }
                 val erased = pixels()
@@ -104,7 +105,8 @@ class RenderBenchmark : Activity() {
                 check(UndoManager.decompress(checkNotNull(autosaved)).contentEquals(tile.readPixels()))
                 val bytes = undo.readbackBytes
                 ring.pushDab(144f, 105f, 12f, 0.9f, 0x981a71, brushMode = tip.pack(if (paint) 2 else 1))
-                scene.stampRingDabsIntoTiles(tiles, ring, DABS + 1L, 1) { undo.capturePreStrokeTiles(1L, it) }
+                scene.stampRingDabsIntoTiles(tiles, ring, DABS + 1L, 1,
+                    onTilesResolved = { undo.capturePreStrokeTiles(1L, it) })
                 undo.commitStroke(1L, tiles)
                 runBlocking { undo.awaitPendingCommits() }
                 check(UndoManager.decompress(checkNotNull(autosaved)).contentEquals(tile.readPixels()))
