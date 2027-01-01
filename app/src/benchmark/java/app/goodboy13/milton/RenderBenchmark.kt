@@ -9,8 +9,11 @@ import app.goodboy13.milton.core.brush.BrushTip
 import app.goodboy13.milton.core.gl.GlSceneRenderer
 import app.goodboy13.milton.core.gl.GlTexturePool
 import app.goodboy13.milton.core.history.UndoManager
+import app.goodboy13.milton.core.layer.LayerManager
 import app.goodboy13.milton.core.memory.NativeDabRingBuffer
 import app.goodboy13.milton.core.memory.TileBudget
+import app.goodboy13.milton.core.model.WorldRect
+import app.goodboy13.milton.core.tile.TileCoord
 import app.goodboy13.milton.core.tile.TileMap
 import java.util.zip.CRC32
 import kotlin.concurrent.thread
@@ -124,6 +127,7 @@ class RenderBenchmark : Activity() {
                 tile.restoreFromDisk(tiles.cacheDir)
                 check(pixels() == erased)
             }
+            verifyLayerThumbnails(scene)
         } finally {
             undo.release()
             tiles.releaseAll()
@@ -135,5 +139,30 @@ class RenderBenchmark : Activity() {
     private companion object {
         const val TAG = "MiltonBench"
         const val DABS = 1280
+    }
+}
+
+/** Check actual preview pixels on GLES, including the sample from the clipping base. */
+internal fun verifyLayerThumbnails(scene: GlSceneRenderer) {
+    val layers = LayerManager()
+    try {
+        val base = layers.activeLayer
+        val ink = checkNotNull(layers.addLayer("Ink"))
+        val size = TileCoord.TILE_SIZE
+        val bounds = WorldRect(0f, 0f, size.toFloat(), size.toFloat())
+        val pixels = ByteArray(size * size * 4) { 0xff.toByte() }
+        base.tileMap.getOrCreateTile(0, 0).writePixels(pixels)
+        for (i in pixels.indices step 4) {
+            pixels[i + 1] = 0x80.toByte()
+            pixels[i + 2] = 0x20
+        }
+        ink.tileMap.getOrCreateTile(0, 0).writePixels(pixels)
+        val preview = checkNotNull(scene.captureThumbnail(ink, bounds, 0, 1, 1))
+        check(preview.getPixel(preview.width / 2, preview.height / 2) == 0xffff8020.toInt())
+        val clipped = checkNotNull(scene.captureThumbnail(ink, bounds, 0, 1, 1, base, 0.5f))
+        check((clipped.getPixel(clipped.width / 2, clipped.height / 2) ushr 24) in 127..128)
+        check(glGetError() == GL_NO_ERROR)
+    } finally {
+        layers.releaseAll()
     }
 }

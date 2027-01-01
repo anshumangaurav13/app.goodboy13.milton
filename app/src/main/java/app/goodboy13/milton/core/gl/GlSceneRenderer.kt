@@ -472,9 +472,6 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         backgroundColorRgb: Int = 0
     ): Int {
         if (!layer.isVisible || layerAlpha <= 0.001f) return 0
-        var drawCalls = 0
-        val textureArrayId = GlTexturePool.textureArrayId
-        val useArrayBlit = GlTexturePool.usesTextureArray && tileArrayBlitShader.isReady && textureArrayId != 0
         val visibleTiles = layer.tileMap.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = 0)
         val isLayerLiquifying = selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify &&
             selectionState.session.targetLayerIds.contains(layer.id)
@@ -483,36 +480,13 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         val liquifyMinTy = if (isLayerLiquifying) floor((selectionState as app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify).session.srcBounds.top / TileCoord.TILE_SIZE).toInt() else Int.MAX_VALUE
         val liquifyMaxTy = if (isLayerLiquifying) floor(((selectionState as app.goodboy13.milton.core.selection.SelectionState.ActiveLiquify).session.srcBounds.bottom - 1f) / TileCoord.TILE_SIZE).toInt() else Int.MIN_VALUE
 
-        reusableBatchTiles.clear()
-        reusableFallbackTiles.clear()
-        for (tile in visibleTiles) {
+        var drawCalls = blitTiles(visibleTiles, mvp, layerAlpha, useMinFilter, backgroundColorRgb) { tile ->
             if (ensureDiskTiles && !tile.isInitialized && tile.isOnDisk) {
                 tile.ensureResident(layer.tileMap.cacheDir)
             }
-            if (!tile.isInitialized || !tile.hasContent) continue
-            if (isLayerLiquifying &&
+            tile.isInitialized && tile.hasContent && !(isLayerLiquifying &&
                 tile.coord.tx in liquifyMinTx..liquifyMaxTx &&
-                tile.coord.ty in liquifyMinTy..liquifyMaxTy
-            ) {
-                continue
-            }
-            if (useArrayBlit && tile.sliceIndex >= 0) reusableBatchTiles.add(tile) else reusableFallbackTiles.add(tile)
-        }
-
-        if (useArrayBlit && reusableBatchTiles.isNotEmpty()) {
-            tileArrayBlitShader.begin(mvp, true, textureArrayId, false, useMinFilter)
-            tileArrayBlitShader.renderTilesBatch(reusableBatchTiles, layerAlpha, TileCoord.TILE_SIZE.toFloat())
-            tileArrayBlitShader.end()
-            drawCalls++
-        }
-        if (reusableFallbackTiles.isNotEmpty()) {
-            tileBlitShader.begin(mvp, true, backgroundColorRgb = backgroundColorRgb, showBorders = false, useMinFilter = useMinFilter)
-            tileBlitShader.setOpacity(layerAlpha)
-            for (tile in reusableFallbackTiles) {
-                tileBlitShader.renderTile(tile.coord.worldLeft, tile.coord.worldTop, tile.textureId)
-                drawCalls++
-            }
-            tileBlitShader.end()
+                tile.coord.ty in liquifyMinTy..liquifyMaxTy)
         }
         if (selectionState is app.goodboy13.milton.core.selection.SelectionState.ActiveTransform &&
             selectionState.session.targetLayerIds.contains(layer.id)
@@ -530,6 +504,42 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
                 patchBlitShader.renderLiquifyMesh(selectionState.session, patch, layerAlpha, mvp)
                 drawCalls++
             }
+        }
+        return drawCalls
+    }
+
+    // A texture array and a standalone 2D texture require different sampler targets.
+    // Keep the canvas, thumbnail and its clipping base on the same draw path.
+    private inline fun blitTiles(
+        tiles: List<RasterTile>,
+        mvp: FloatArray,
+        layerAlpha: Float,
+        useMinFilter: Boolean,
+        backgroundColorRgb: Int = 0,
+        include: (RasterTile) -> Boolean = { true }
+    ): Int {
+        reusableBatchTiles.clear()
+        reusableFallbackTiles.clear()
+        for (tile in tiles) {
+            if (!include(tile)) continue
+            if (tile.sliceIndex >= 0) reusableBatchTiles.add(tile) else reusableFallbackTiles.add(tile)
+        }
+
+        var drawCalls = 0
+        if (reusableBatchTiles.isNotEmpty() && tileArrayBlitShader.isReady) {
+            tileArrayBlitShader.begin(mvp, true, GlTexturePool.textureArrayId, false, useMinFilter)
+            tileArrayBlitShader.renderTilesBatch(reusableBatchTiles, layerAlpha, TileCoord.TILE_SIZE.toFloat())
+            tileArrayBlitShader.end()
+            drawCalls++
+        }
+        if (reusableFallbackTiles.isNotEmpty()) {
+            tileBlitShader.begin(mvp, true, backgroundColorRgb = backgroundColorRgb, showBorders = false, useMinFilter = useMinFilter)
+            tileBlitShader.setOpacity(layerAlpha)
+            for (tile in reusableFallbackTiles) {
+                tileBlitShader.renderTile(tile.coord.worldLeft, tile.coord.worldTop, tile.textureId)
+                drawCalls++
+            }
+            tileBlitShader.end()
         }
         return drawCalls
     }
@@ -1658,7 +1668,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         return thumbnailRenderer.captureLayerThumbnail(
             layer = layer,
             visibleBounds = visibleBounds,
-            tileBlitShader = tileBlitShader,
+            drawTiles = { tiles, matrix, alpha -> blitTiles(tiles, matrix, alpha, useMinFilter = true) },
             restoreFboId = restoreFboId,
             restoreWidth = restoreWidth,
             restoreHeight = restoreHeight,

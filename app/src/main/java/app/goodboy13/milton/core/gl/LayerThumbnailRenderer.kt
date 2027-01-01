@@ -5,12 +5,13 @@ import android.opengl.GLES30
 import android.opengl.Matrix
 import app.goodboy13.milton.core.layer.Layer
 import app.goodboy13.milton.core.model.WorldRect
+import app.goodboy13.milton.core.tile.RasterTile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
  * Offscreen thumbnail generator for individual layers.
- * Extracts a lightweight (72x48) Bitmap preview of the visible layer contents.
+ * Extracts a small bitmap preview of the visible layer contents.
  */
 class LayerThumbnailRenderer(
     val thumbWidth: Int = 48,
@@ -96,7 +97,7 @@ class LayerThumbnailRenderer(
     fun captureLayerThumbnail(
         layer: Layer,
         visibleBounds: WorldRect,
-        tileBlitShader: TileBlitShader,
+        drawTiles: (List<RasterTile>, FloatArray, Float) -> Unit,
         restoreFboId: Int = 0,
         restoreWidth: Int = 0,
         restoreHeight: Int = 0,
@@ -132,16 +133,7 @@ class LayerThumbnailRenderer(
             -1f, 1f
         )
 
-        tileBlitShader.begin(orthoMatrix, flipY = true, useMinFilter = true)
-        tileBlitShader.setOpacity(1.0f)
-        for (tile in visibleTiles) {
-            tileBlitShader.renderTile(
-                worldLeft = tile.coord.worldLeft,
-                worldTop = tile.coord.worldTop,
-                textureId = tile.textureId
-            )
-        }
-        tileBlitShader.end()
+        drawTiles(visibleTiles, orthoMatrix, 1f)
 
         if (clipBaseLayer != null) {
             ensureMaskTarget()
@@ -152,16 +144,7 @@ class LayerThumbnailRenderer(
             val baseTiles = clipBaseLayer.tileMap.getVisibleTiles(visibleBounds)
                 .filter { it.isInitialized && it.hasContent }
             if (baseTiles.isNotEmpty()) {
-                tileBlitShader.begin(orthoMatrix, flipY = true, useMinFilter = true)
-                tileBlitShader.setOpacity(clipBaseOpacity.coerceIn(0f, 1f))
-                for (tile in baseTiles) {
-                    tileBlitShader.renderTile(
-                        worldLeft = tile.coord.worldLeft,
-                        worldTop = tile.coord.worldTop,
-                        textureId = tile.textureId
-                    )
-                }
-                tileBlitShader.end()
+                drawTiles(baseTiles, orthoMatrix, clipBaseOpacity.coerceIn(0f, 1f))
             }
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboId)
             GLES30.glViewport(0, 0, thumbWidth, thumbHeight)
