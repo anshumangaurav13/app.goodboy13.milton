@@ -1,6 +1,6 @@
-# Milton for Android · Roadmap after v1.1.0
+# Milton for Android · Roadmap after v1.1.1
 
-Start from local `main` in `D:\antigravityprojects\Milton`. **v1.1.0 · Drawing workflow** is complete at version code **49** (upgrading from the v1.0.45 performance baseline, version code **48**, commit `1edac03`). Check the current working tree before editing.
+Start from local `main` in `D:\antigravityprojects\Milton`. **v1.1.1 · History and rendering** is version code **50**, following v1.1.0 at version code 49. Check the current working tree before editing.
 
 **Preserve brush feel.** Keep pressure curves, velocity response, smoothing, stroke prediction, tilt, dab spacing and existing preset defaults unchanged. Two earlier brush-response experiments were reverted. Keep new drawing aids optional and off by default (note: `StudioOptions.showRailColors` defaults to `true` with a Studio toggle; `showNavigator` defaults to `false`).
 
@@ -27,6 +27,12 @@ The TB520FU tablet produced matching RGBA checksums across all 15 tips in two pa
 - Reorganized Brush Studio with top-level core sliders, Advanced Controls, per-parameter and per-curve diff/reset controls, and session memory (`537ef1e`).
 - v1.1 motion polish (tool highlight, preset preview crossfade, layer reorder, undo/redo feedback, interruptible view transitions, reduced-motion support) (`53cb293`).
 - Signed release APK archived at `archive/Milton-v1.1.0-drawing-workflow-release.apk`.
+
+### v1.1.1 · History and rendering (version code 50)
+- Group edits share the 30-action undo limit with strokes and layer operations. New edits discard abandoned redo history and release its snapshots.
+- Hidden groups and clipped layers with hidden bases no longer keep redraws running or block timelapse and thumbnail capture. Deferred tiles load when the layers become visible again.
+- Layer previews and their clipping bases use the correct shader for both texture arrays and standalone textures. The device benchmark checks preview color and clipped opacity.
+- Signed release APK archived at `archive/Milton-v1.1.1-history-and-rendering-release.apk`.
 
 ## v1.2 · Flipbook
 
