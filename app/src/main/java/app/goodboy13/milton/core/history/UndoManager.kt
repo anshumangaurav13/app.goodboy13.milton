@@ -13,7 +13,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
-import java.util.ArrayDeque
 
 /**
  * Tile delta entry containing compressed RGBA pixel snapshots.
@@ -66,10 +65,7 @@ class DeleteLayerCommand(
     val thumbnailBitmap: android.graphics.Bitmap? = null
 ) : UndoCommand
 
-/**
- * High-performance, memory-efficient undo/redo manager for the infinite raster canvas.
- * Powered 100% by native off-heap history (milton_core::history) with zero GC object churn.
- */
+/** Raw tile data awaiting background compression. */
 data class UndoWorkItem(
     val layerId: Long,
     val coord: TileCoord,
@@ -102,8 +98,10 @@ class UndoManager(val maxHistorySize: Int = 30) {
         check(nativeHistoryPtr != 0L) { "Failed to create native HistoryManager" }
     }
 
+    @Synchronized
     fun release() {
         discardSnapshots()
+        metadata.clear()
         if (nativeHistoryPtr != 0L) {
             MiltonNative.destroyHistoryManager(nativeHistoryPtr)
             nativeHistoryPtr = 0L
@@ -113,8 +111,6 @@ class UndoManager(val maxHistorySize: Int = 30) {
     protected fun finalize() {
         release()
     }
-
-    private val lock = Any()
 
     // Dedicated background coroutine scope for asynchronous tile delta compression
     private val undoScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -128,44 +124,54 @@ class UndoManager(val maxHistorySize: Int = 30) {
 
     // Tiles touched in the currently active stroke before stamping:
     private val pendingPreStrokeRaw = mutableMapOf<Pair<Long, TileCoord>, ByteArray?>()
-    // Alpha lock, clipping mask, and group flags recorded alongside deleted/merged layers.
-    private val layerAlphaLocks = HashMap<Long, Boolean>()
-    private val layerClippingMasks = HashMap<Long, Boolean>()
-    private val layerGroupIds = HashMap<Long, Long?>()
-    private val duplicatedLayerTiles = HashMap<Long, Map<TileCoord, ByteArray>>()
 
-    private enum class HistoryEntryKind { NATIVE, GROUP_META }
-    private val undoTimeline = ArrayDeque<HistoryEntryKind>()
-    private val redoTimeline = ArrayDeque<HistoryEntryKind>()
-    private val groupUndoStack = ArrayDeque<Pair<LayerManager.GroupMetadataSnapshot, LayerManager.GroupMetadataSnapshot>>()
-    private val groupRedoStack = ArrayDeque<Pair<LayerManager.GroupMetadataSnapshot, LayerManager.GroupMetadataSnapshot>>()
+    private sealed interface CommandMetadata
+    private object Stroke : CommandMetadata
+    private class LayerChange(
+        val alphaLocked: Boolean = false,
+        val clippingMask: Boolean = false,
+        val groupId: Long? = null,
+        val duplicateTiles: Map<TileCoord, ByteArray>? = null
+    ) : CommandMetadata
+    private class GroupChange(
+        val before: LayerManager.GroupMetadataSnapshot,
+        val after: LayerManager.GroupMetadataSnapshot
+    ) : CommandMetadata
 
-    private fun recordNativePush() {
-        synchronized(lock) {
-            undoTimeline.addLast(HistoryEntryKind.NATIVE)
-            redoTimeline.clear()
-            groupRedoStack.clear()
+    // Native history owns the cursor. Kotlin-only data stays in chronological order:
+    // undo reads cursor - 1, redo reads cursor. Neither operation moves the snapshots.
+    private val metadata = ArrayDeque<CommandMetadata>()
+
+    private inline fun push(entry: CommandMetadata, writeNative: () -> Unit) {
+        // The UI, GL thread and background compressor share one native manager.
+        synchronized(this) {
+            if (nativeHistoryPtr == 0L) return
+            val cursor = MiltonNative.historyUndoCount(nativeHistoryPtr)
+            writeNative()
+            while (metadata.size > cursor) metadata.removeLast()
+            metadata.addLast(entry)
+            if (metadata.size > maxHistorySize.coerceAtLeast(1)) metadata.removeFirst()
         }
+        onStateChangedListener?.invoke()
     }
 
     fun pushGroupChange(
         before: LayerManager.GroupMetadataSnapshot,
         after: LayerManager.GroupMetadataSnapshot
     ) {
-        synchronized(lock) {
-            undoTimeline.addLast(HistoryEntryKind.GROUP_META)
-            groupUndoStack.addLast(before to after)
-            redoTimeline.clear()
-            groupRedoStack.clear()
+        push(GroupChange(before, after)) {
+            MiltonNative.historyPushGroupChange(nativeHistoryPtr)
         }
-        onStateChangedListener?.invoke()
     }
 
     var onStateChangedListener: (() -> Unit)? = null
     var onTilesCommittedListener: ((List<TileDelta>) -> Unit)? = null
 
-    val canUndo: Boolean get() = (nativeHistoryPtr != 0L && MiltonNative.historyCanUndo(nativeHistoryPtr)) || synchronized(lock) { groupUndoStack.isNotEmpty() }
-    val canRedo: Boolean get() = (nativeHistoryPtr != 0L && MiltonNative.historyCanRedo(nativeHistoryPtr)) || synchronized(lock) { groupRedoStack.isNotEmpty() }
+    @get:Synchronized
+    val canUndo: Boolean get() = nativeHistoryPtr != 0L && MiltonNative.historyCanUndo(nativeHistoryPtr)
+    @get:Synchronized
+    val canRedo: Boolean get() = nativeHistoryPtr != 0L && MiltonNative.historyCanRedo(nativeHistoryPtr)
+    @get:Synchronized
     val nativeMemoryBytes: Long get() = if (nativeHistoryPtr != 0L) MiltonNative.historyTotalMemoryBytes(nativeHistoryPtr) else 0L
 
     /**
@@ -344,7 +350,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
      */
     fun pushStroke(deltas: List<TileDelta>) {
         if (deltas.isEmpty()) return
-        if (nativeHistoryPtr != 0L) {
+        push(Stroke) {
             for (i in deltas.indices) {
                 val d = deltas[i]
                 MiltonNative.historyPushTileDelta(
@@ -361,9 +367,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     afterPatch = d.afterCompressed
                 )
             }
-            recordNativePush()
         }
-        onStateChangedListener?.invoke()
     }
 
     fun commitStroke(layerId: Long, tileMap: TileMap) {
@@ -386,11 +390,11 @@ class UndoManager(val maxHistorySize: Int = 30) {
         groupId: Long?,
         tilesSnapshot: Map<TileCoord, ByteArray>
     ) {
-        layerAlphaLocks[layerId] = isAlphaLocked
-        layerClippingMasks[layerId] = isClippingMask
-        layerGroupIds[layerId] = groupId
-        duplicatedLayerTiles[layerId] = tilesSnapshot
-        pushAddLayer(layerId, name, opacity, isVisible, storageIndex, activeLayerIdBefore)
+        push(LayerChange(isAlphaLocked, isClippingMask, groupId, tilesSnapshot)) {
+            MiltonNative.historyPushAddLayer(
+                nativeHistoryPtr, layerId, name, opacity, isVisible, storageIndex, activeLayerIdBefore
+            )
+        }
     }
 
     fun pushAddLayer(
@@ -401,7 +405,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
         storageIndex: Int,
         activeLayerIdBefore: Long
     ) {
-        if (nativeHistoryPtr != 0L) {
+        push(LayerChange()) {
             MiltonNative.historyPushAddLayer(
                 nativeHistoryPtr,
                 layerId,
@@ -411,9 +415,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
                 storageIndex,
                 activeLayerIdBefore
             )
-            recordNativePush()
         }
-        onStateChangedListener?.invoke()
     }
 
     fun pushDeleteLayer(
@@ -428,10 +430,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
         isClippingMask: Boolean = false,
         groupId: Long? = null
     ) {
-        layerAlphaLocks[layerId] = isAlphaLocked
-        layerClippingMasks[layerId] = isClippingMask
-        layerGroupIds[layerId] = groupId
-        if (nativeHistoryPtr != 0L) {
+        push(LayerChange(isAlphaLocked, isClippingMask, groupId)) {
             MiltonNative.historyPushDeleteLayer(
                 nativeHistoryPtr,
                 layerId,
@@ -449,9 +448,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     bytes
                 )
             }
-            recordNativePush()
         }
-        onStateChangedListener?.invoke()
     }
 
     /**
@@ -474,10 +471,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
         sourceIsClippingMask: Boolean = false,
         sourceGroupId: Long? = null
     ) {
-        layerAlphaLocks[sourceLayerId] = sourceIsAlphaLocked
-        layerClippingMasks[sourceLayerId] = sourceIsClippingMask
-        layerGroupIds[sourceLayerId] = sourceGroupId
-        if (nativeHistoryPtr != 0L) {
+        push(LayerChange(sourceIsAlphaLocked, sourceIsClippingMask, sourceGroupId)) {
             MiltonNative.historyPushMergeDown(
                 nativeHistoryPtr,
                 sourceLayerId,
@@ -512,9 +506,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     delta.afterCompressed
                 )
             }
-            recordNativePush()
         }
-        onStateChangedListener?.invoke()
     }
 
     private fun applyLayerTileDeltas(
@@ -588,32 +580,18 @@ class UndoManager(val maxHistorySize: Int = 30) {
     /**
      * Reverts the most recent stroke or layer operation across layers. Must be executed on the GL thread.
      */
+    @Synchronized
     fun undo(layerManager: LayerManager): Boolean {
-        val groupPair = synchronized(lock) {
-            if (undoTimeline.lastOrNull() == HistoryEntryKind.GROUP_META && groupUndoStack.isNotEmpty()) {
-                undoTimeline.removeLast()
-                val pair = groupUndoStack.removeLast()
-                groupRedoStack.addLast(pair)
-                redoTimeline.addLast(HistoryEntryKind.GROUP_META)
-                pair
-            } else null
-        }
-        if (groupPair != null) {
-            layerManager.restoreGroupSnapshot(groupPair.first)
-            onStateChangedListener?.invoke()
-            return true
-        }
-        if (nativeHistoryPtr == 0L || !MiltonNative.historyCanUndo(nativeHistoryPtr)) {
-            return false
-        }
-        synchronized(lock) {
-            if (undoTimeline.lastOrNull() == HistoryEntryKind.NATIVE) {
-                undoTimeline.removeLast()
-                redoTimeline.addLast(HistoryEntryKind.NATIVE)
-            }
-        }
+        if (nativeHistoryPtr == 0L) return false
         val cmdType = MiltonNative.historyGetUndoCommandType(nativeHistoryPtr)
         when (cmdType) {
+            GROUP_CHANGE -> {
+                val change = metadata[MiltonNative.historyUndoCount(nativeHistoryPtr) - 1] as GroupChange
+                layerManager.restoreGroupSnapshot(change.before)
+                MiltonNative.historyCommitUndo(nativeHistoryPtr)
+                onStateChangedListener?.invoke()
+                return true
+            }
             1 -> {
                 // Stroke command
                 val count = MiltonNative.historyGetUndoDeltasCount(nativeHistoryPtr)
@@ -643,6 +621,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
             }
             3 -> {
                 // DeleteLayer command: undoing a delete-layer restores the deleted layer and its tiles
+                val change = metadata[MiltonNative.historyUndoCount(nativeHistoryPtr) - 1] as LayerChange
                 val outIds = LongArray(2)
                 val outFloats = FloatArray(1)
                 val outInts = IntArray(2)
@@ -660,9 +639,9 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     isVisible = isVisible,
                     storageIndex = storageIndex,
                     thumbnail = null,
-                    isAlphaLocked = layerAlphaLocks[layerId] == true,
-                    isClippingMask = layerClippingMasks[layerId] == true,
-                    groupId = layerGroupIds[layerId]
+                    isAlphaLocked = change.alphaLocked,
+                    isClippingMask = change.clippingMask,
+                    groupId = change.groupId
                 )
 
                 val tileCount = MiltonNative.historyGetUndoDeleteLayerTilesCount(nativeHistoryPtr)
@@ -694,6 +673,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
             }
             4 -> {
                 // MergeDown command: revert target pixels/opacity, restore deleted source layer
+                val change = metadata[MiltonNative.historyUndoCount(nativeHistoryPtr) - 1] as LayerChange
                 val outIds = LongArray(2)
                 val outFloats = FloatArray(1)
                 val outInts = IntArray(2)
@@ -722,9 +702,9 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     isVisible = sourceVisible,
                     storageIndex = sourceStorageIndex,
                     thumbnail = null,
-                    isAlphaLocked = layerAlphaLocks[sourceLayerId] == true,
-                    isClippingMask = layerClippingMasks[sourceLayerId] == true,
-                    groupId = layerGroupIds[sourceLayerId]
+                    isAlphaLocked = change.alphaLocked,
+                    isClippingMask = change.clippingMask,
+                    groupId = change.groupId
                 )
                 val tileCount = MiltonNative.historyGetUndoDeleteLayerTilesCount(nativeHistoryPtr)
                 val coordsBuf = IntArray(2)
@@ -757,6 +737,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
     /**
      * Reverts the most recent stroke for a single TileMap.
      */
+    @Synchronized
     fun undo(tileMap: TileMap): Boolean {
         if (nativeHistoryPtr != 0L && MiltonNative.historyCanUndo(nativeHistoryPtr)) {
             val cmdType = MiltonNative.historyGetUndoCommandType(nativeHistoryPtr)
@@ -801,32 +782,18 @@ class UndoManager(val maxHistorySize: Int = 30) {
     /**
      * Reapplies the most recently undone action across layers. Must be executed on the GL thread.
      */
+    @Synchronized
     fun redo(layerManager: LayerManager): Boolean {
-        val groupPair = synchronized(lock) {
-            if (redoTimeline.lastOrNull() == HistoryEntryKind.GROUP_META && groupRedoStack.isNotEmpty()) {
-                redoTimeline.removeLast()
-                val pair = groupRedoStack.removeLast()
-                groupUndoStack.addLast(pair)
-                undoTimeline.addLast(HistoryEntryKind.GROUP_META)
-                pair
-            } else null
-        }
-        if (groupPair != null) {
-            layerManager.restoreGroupSnapshot(groupPair.second)
-            onStateChangedListener?.invoke()
-            return true
-        }
-        if (nativeHistoryPtr == 0L || !MiltonNative.historyCanRedo(nativeHistoryPtr)) {
-            return false
-        }
-        synchronized(lock) {
-            if (redoTimeline.lastOrNull() == HistoryEntryKind.NATIVE) {
-                redoTimeline.removeLast()
-                undoTimeline.addLast(HistoryEntryKind.NATIVE)
-            }
-        }
+        if (nativeHistoryPtr == 0L) return false
         val cmdType = MiltonNative.historyGetRedoCommandType(nativeHistoryPtr)
         when (cmdType) {
+            GROUP_CHANGE -> {
+                val change = metadata[MiltonNative.historyUndoCount(nativeHistoryPtr)] as GroupChange
+                layerManager.restoreGroupSnapshot(change.after)
+                MiltonNative.historyCommitRedo(nativeHistoryPtr)
+                onStateChangedListener?.invoke()
+                return true
+            }
             1 -> {
                 // Stroke command
                 val count = MiltonNative.historyGetRedoDeltasCount(nativeHistoryPtr)
@@ -838,6 +805,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
             }
             2 -> {
                 // AddLayer command: redoing an add-layer restores the layer
+                val change = metadata[MiltonNative.historyUndoCount(nativeHistoryPtr)] as LayerChange
                 val outIds = LongArray(2)
                 val outFloats = FloatArray(1)
                 val outInts = IntArray(2)
@@ -853,11 +821,11 @@ class UndoManager(val maxHistorySize: Int = 30) {
                     isVisible = isVisible,
                     storageIndex = storageIndex,
                     thumbnail = null,
-                    isAlphaLocked = layerAlphaLocks[layerId] == true,
-                    isClippingMask = layerClippingMasks[layerId] == true,
-                    groupId = layerGroupIds[layerId]
+                    isAlphaLocked = change.alphaLocked,
+                    isClippingMask = change.clippingMask,
+                    groupId = change.groupId
                 )
-                val dupTiles = duplicatedLayerTiles[layerId]
+                val dupTiles = change.duplicateTiles
                 if (dupTiles != null) {
                     val restoredDeltas = mutableListOf<TileDelta>()
                     for ((coord, compressed) in dupTiles) {
@@ -949,6 +917,7 @@ class UndoManager(val maxHistorySize: Int = 30) {
     /**
      * Reapplies the most recently undone stroke for a single TileMap.
      */
+    @Synchronized
     fun redo(tileMap: TileMap): Boolean {
         if (nativeHistoryPtr != 0L && MiltonNative.historyCanRedo(nativeHistoryPtr)) {
             val cmdType = MiltonNative.historyGetRedoCommandType(nativeHistoryPtr)
@@ -990,28 +959,20 @@ class UndoManager(val maxHistorySize: Int = 30) {
         return false
     }
 
+    @Synchronized
     fun clear() {
         discardSnapshots()
-        layerAlphaLocks.clear()
-        layerClippingMasks.clear()
-        layerGroupIds.clear()
-        duplicatedLayerTiles.clear()
-        synchronized(lock) {
-            undoTimeline.clear()
-            redoTimeline.clear()
-            groupUndoStack.clear()
-            groupRedoStack.clear()
-        }
+        metadata.clear()
         if (nativeHistoryPtr != 0L) {
             MiltonNative.historyClear(nativeHistoryPtr)
         }
-        synchronized(lock) {
-            clearPending()
-        }
+        clearPending()
         onStateChangedListener?.invoke()
     }
 
     companion object {
+        private const val GROUP_CHANGE = 5 // HistoryCommand::GroupChange in history.rs
+
         fun compress(input: ByteArray): ByteArray {
             return MiltonNative.compressTile(input)
         }

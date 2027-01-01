@@ -2041,6 +2041,17 @@ pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_histor
 }
 
 #[no_mangle]
+pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_historyPushGroupChange<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    history_ptr: jlong,
+) {
+    if history_ptr == 0 { return; }
+    let mgr = unsafe { &mut *(history_ptr as *mut history::HistoryManager) };
+    mgr.push_group_change();
+}
+
+#[no_mangle]
 pub extern "system" fn Java_app_goodboy13_milton_core_native_MiltonNative_historyPushAddLayer<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,

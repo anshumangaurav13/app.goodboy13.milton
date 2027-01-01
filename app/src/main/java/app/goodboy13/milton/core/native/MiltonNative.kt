@@ -477,6 +477,9 @@ object MiltonNative {
     external fun historyTotalMemoryBytes(historyPtr: Long): Long
 
     @JvmStatic
+    external fun historyPushGroupChange(historyPtr: Long)
+
+    @JvmStatic
     external fun historyPushTileDelta(
         historyPtr: Long,
         isStartOfCommand: Boolean,

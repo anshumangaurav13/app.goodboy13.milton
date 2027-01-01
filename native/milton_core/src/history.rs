@@ -33,6 +33,8 @@ impl TileDelta {
 
 #[derive(Clone, Debug)]
 pub enum HistoryCommand {
+    // The snapshots stay on the Kotlin side. This entry owns their place in history.
+    GroupChange,
     Stroke(Vec<TileDelta>),
     AddLayer {
         layer_id: i64,
@@ -67,8 +69,19 @@ pub enum HistoryCommand {
 }
 
 impl HistoryCommand {
+    fn command_type(&self) -> i32 {
+        match self {
+            Self::Stroke(_) => 1,
+            Self::AddLayer { .. } => 2,
+            Self::DeleteLayer { .. } => 3,
+            Self::MergeDown { .. } => 4,
+            Self::GroupChange => 5,
+        }
+    }
+
     pub fn memory_bytes(&self) -> usize {
         match self {
+            Self::GroupChange => std::mem::size_of::<Self>(),
             Self::Stroke(deltas) => {
                 deltas.iter().map(|d| d.memory_bytes()).sum::<usize>() + std::mem::size_of::<Self>()
             }
@@ -152,23 +165,26 @@ impl HistoryManager {
         self.redo_stack.len()
     }
 
-    pub fn push_stroke(&mut self, deltas: Vec<TileDelta>) {
-        if deltas.is_empty() {
-            return;
-        }
+    fn push_command(&mut self, command: HistoryCommand) {
         self.redo_stack.clear();
-        self.undo_stack.push_back(HistoryCommand::Stroke(deltas));
+        self.undo_stack.push_back(command);
         while self.undo_stack.len() > self.max_history_size {
             self.undo_stack.pop_front();
         }
     }
 
-    pub fn begin_stroke(&mut self) {
-        self.redo_stack.clear();
-        self.undo_stack.push_back(HistoryCommand::Stroke(Vec::new()));
-        while self.undo_stack.len() > self.max_history_size {
-            self.undo_stack.pop_front();
+    pub fn push_group_change(&mut self) {
+        self.push_command(HistoryCommand::GroupChange);
+    }
+
+    pub fn push_stroke(&mut self, deltas: Vec<TileDelta>) {
+        if !deltas.is_empty() {
+            self.push_command(HistoryCommand::Stroke(deltas));
         }
+    }
+
+    pub fn begin_stroke(&mut self) {
+        self.push_command(HistoryCommand::Stroke(Vec::new()));
     }
 
     pub fn append_stroke_delta(&mut self, delta: TileDelta) {
@@ -253,8 +269,7 @@ impl HistoryManager {
         storage_index: i32,
         active_layer_id_before: i64,
     ) {
-        self.redo_stack.clear();
-        self.undo_stack.push_back(HistoryCommand::AddLayer {
+        self.push_command(HistoryCommand::AddLayer {
             layer_id,
             name,
             opacity,
@@ -262,9 +277,6 @@ impl HistoryManager {
             storage_index,
             active_layer_id_before,
         });
-        while self.undo_stack.len() > self.max_history_size {
-            self.undo_stack.pop_front();
-        }
     }
 
     pub fn push_delete_layer(
@@ -277,8 +289,7 @@ impl HistoryManager {
         active_layer_id_before: i64,
         tiles_snapshot: Vec<(i32, i32, Vec<u8>)>,
     ) {
-        self.redo_stack.clear();
-        self.undo_stack.push_back(HistoryCommand::DeleteLayer {
+        self.push_command(HistoryCommand::DeleteLayer {
             layer_id,
             name,
             opacity,
@@ -287,9 +298,6 @@ impl HistoryManager {
             active_layer_id_before,
             tiles_snapshot,
         });
-        while self.undo_stack.len() > self.max_history_size {
-            self.undo_stack.pop_front();
-        }
     }
 
     pub fn append_delete_layer_tile(&mut self, tx: i32, ty: i32, tile_bytes: Vec<u8>) {
@@ -316,8 +324,7 @@ impl HistoryManager {
         target_is_visible_before: bool,
         active_layer_id_before: i64,
     ) {
-        self.redo_stack.clear();
-        self.undo_stack.push_back(HistoryCommand::MergeDown {
+        self.push_command(HistoryCommand::MergeDown {
             source_layer_id,
             source_name,
             source_opacity,
@@ -330,9 +337,6 @@ impl HistoryManager {
             active_layer_id_before,
             target_deltas: Vec::new(),
         });
-        while self.undo_stack.len() > self.max_history_size {
-            self.undo_stack.pop_front();
-        }
     }
 
     pub fn append_merge_down_target_delta(&mut self, delta: TileDelta) {
@@ -391,23 +395,11 @@ impl HistoryManager {
     }
 
     pub fn peek_undo_command_type(&self) -> i32 {
-        match self.undo_stack.back() {
-            None => 0,
-            Some(HistoryCommand::Stroke(_)) => 1,
-            Some(HistoryCommand::AddLayer { .. }) => 2,
-            Some(HistoryCommand::DeleteLayer { .. }) => 3,
-            Some(HistoryCommand::MergeDown { .. }) => 4,
-        }
+        self.undo_stack.back().map_or(0, HistoryCommand::command_type)
     }
 
     pub fn peek_redo_command_type(&self) -> i32 {
-        match self.redo_stack.back() {
-            None => 0,
-            Some(HistoryCommand::Stroke(_)) => 1,
-            Some(HistoryCommand::AddLayer { .. }) => 2,
-            Some(HistoryCommand::DeleteLayer { .. }) => 3,
-            Some(HistoryCommand::MergeDown { .. }) => 4,
-        }
+        self.redo_stack.back().map_or(0, HistoryCommand::command_type)
     }
 
     pub fn peek_undo_layer_meta(&self) -> Option<(i64, String, f32, bool, i32, i64)> {
@@ -466,6 +458,25 @@ impl HistoryManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_changes_drop_abandoned_tiles_and_share_the_command_limit() {
+        let mut history = HistoryManager::new(2);
+        history.push_add_layer(2, "Paint".into(), 1.0, true, 1, 1);
+        history.push_delete_layer(2, "Paint".into(), 1.0, true, 1, 2, vec![(0, 0, vec![7; 4096])]);
+        assert!(history.commit_undo());
+        assert!(history.total_memory_bytes() >= 4096);
+        history.push_group_change();
+        assert!(!history.can_redo());
+        assert!(history.total_memory_bytes() < 4096);
+        history.push_group_change();
+        assert_eq!(history.undo_count(), 2);
+        assert!(history.commit_undo());
+        assert_eq!(history.peek_undo_command_type(), 5);
+        assert_eq!(history.peek_redo_command_type(), 5);
+        assert!(history.commit_undo());
+        assert!(!history.can_undo());
+    }
 
     #[test]
     fn test_history_push_and_undo_redo_stroke() {
