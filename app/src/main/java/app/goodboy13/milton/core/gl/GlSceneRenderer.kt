@@ -9,6 +9,7 @@ import androidx.graphics.lowlatency.BufferInfo
 import app.goodboy13.milton.core.brush.BrushDab
 import app.goodboy13.milton.core.memory.NativeDabRingBuffer
 import app.goodboy13.milton.core.layer.Layer
+import app.goodboy13.milton.core.layer.LayerCompositing
 import app.goodboy13.milton.core.model.WorldRect
 import app.goodboy13.milton.core.native.MiltonNative
 import app.goodboy13.milton.core.tile.RasterTile
@@ -1182,8 +1183,7 @@ class GlSceneRenderer(private val tileBudget: Int = GlTexturePool.DEFAULT_MAX_PO
         // Restore before binding the blit texture: uploads change GL bindings and can
         // exhaust array slices, in which case this very frame must use the mixed path.
         var remaining = app.goodboy13.milton.core.constants.CanvasConstants.MAX_TILE_RESTORES_PER_FRAME
-        for (layer in layers) {
-            if (app.goodboy13.milton.core.layer.LayerCompositing.effectiveOpacity(layer, groups) <= 0.001f) continue
+        LayerCompositing.forEachVisibleLayer(layers, groups) { layer ->
             val map = layer.tileMap
             if (map.onDiskCount > 0 || map.hasPendingRestores) {
                 map.getVisibleTiles(visibleBounds, reusableVisibleTiles, maxRestores = remaining)

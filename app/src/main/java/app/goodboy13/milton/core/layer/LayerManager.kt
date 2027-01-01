@@ -228,7 +228,13 @@ class LayerManager(
     }
 
     val hasPendingRestores: Boolean
-        get() = _layers.any { it.isVisible && it.opacity > 0.001f && it.tileMap.hasPendingRestores }
+        get() {
+            if (_layers.none { it.tileMap.hasPendingRestores }) return false
+            LayerCompositing.forEachVisibleLayer(_layers, groupsMap) {
+                if (it.tileMap.hasPendingRestores) return true
+            }
+            return false
+        }
 
     @Volatile
     var structuralRevision: Long = 0L

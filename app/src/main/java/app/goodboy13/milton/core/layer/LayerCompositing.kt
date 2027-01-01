@@ -90,14 +90,24 @@ object LayerCompositing {
         return groups.values.any { !it.isVisible || it.opacity < 0.999f }
     }
 
-    /**
-     * Returns true iff [layers] contains at least one render run whose base layer is visible
-     * (never filtering individual layers out of context, so hidden bases still hide clipped stacks).
-     */
+    /** Visit the same layers as the composite pass without allocating render runs for paging. */
+    internal inline fun forEachVisibleLayer(
+        layers: List<Layer>,
+        groups: Map<Long, LayerGroup>,
+        visit: (Layer) -> Unit
+    ) {
+        // A mask without a base renders independently. Consecutive masks share their base.
+        var baseVisible = true
+        for (layer in layers) {
+            val visible = effectiveOpacity(layer, groups) > 0.001f
+            if (!layer.isClippingMask) baseVisible = visible
+            if (visible && baseVisible) visit(layer)
+        }
+    }
+
     fun hasVisibleOutput(layers: List<Layer>, groups: Map<Long, LayerGroup>): Boolean {
-        if (layers.isEmpty()) return false
-        val runs = buildRenderRuns(layers.map { it.isClippingMask })
-        return runs.any { effectiveOpacity(layers[it.baseIndex], groups) > 0.001f }
+        forEachVisibleLayer(layers, groups) { return true }
+        return false
     }
 
     /**

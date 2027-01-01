@@ -480,7 +480,8 @@ class CanvasEngine(
 
         // Progressive streaming: if visible tiles on disk are pending restoration,
         // schedule next frame to progressively stream them in without stalling gestures.
-        if (layerManager.hasPendingRestores) {
+        val hasPendingRestores = layerManager.hasPendingRestores
+        if (hasPendingRestores) {
             onRequestProgressiveRedraw?.invoke()
         }
 
@@ -494,7 +495,7 @@ class CanvasEngine(
             val actionCommittedHere = hadUndo || hadRedo || isStrokeDone || hadLayerMutation
             val rectToCapture = explicitRect ?: if (actionCommittedHere) activeRect else null
 
-            if (rectToCapture != null && !layerManager.hasPendingRestores) {
+            if (rectToCapture != null && !hasPendingRestores) {
                 if (explicitRect != null) {
                     pendingTimelapseCaptureRect.compareAndSet(explicitRect, null)
                 }
@@ -534,7 +535,7 @@ class CanvasEngine(
             }
         }
 
-        if (isThumbnailCaptureEnabled && isLayersPanelVisible && !layerManager.hasPendingRestores &&
+        if (isThumbnailCaptureEnabled && isLayersPanelVisible && !hasPendingRestores &&
             pendingDirtyThumbnailCapture.compareAndSet(true, false)
         ) {
             val allLayers = layerManager.layers
